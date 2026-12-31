@@ -149,7 +149,16 @@ fn expand(template: &str, ctx: &Ctx) -> String {
         .replace("{out}", &ctx.out)
 }
 
-fn load_profile(source: &Path) -> Result<Profile, String> {
+fn load_profile(source: &Path, profile_override: Option<&str>) -> Result<Profile, String> {
+    if let Some(id) = profile_override {
+        for raw in BUILTIN_PROFILES {
+            let profile: Profile = toml::from_str(raw).map_err(|e| e.to_string())?;
+            if profile.id == id {
+                return Ok(profile);
+            }
+        }
+        return Err(format!("unknown build profile: {id}"));
+    }
     let mut dir = source.parent();
     while let Some(d) = dir {
         let config = d.join("koine.toml");
@@ -173,9 +182,9 @@ fn load_profile(source: &Path) -> Result<Profile, String> {
     Err("no build profile: add a koine.toml next to the file".into())
 }
 
-fn artifact_path(source: &Path) -> Result<Option<String>, String> {
+fn artifact_path(source: &Path, profile_override: Option<&str>) -> Result<Option<String>, String> {
     let ctx = source_ctx(source)?;
-    let profile = load_profile(source)?;
+    let profile = load_profile(source, profile_override)?;
     Ok(profile.artifact.map(|t| expand(&t, &ctx)))
 }
 
@@ -215,10 +224,11 @@ fn build_sync(
     app: tauri::AppHandle,
     path: &str,
     timeout_override: Option<u64>,
+    profile_override: Option<&str>,
 ) -> Result<BuildResult, String> {
     let source = Path::new(path);
     let ctx = source_ctx(source)?;
-    let profile = load_profile(source)?;
+    let profile = load_profile(source, profile_override)?;
     if profile.cmd.is_empty() {
         return Err(format!("build profile '{}' has an empty cmd", profile.id));
     }
@@ -392,8 +402,9 @@ fn read_bytes(path: String) -> Result<Vec<u8>, String> {
 }
 
 #[tauri::command]
-fn resolve_artifact(path: String) -> Result<Option<String>, String> {
-    Ok(artifact_path(Path::new(&path))?.filter(|p| Path::new(p).is_file()))
+fn resolve_artifact(path: String, profile_id: Option<String>) -> Result<Option<String>, String> {
+    Ok(artifact_path(Path::new(&path), profile_id.as_deref())?
+        .filter(|p| Path::new(p).is_file()))
 }
 
 #[tauri::command]
@@ -401,10 +412,13 @@ async fn build(
     app: tauri::AppHandle,
     path: String,
     timeout_secs: Option<u64>,
+    profile_id: Option<String>,
 ) -> Result<BuildResult, String> {
-    tauri::async_runtime::spawn_blocking(move || build_sync(app, &path, timeout_secs))
-        .await
-        .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || {
+        build_sync(app, &path, timeout_secs, profile_id.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -547,9 +561,12 @@ mod tests {
             "id = \"custom\"\ncmd = [\"true\"]\nartifact = \"{out}/{stem}.pdf\"\n",
         )
         .unwrap();
-        let profile = load_profile(&source).unwrap();
+        let profile = load_profile(&source, None).unwrap();
         assert_eq!(profile.id, "custom");
         assert_eq!(profile.cmd, vec!["true"]);
+        let forced = load_profile(&source, Some("typst")).unwrap();
+        assert_eq!(forced.id, "typst");
+        assert!(load_profile(&source, Some("nope")).is_err());
         fs::remove_dir_all(&dir).unwrap();
     }
 }

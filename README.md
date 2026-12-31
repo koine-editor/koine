@@ -54,7 +54,7 @@ podman exec -w "$PWD" tauri-dev bash -lc 'npm run tauri dev'
 
 ### 切换到 LaTeX
 
-没有单独的“语言模式”开关：Koine 按当前文件的扩展名自动选择构建配置（`.typ` → Typst，`.tex` → LaTeX），右上角会显示当前的 `Typst` / `LaTeX` 标识。打开任意 `.tex` 文件（例如 `samples/latex/hello.tex`）即切到 LaTeX；也可以用启动参数指定文件。
+默认按当前文件的扩展名选择构建配置（`.typ` → Typst，`.tex` → LaTeX）。工具栏右侧的语言标签是一个下拉框：可以手动选 `Typst` / `LaTeX` 强制使用对应的内置配置（按文件路径记住），选「跟随扩展名」恢复自动（此时项目里的 `koine.toml` 仍优先生效）。打开任意 `.tex` 文件（例如 `samples/latex/hello.tex`）即默认切到 LaTeX；也可以用启动参数指定文件。
 
 ## 设置与国际化
 

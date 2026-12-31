@@ -76,7 +76,17 @@
           <button class="flat icon-btn text-btn" id="toggle-build-panel" title="Build log" data-i18n="build.showLog" data-i18n-title="build.showLog">Log</button>
         </div>
         <div class="sb-right">
-          <span id="profile-chip" class="chip">No file</span>
+          <div id="profile-wrap" class="profile-wrap">
+            <button type="button" id="profile-chip" class="chip profile-chip" aria-haspopup="listbox" aria-expanded="false" disabled>
+              <span id="profile-chip-label">No file</span>
+              <span class="profile-caret" aria-hidden="true">&#9662;</span>
+            </button>
+            <div id="profile-menu" class="profile-menu" role="listbox" hidden>
+              <button type="button" class="profile-option" role="option" data-profile="typst">Typst</button>
+              <button type="button" class="profile-option" role="option" data-profile="latex">LaTeX</button>
+              <button type="button" class="profile-option" role="option" data-profile="auto" data-i18n="chip.auto">Follow extension</button>
+            </div>
+          </div>
           <span class="hint" data-i18n="shortcuts.hint">Ctrl+S save &middot; Ctrl+B build &middot; F2 sidebar</span>
         </div>
       </div>

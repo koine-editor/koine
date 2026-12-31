@@ -115,7 +115,12 @@ const reloadPdfBtn = $<HTMLButtonElement>("#reload-pdf");
 const pdfPane = $<HTMLDivElement>("#pdf-pane");
 const pdfCanvas = $<HTMLCanvasElement>("#pdf-canvas");
 const pdfEmpty = $<HTMLDivElement>("#pdf-empty");
-const profileChip = $<HTMLSpanElement>("#profile-chip");
+const profileChip = $<HTMLButtonElement>("#profile-chip");
+const profileChipLabel = $<HTMLSpanElement>("#profile-chip-label");
+const profileMenu = $<HTMLDivElement>("#profile-menu");
+const profileOptions = Array.from(
+  profileMenu.querySelectorAll<HTMLButtonElement>(".profile-option"),
+);
 const openSettingsBtn = $<HTMLButtonElement>("#open-settings");
 const settingsBackdrop = $<HTMLDivElement>("#settings-backdrop");
 const settingsCloseBtn = $<HTMLButtonElement>("#settings-close");
@@ -1032,15 +1037,105 @@ function setDirty(value: boolean) {
   updateTitle();
 }
 
-function updateProfileChip() {
-  if (!currentPath) {
-    profileChip.textContent = t("chip.noFile");
+type BuiltinProfile = "typst" | "latex";
+
+const PROFILE_LABELS: Record<BuiltinProfile, string> = {
+  typst: "Typst",
+  latex: "LaTeX",
+};
+const PROFILE_OVERRIDES_KEY = "koine.profileOverrides";
+
+function loadProfileOverrides(): Record<string, BuiltinProfile> {
+  try {
+    const raw = localStorage.getItem(PROFILE_OVERRIDES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const out: Record<string, BuiltinProfile> = {};
+    for (const [path, value] of Object.entries(parsed)) {
+      if (value === "typst" || value === "latex") out[path] = value;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+const profileOverrides = loadProfileOverrides();
+
+function persistProfileOverrides() {
+  try {
+    localStorage.setItem(PROFILE_OVERRIDES_KEY, JSON.stringify(profileOverrides));
+  } catch {
+    // storage unavailable; overrides stay in memory for this session
+  }
+}
+
+function autoProfile(path: string | null): BuiltinProfile | null {
+  if (!path) return null;
+  const ext = extensionOf(path);
+  if (ext === "typ") return "typst";
+  if (ext === "tex") return "latex";
+  return null;
+}
+
+function profileOverride(path: string | null): BuiltinProfile | null {
+  return path ? profileOverrides[path] ?? null : null;
+}
+
+function updateProfileMenuSelection() {
+  const override = profileOverride(currentPath);
+  profileOptions.forEach((option) => {
+    const value = option.dataset.profile ?? "";
+    const selected = value === "auto" ? override === null : override === value;
+    option.classList.toggle("selected", selected);
+    option.setAttribute("aria-selected", String(selected));
+  });
+}
+
+function closeProfileMenu() {
+  if (profileMenu.hidden) return;
+  profileMenu.hidden = true;
+  profileChip.setAttribute("aria-expanded", "false");
+}
+
+function openProfileMenu() {
+  if (!currentPath) return;
+  updateProfileMenuSelection();
+  profileMenu.hidden = false;
+  profileChip.setAttribute("aria-expanded", "true");
+  const selected = profileOptions.find((option) => option.classList.contains("selected"));
+  (selected ?? profileOptions[0])?.focus();
+}
+
+function chooseProfile(value: string) {
+  closeProfileMenu();
+  profileChip.focus();
+  if (!currentPath) return;
+  if (value === "auto") {
+    delete profileOverrides[currentPath];
+  } else if (value === "typst" || value === "latex") {
+    profileOverrides[currentPath] = value;
+  } else {
     return;
   }
-  const ext = extensionOf(currentPath);
-  if (ext === "typ") profileChip.textContent = "Typst";
-  else if (ext === "tex") profileChip.textContent = "LaTeX";
-  else profileChip.textContent = t("chip.custom");
+  persistProfileOverrides();
+  updateProfileChip();
+  const name = value === "auto" ? t("chip.auto") : PROFILE_LABELS[value as BuiltinProfile];
+  setStatus(t("status.profile", { name }));
+}
+
+function updateProfileChip() {
+  closeProfileMenu();
+  if (!currentPath) {
+    profileChipLabel.textContent = t("chip.noFile");
+    profileChip.disabled = true;
+    updateProfileMenuSelection();
+    return;
+  }
+  profileChip.disabled = false;
+  const active = profileOverride(currentPath) ?? autoProfile(currentPath);
+  profileChipLabel.textContent = active ? PROFILE_LABELS[active] : t("chip.custom");
+  updateProfileMenuSelection();
 }
 
 function setDocumentOpen(open: boolean) {
@@ -1400,7 +1495,10 @@ async function openPath(path: string) {
     runAnalysis();
     updateCursorPos();
     currentArtifact = null;
-    const existing = await invoke<string | null>("resolve_artifact", { path });
+    const existing = await invoke<string | null>("resolve_artifact", {
+      path,
+      profileId: profileOverride(path),
+    });
     if (existing) {
       setStatus(t("status.opened"));
       await loadPdfFromPath(existing);
@@ -1483,6 +1581,7 @@ async function build() {
     const res = await invoke<BuildResult>("build", {
       path: currentPath,
       timeoutSecs: settings.buildTimeout,
+      profileId: profileOverride(currentPath),
     });
     const entries =
       res.diagnostics && res.diagnostics.length > 0
@@ -1814,6 +1913,48 @@ pageInput.addEventListener("change", async () => {
 });
 
 openSettingsBtn.addEventListener("click", openSettings);
+profileChip.addEventListener("click", (event) => {
+  event.stopPropagation();
+  if (profileMenu.hidden) openProfileMenu();
+  else closeProfileMenu();
+});
+profileChip.addEventListener("keydown", (event) => {
+  if (event.key === "ArrowDown" || event.key === "Enter" || event.key === " ") {
+    event.preventDefault();
+    openProfileMenu();
+  } else if (event.key === "Escape") {
+    closeProfileMenu();
+  }
+});
+profileMenu.addEventListener("click", (event) => {
+  const option = (event.target as HTMLElement).closest<HTMLButtonElement>(".profile-option");
+  if (!option) return;
+  event.stopPropagation();
+  chooseProfile(option.dataset.profile ?? "");
+});
+profileMenu.addEventListener("keydown", (event) => {
+  const index = profileOptions.indexOf(document.activeElement as HTMLButtonElement);
+  if (event.key === "Escape") {
+    event.preventDefault();
+    closeProfileMenu();
+    profileChip.focus();
+  } else if (event.key === "ArrowDown") {
+    event.preventDefault();
+    profileOptions[(index + 1) % profileOptions.length]?.focus();
+  } else if (event.key === "ArrowUp") {
+    event.preventDefault();
+    profileOptions[(index - 1 + profileOptions.length) % profileOptions.length]?.focus();
+  } else if (event.key === "Enter" || event.key === " ") {
+    event.preventDefault();
+    if (document.activeElement instanceof HTMLButtonElement) document.activeElement.click();
+  } else if (event.key === "Tab") {
+    closeProfileMenu();
+  }
+});
+document.addEventListener("pointerdown", (event) => {
+  const target = event.target as HTMLElement | null;
+  if (!target?.closest("#profile-wrap")) closeProfileMenu();
+});
 settingsCloseBtn.addEventListener("click", closeSettings);
 settingsDoneBtn.addEventListener("click", closeSettings);
 settingsBackdrop.addEventListener("click", (e) => {
