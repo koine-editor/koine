@@ -14,6 +14,8 @@ BSD-2-Clause. 一个 UNIX 哲学的多格式排版编辑器：左源码、右 PD
 - 日志标签页：解析构建诊断（file:line: message / Typst 诊断），错误计数，可点击跳转，可展开原始输出
 - 统计标签页与状态栏：行数、词数、字符数、光标行列、构建状态
 - 编辑 / 分栏 / 预览 三种视图模式；`F2` 切换侧栏
+- 设置页（右上角齿轮）：主题（跟随系统/浅色/深色）、界面语言（简体中文/English）、编辑器字号、自动换行、PDF 默认缩放；设置持久化在 `localStorage`
+- 国际化：文案集中在 `src/locales/*.json`，代码仅含 ASCII 字符（中文以 `\uXXXX` 转义存储）
 - 打开 / 保存（`Ctrl/Cmd+S`）、构建并预览（`Ctrl/Cmd+B`）
 - 构建命令来自 profile（TOML），核心不做格式判断；项目根放 `koine.toml` 可覆盖内置 profile
 
@@ -36,6 +38,14 @@ podman exec -w "$PWD" tauri-dev bash -lc 'npm run tauri dev'
 打开 `samples/typst/hello.typ` 或 `samples/latex/hello.tex`，点「构建并预览」。
 也可以带路径启动，直接打开并显示已有产物：`koine samples/typst/hello.typ`。
 
+### 切换到 LaTeX
+
+没有单独的“语言模式”开关：Koine 按当前文件的扩展名自动选择构建配置（`.typ` → Typst，`.tex` → LaTeX），右上角会显示当前的 `Typst` / `LaTeX` 标识。打开任意 `.tex` 文件（例如 `samples/latex/hello.tex`）即切到 LaTeX；也可以用启动参数指定文件。
+
+## 设置与国际化
+
+点击右上角齿轮打开设置，可切换主题、界面语言、编辑器字号、自动换行和 PDF 默认缩放。界面文案在 `src/locales/zh-CN.json` 与 `src/locales/en.json`；新增文案时两个文件一起加 key，代码里用 `t("key")` 或 `data-i18n="key"`。所有源代码文件只使用 ASCII 字符。
+
 ## 构建配置
 
 内置 profile 在 `src-tauri/profiles/`，按扩展名匹配：`*.typ`、`*.tex`。
@@ -54,10 +64,9 @@ artifact = "{out}/{stem}.pdf"
 ## 下一步
 
 - Lua 插件宿主（能力：`build` / `sync` / 命令），替换声明式配置的逃生舱
-- 诊断解析（file:line → 问题面板）
 - 连续模式（`typst watch` 等）与产物监听自动刷新
 - SyncTeX 正向/反向跳转
-- 原生菜单、最近文件、设置
+- 原生菜单、最近文件
 
 ## 许可证
 

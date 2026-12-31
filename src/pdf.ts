@@ -151,6 +151,16 @@ export class PdfViewer {
     await this.setZoom(this.zoom / 1.1);
   }
 
+  async applyDefaultZoom(percent: number) {
+    const target = Math.min(400, Math.max(40, Math.round(percent)));
+    if (!this.doc) {
+      this.zoom = target;
+      this.emit();
+      return;
+    }
+    await this.setZoom(target);
+  }
+
   async fitWidth() {
     if (!this.doc) return;
     const page = await this.doc.getPage(this.page);

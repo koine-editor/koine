@@ -92,7 +92,7 @@ export function parseLog(log: string): LogEntry[] {
       continue;
     }
 
-    const typstLoc = trimmed.match(/^┌─\s+(.+):(\d+):(\d+)$/);
+    const typstLoc = trimmed.match(/^\u250c\u2500\s+(.+):(\d+):(\d+)$/);
     if (typstLoc) {
       entries.push({
         severity: typstSeverity,

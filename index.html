@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh">
+<html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -9,14 +9,14 @@
     <div id="app">
       <header id="headerbar">
         <div class="hb-left">
-          <button id="toggle-sidebar" class="flat icon-btn active" title="切换侧栏 (F2)" aria-label="切换侧栏">
+          <button id="toggle-sidebar" class="flat icon-btn active" title="Toggle sidebar (F2)" aria-label="Toggle sidebar" data-i18n-title="sidebar.toggleTitle" data-i18n-label="sidebar.toggleTitle">
             <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
               <rect x="1.5" y="2.5" width="13" height="11" rx="2" fill="none" stroke="currentColor" />
               <line x1="6" y1="2.5" x2="6" y2="13.5" stroke="currentColor" />
             </svg>
           </button>
-          <button id="open" class="flat hb-btn">打开…</button>
-          <button id="save" class="flat hb-btn" title="保存 (Ctrl+S)" disabled>保存</button>
+          <button id="open" class="flat hb-btn" data-i18n="app.open">Open...</button>
+          <button id="save" class="flat hb-btn" title="Save (Ctrl+S)" disabled data-i18n="app.save" data-i18n-title="app.saveTitle">Save</button>
         </div>
         <div class="hb-center">
           <div id="doc-title">Koine</div>
@@ -24,56 +24,58 @@
         </div>
         <div class="hb-right">
           <div class="segmented" id="view-modes">
-            <button data-mode="edit" title="仅编辑">编辑</button>
-            <button data-mode="split" class="active" title="编辑与预览">分栏</button>
-            <button data-mode="preview" title="仅预览">预览</button>
+            <button data-mode="edit" title="Editor only" data-i18n="view.edit" data-i18n-title="view.editTitle">Edit</button>
+            <button data-mode="split" class="active" title="Editor and preview" data-i18n="view.split" data-i18n-title="view.splitTitle">Split</button>
+            <button data-mode="preview" title="Preview only" data-i18n="view.preview" data-i18n-title="view.previewTitle">Preview</button>
           </div>
-          <button id="build" class="suggested" title="构建并预览 (Ctrl+B)" disabled>构建</button>
+          <button id="build" class="suggested" title="Build and preview (Ctrl+B)" disabled data-i18n="app.build" data-i18n-title="app.buildTitle">Build</button>
+          <button id="open-settings" class="flat icon-btn" title="Settings" aria-label="Settings" data-i18n-title="app.settings" data-i18n-label="app.settings">&#9881;</button>
         </div>
       </header>
 
       <div id="shortcutsbar">
         <div class="sb-left">
-          <button class="flat icon-btn fmt" data-fmt="heading" title="章节标题" disabled>H</button>
-          <button class="flat icon-btn fmt" data-fmt="bold" title="粗体" disabled><b>B</b></button>
-          <button class="flat icon-btn fmt" data-fmt="italic" title="斜体" disabled><i>I</i></button>
-          <button class="flat icon-btn fmt" data-fmt="code" title="行内代码" disabled>&lt;&gt;</button>
-          <button class="flat icon-btn fmt" data-fmt="math" title="数学公式" disabled>∑</button>
-          <button class="flat icon-btn fmt" data-fmt="list" title="列表项" disabled>•</button>
+          <button class="flat icon-btn fmt" data-fmt="heading" title="Heading" disabled data-i18n-title="toolbar.heading">H</button>
+          <button class="flat icon-btn fmt" data-fmt="bold" title="Bold" disabled data-i18n-title="toolbar.bold"><b>B</b></button>
+          <button class="flat icon-btn fmt" data-fmt="italic" title="Italic" disabled data-i18n-title="toolbar.italic"><i>I</i></button>
+          <button class="flat icon-btn fmt" data-fmt="code" title="Inline code" disabled data-i18n-title="toolbar.code">&lt;&gt;</button>
+          <button class="flat icon-btn fmt" data-fmt="math" title="Math" disabled data-i18n-title="toolbar.math">&sum;</button>
+          <button class="flat icon-btn fmt" data-fmt="list" title="List item" disabled data-i18n-title="toolbar.list">&bull;</button>
           <span class="sb-sep"></span>
-          <button class="flat icon-btn" id="insert-link" title="链接" disabled>↗</button>
+          <button class="flat icon-btn" id="insert-link" title="Link" disabled data-i18n-title="toolbar.link">&#8599;</button>
         </div>
         <div class="sb-right">
-          <span class="hint">Ctrl+S 保存 · Ctrl+B 构建 · F2 侧栏</span>
+          <span id="profile-chip" class="chip">No file</span>
+          <span class="hint" data-i18n="shortcuts.hint">Ctrl+S save &middot; Ctrl+B build &middot; F2 sidebar</span>
         </div>
       </div>
 
       <main id="workspace" data-mode="split">
         <aside id="sidebar">
           <div class="sidebar-tabs">
-            <button data-tab="outline" class="active">结构</button>
-            <button data-tab="log">日志<span id="log-badge" class="badge" hidden></span></button>
-            <button data-tab="stats">统计</button>
+            <button data-tab="outline" class="active"><span data-i18n="sidebar.outline">Outline</span></button>
+            <button data-tab="log"><span data-i18n="sidebar.log">Log</span><span id="log-badge" class="badge" hidden></span></button>
+            <button data-tab="stats"><span data-i18n="sidebar.stats">Stats</span></button>
           </div>
           <div id="tab-outline" class="sidebar-page">
             <ul id="outline-list" class="outline-list"></ul>
-            <div id="outline-empty" class="empty">打开文档后显示章节结构</div>
+            <div id="outline-empty" class="empty" data-i18n="outline.emptyNoFile">Open a document to see its outline</div>
           </div>
           <div id="tab-log" class="sidebar-page" hidden>
             <ul id="log-list" class="log-list"></ul>
-            <div id="log-empty" class="empty">尚无构建日志</div>
+            <div id="log-empty" class="empty" data-i18n="log.empty">No build log yet</div>
             <details id="log-raw-wrap" hidden>
-              <summary>原始输出</summary>
+              <summary data-i18n="log.raw">Raw output</summary>
               <pre id="log-raw"></pre>
             </details>
           </div>
           <div id="tab-stats" class="sidebar-page" hidden>
             <div class="stats-grid">
-              <div><span class="stat-value" id="stat-lines">0</span><span class="stat-label">行</span></div>
-              <div><span class="stat-value" id="stat-words">0</span><span class="stat-label">词</span></div>
-              <div><span class="stat-value" id="stat-chars">0</span><span class="stat-label">字符</span></div>
+              <div><span class="stat-value" id="stat-lines">0</span><span class="stat-label" data-i18n="stats.lines">Lines</span></div>
+              <div><span class="stat-value" id="stat-words">0</span><span class="stat-label" data-i18n="stats.words">Words</span></div>
+              <div><span class="stat-value" id="stat-chars">0</span><span class="stat-label" data-i18n="stats.chars">Chars</span></div>
             </div>
-            <p class="stats-note">统计随编辑实时更新。</p>
+            <p class="stats-note" data-i18n="stats.note">Counts update as you edit.</p>
           </div>
         </aside>
 
@@ -82,41 +84,104 @@
           <div id="welcome">
             <div class="welcome-logo">K</div>
             <h1>Koine</h1>
-            <p>左源码，右 PDF。支持 Typst 与 LaTeX 的原型。</p>
-            <button id="welcome-open" class="suggested">打开文件…</button>
-            <p class="welcome-hint">也可以启动时传入路径：<code>koine samples/typst/hello.typ</code></p>
+            <p data-i18n-html="welcome.taglineHtml">Source on the left, PDF on the right. Selected by extension: <code>.typ</code> &rarr; Typst, <code>.tex</code> &rarr; LaTeX.</p>
+            <button id="welcome-open" class="suggested" data-i18n="welcome.open">Open file...</button>
+            <p class="welcome-hint" data-i18n-html="welcome.hintHtml">You can also pass a path on launch: <code>koine samples/typst/hello.typ</code></p>
           </div>
         </section>
 
         <section id="preview-pane">
           <div id="preview-toolbar">
-            <button id="page-prev" class="flat icon-btn" title="上一页" disabled>‹</button>
-            <input id="page-input" type="number" min="1" value="1" title="页码" disabled />
+            <button id="page-prev" class="flat icon-btn" title="Previous page" disabled data-i18n-title="preview.prev">&lsaquo;</button>
+            <input id="page-input" type="number" min="1" value="1" title="Page number" disabled data-i18n-title="preview.page" />
             <span id="page-total">/ 0</span>
-            <button id="page-next" class="flat icon-btn" title="下一页" disabled>›</button>
+            <button id="page-next" class="flat icon-btn" title="Next page" disabled data-i18n-title="preview.next">&rsaquo;</button>
             <span class="spacer"></span>
-            <button id="zoom-out" class="flat icon-btn" title="缩小" disabled>−</button>
-            <span id="zoom-label">125%</span>
-            <button id="zoom-in" class="flat icon-btn" title="放大" disabled>+</button>
-            <button id="fit-width" class="flat icon-btn text-btn" title="适应宽度" disabled>适应宽度</button>
-            <button id="reload-pdf" class="flat icon-btn" title="重新加载 PDF" disabled>↻</button>
+            <button id="zoom-out" class="flat icon-btn" title="Zoom out" disabled data-i18n-title="preview.zoomOut">&minus;</button>
+            <span id="zoom-label">100%</span>
+            <button id="zoom-in" class="flat icon-btn" title="Zoom in" disabled data-i18n-title="preview.zoomIn">+</button>
+            <button id="fit-width" class="flat icon-btn text-btn" title="Fit width" disabled data-i18n="preview.fit" data-i18n-title="preview.fit">Fit width</button>
+            <button id="reload-pdf" class="flat icon-btn" title="Reload PDF" disabled data-i18n-title="preview.reload">&#8635;</button>
           </div>
           <div id="pdf-pane">
             <div id="pdf-pages">
               <canvas id="pdf-canvas" hidden></canvas>
             </div>
-            <div id="pdf-empty">构建后在此预览 PDF</div>
+            <div id="pdf-empty" data-i18n="preview.empty">Build to preview the PDF here</div>
           </div>
         </section>
       </main>
 
       <footer id="statusbar">
-        <span id="status">就绪</span>
+        <span id="status" data-i18n="status.ready">Ready</span>
         <span class="spacer"></span>
         <span id="build-state"></span>
-        <span id="cursor-pos">行 1，列 1</span>
+        <span id="cursor-pos">Ln 1, Col 1</span>
         <span id="doc-stats-mini"></span>
       </footer>
+
+      <div id="settings-backdrop" hidden>
+        <div id="settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+          <header class="settings-header">
+            <h2 id="settings-title" data-i18n="settings.title">Settings</h2>
+            <button id="settings-close" class="flat icon-btn" title="Close" aria-label="Close" data-i18n-title="settings.close" data-i18n-label="settings.close">&times;</button>
+          </header>
+          <div class="settings-body">
+            <section class="settings-section">
+              <h3 data-i18n="settings.appearance">Appearance</h3>
+              <label class="setting-row">
+                <span data-i18n="settings.theme">Theme</span>
+                <select id="setting-theme">
+                  <option value="system" data-i18n="settings.themeSystem">Follow system</option>
+                  <option value="light" data-i18n="settings.themeLight">Light</option>
+                  <option value="dark" data-i18n="settings.themeDark">Dark</option>
+                </select>
+              </label>
+              <label class="setting-row">
+                <span data-i18n="settings.language">Interface language</span>
+                <select id="setting-locale">
+                  <option value="zh-CN" data-i18n="settings.langZh">Simplified Chinese</option>
+                  <option value="en" data-i18n="settings.langEn">English</option>
+                </select>
+              </label>
+              <label class="setting-row">
+                <span data-i18n="settings.fontSize">Editor font size</span>
+                <span class="setting-control">
+                  <input id="setting-font-size" type="number" min="10" max="24" step="1" />
+                  <span class="unit">px</span>
+                </span>
+              </label>
+              <label class="setting-row">
+                <span data-i18n="settings.wrap">Line wrap</span>
+                <input id="setting-line-wrap" type="checkbox" />
+              </label>
+            </section>
+            <section class="settings-section">
+              <h3 data-i18n="settings.preview">Preview</h3>
+              <label class="setting-row">
+                <span data-i18n="settings.pdfZoom">Default PDF zoom</span>
+                <span class="setting-control">
+                  <input id="setting-pdf-zoom" type="number" min="40" max="400" step="5" />
+                  <span class="unit">%</span>
+                </span>
+              </label>
+            </section>
+            <section class="settings-section">
+              <h3 data-i18n="settings.build">Language and build</h3>
+              <p class="settings-note" data-i18n-html="settings.buildNoteHtml">Build profiles are picked by file extension: <code>.typ</code> &rarr; Typst, <code>.tex</code> &rarr; LaTeX. A project <code>koine.toml</code> overrides the built-in command.</p>
+            </section>
+            <section class="settings-section">
+              <h3 data-i18n="settings.about">About</h3>
+              <p class="settings-note" data-i18n="settings.aboutNote">Koine 0.0.1 &middot; BSD-2-Clause &middot; prototype</p>
+            </section>
+          </div>
+          <footer class="settings-footer">
+            <button id="settings-reset" class="flat hb-btn" data-i18n="settings.reset">Reset to defaults</button>
+            <span class="spacer"></span>
+            <button id="settings-done" class="suggested" data-i18n="settings.done">Done</button>
+          </footer>
+        </div>
+      </div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
