@@ -7,20 +7,38 @@
   </head>
   <body>
     <div id="app">
-      <header id="headerbar">
-        <div class="hb-left">
+      <header id="headerbar" data-tauri-drag-region>
+        <div class="hb-left" data-tauri-drag-region>
           <button id="toggle-sidebar" class="flat icon-btn active" aria-expanded="true" title="Toggle sidebar (F2)" aria-label="Toggle sidebar" data-i18n-title="sidebar.toggleTitle" data-i18n-label="sidebar.toggleTitle">
             <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
               <rect x="1.5" y="2.5" width="13" height="11" rx="2" fill="none" stroke="currentColor" />
               <line x1="6" y1="2.5" x2="6" y2="13.5" stroke="currentColor" />
             </svg>
           </button>
-          <button id="open" class="flat hb-btn" data-i18n="app.open">Open...</button>
+          <button id="toggle-symbols" class="flat icon-btn" title="Toggle symbols (F3)" aria-label="Toggle symbols" data-i18n-title="sidebar.toggleSymbols" data-i18n-label="sidebar.toggleSymbols">&#937;</button>
+          <div class="hb-menu-wrap">
+            <button id="open" class="flat hb-btn menu-btn" aria-haspopup="menu" aria-expanded="false" title="Open" data-i18n-title="app.open">
+              <span data-i18n="app.open">Open...</span>
+              <span class="menu-caret" aria-hidden="true">&#9662;</span>
+            </button>
+            <div id="open-popup" class="header-popup" role="menu" hidden>
+              <button id="menu-open" role="menuitem" data-i18n="app.open">Open...</button>
+              <button id="menu-new" role="menuitem" data-i18n="app.new">New file...</button>
+              <button id="menu-save" role="menuitem" data-i18n="app.save">Save</button>
+            </div>
+          </div>
+          <button id="new-file" class="flat icon-btn" title="New file" aria-label="New file" data-i18n-title="app.new" data-i18n-label="app.new">
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+              <rect x="2.5" y="2.5" width="11" height="11" rx="2" fill="none" stroke="currentColor" />
+              <line x1="8" y1="5" x2="8" y2="11" stroke="currentColor" />
+              <line x1="5" y1="8" x2="11" y2="8" stroke="currentColor" />
+            </svg>
+          </button>
           <button id="save" class="flat hb-btn" title="Save (Ctrl+S)" disabled data-i18n="app.save" data-i18n-title="app.saveTitle">Save</button>
         </div>
-        <div class="hb-center">
-          <div id="doc-title">Koine</div>
-          <div id="doc-path"></div>
+        <div class="hb-center" data-tauri-drag-region>
+          <div id="doc-title" data-tauri-drag-region>Koine</div>
+          <div id="doc-path" data-tauri-drag-region></div>
         </div>
         <div class="hb-right">
           <div class="segmented" id="view-modes">
@@ -30,6 +48,17 @@
           </div>
           <button id="build" class="suggested" title="Build and preview (Ctrl+B)" disabled data-i18n="app.build" data-i18n-title="app.buildTitle">Build</button>
           <button id="open-settings" class="flat icon-btn" title="Settings" aria-label="Settings" data-i18n-title="app.settings" data-i18n-label="app.settings">&#9881;</button>
+          <div class="window-controls">
+            <button id="win-min" class="window-btn" title="Minimize" aria-label="Minimize" data-i18n-title="window.minimize" data-i18n-label="window.minimize">
+              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><line x1="4" y1="8" x2="12" y2="8" stroke="currentColor" stroke-width="1.4" /></svg>
+            </button>
+            <button id="win-max" class="window-btn" title="Maximize" aria-label="Maximize" data-i18n-title="window.maximize" data-i18n-label="window.maximize">
+              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1" fill="none" stroke="currentColor" stroke-width="1.4" /></svg>
+            </button>
+            <button id="win-close" class="window-btn close" title="Close" aria-label="Close" data-i18n-title="window.close" data-i18n-label="window.close">
+              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><line x1="4" y1="4" x2="12" y2="12" stroke="currentColor" stroke-width="1.4" /><line x1="12" y1="4" x2="4" y2="12" stroke="currentColor" stroke-width="1.4" /></svg>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -43,6 +72,8 @@
           <button class="flat icon-btn fmt" data-fmt="list" title="List item" disabled data-i18n-title="toolbar.list">&bull;</button>
           <span class="sb-sep"></span>
           <button class="flat icon-btn" id="insert-link" title="Link" disabled data-i18n-title="toolbar.link">&#8599;</button>
+          <span class="sb-sep"></span>
+          <button class="flat icon-btn text-btn" id="toggle-build-panel" title="Build log" data-i18n="build.showLog" data-i18n-title="build.showLog">Log</button>
         </div>
         <div class="sb-right">
           <span id="profile-chip" class="chip">No file</span>
@@ -54,20 +85,15 @@
         <aside id="sidebar">
           <div class="sidebar-tabs">
             <button data-tab="outline" class="active"><span data-i18n="sidebar.outline">Outline</span></button>
-            <button data-tab="log"><span data-i18n="sidebar.log">Log</span><span id="log-badge" class="badge" hidden></span></button>
+            <button data-tab="symbols"><span data-i18n="sidebar.symbols">Symbols</span></button>
             <button data-tab="stats"><span data-i18n="sidebar.stats">Stats</span></button>
           </div>
           <div id="tab-outline" class="sidebar-page">
             <ul id="outline-list" class="outline-list"></ul>
             <div id="outline-empty" class="empty" data-i18n="outline.emptyNoFile">Open a document to see its outline</div>
           </div>
-          <div id="tab-log" class="sidebar-page" hidden>
-            <ul id="log-list" class="log-list"></ul>
-            <div id="log-empty" class="empty" data-i18n="log.empty">No build log yet</div>
-            <details id="log-raw-wrap" hidden>
-              <summary data-i18n="log.raw">Raw output</summary>
-              <pre id="log-raw"></pre>
-            </details>
+          <div id="tab-symbols" class="sidebar-page" hidden>
+            <div id="symbols-root" class="symbols-root"></div>
           </div>
           <div id="tab-stats" class="sidebar-page" hidden>
             <div class="stats-grid">
@@ -116,6 +142,20 @@
           </div>
         </section>
       </main>
+
+      <div id="build-resizer" class="resizer horizontal" role="separator" aria-orientation="horizontal" tabindex="0" title="Drag to resize build panel" aria-label="Resize build panel" data-i18n-title="resizer.build" data-i18n-label="resizer.build" hidden></div>
+      <section id="build-panel" hidden>
+        <header id="build-header">
+          <span id="build-summary"></span>
+          <span class="spacer"></span>
+          <button id="toggle-raw" class="flat icon-btn text-btn" title="Raw output" data-i18n="log.raw" data-i18n-title="log.raw">Raw output</button>
+          <button id="build-close" class="flat icon-btn" title="Close" data-i18n-title="settings.close">&times;</button>
+        </header>
+        <div id="build-body">
+          <div id="build-list" class="build-list"></div>
+          <pre id="build-raw" hidden></pre>
+        </div>
+      </section>
 
       <footer id="statusbar">
         <span id="status" data-i18n="status.ready">Ready</span>
@@ -293,6 +333,14 @@
         <canvas id="present-canvas"></canvas>
         <div id="present-hud"></div>
       </div>
+      <div class="window-resize n" data-resize="North"></div>
+      <div class="window-resize s" data-resize="South"></div>
+      <div class="window-resize w" data-resize="West"></div>
+      <div class="window-resize e" data-resize="East"></div>
+      <div class="window-resize nw" data-resize="NorthWest"></div>
+      <div class="window-resize ne" data-resize="NorthEast"></div>
+      <div class="window-resize sw" data-resize="SouthWest"></div>
+      <div class="window-resize se" data-resize="SouthEast"></div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

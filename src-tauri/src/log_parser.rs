@@ -5,6 +5,7 @@ use std::sync::OnceLock;
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct Diagnostic {
     pub severity: String,
+    pub kind: String,
     pub file: Option<String>,
     pub line: Option<u32>,
     pub column: Option<u32>,
@@ -71,6 +72,7 @@ pub fn parse_latex_log(text: &str, root_name: Option<&str>) -> Vec<Diagnostic> {
             let message = cap[3].trim().to_string();
             out.push(Diagnostic {
                 severity: severity_for(&message).to_string(),
+                kind: severity_for(&message).to_string(),
                 file: Some(file),
                 line: cap[2].parse::<u32>().ok(),
                 column: None,
@@ -84,6 +86,7 @@ pub fn parse_latex_log(text: &str, root_name: Option<&str>) -> Vec<Diagnostic> {
         if let Some(cap) = patterns.bang.captures(trimmed) {
             out.push(Diagnostic {
                 severity: "error".to_string(),
+                kind: "error".to_string(),
                 file: current_file.clone(),
                 line: None,
                 column: None,
@@ -111,6 +114,7 @@ pub fn parse_latex_log(text: &str, root_name: Option<&str>) -> Vec<Diagnostic> {
                 .and_then(|c| c[1].parse::<u32>().ok());
             out.push(Diagnostic {
                 severity: "warning".to_string(),
+                kind: "badbox".to_string(),
                 file: current_file.clone(),
                 line,
                 column: None,
@@ -130,6 +134,7 @@ pub fn parse_latex_log(text: &str, root_name: Option<&str>) -> Vec<Diagnostic> {
                 .and_then(|c| c[1].parse::<u32>().ok());
             out.push(Diagnostic {
                 severity: severity.to_string(),
+                kind: severity.to_string(),
                 file: current_file.clone(),
                 line,
                 column: None,
@@ -184,6 +189,7 @@ mod tests {
         let items = parse_latex_log(log, Some("main.tex"));
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].severity, "warning");
+        assert_eq!(items[0].kind, "badbox");
         assert_eq!(items[0].line, Some(12));
         assert!(items[0].message.starts_with("Overfull"));
     }

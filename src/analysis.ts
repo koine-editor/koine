@@ -14,6 +14,7 @@ export type LogSeverity = "error" | "warning" | "info";
 
 export interface LogEntry {
   severity: LogSeverity;
+  kind?: string;
   file?: string;
   line?: number;
   column?: number;

@@ -7,11 +7,13 @@ import { stex } from "@codemirror/legacy-modes/mode/stex";
 import { typst_lezer } from "codemirror-lang-typst/lezer";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { PdfViewer, type PdfState } from "./pdf";
 import { Presenter } from "./present";
 import { editorPaletteExtensions, palettePreview, type EditorPalette } from "./editor-themes";
+import { SYMBOL_CATEGORIES, findSymbol, type SymbolItem } from "./symbols";
+import { enhanceSelects, refreshSelects } from "./selects";
 import {
   computeStats,
   extensionOf,
@@ -37,13 +39,26 @@ interface BuildLineEvent {
   line: string;
 }
 
-type Tab = "outline" | "log" | "stats";
+type Tab = "outline" | "symbols" | "stats";
 
 const $ = <T extends HTMLElement>(selector: string): T =>
   document.querySelector<T>(selector)!;
 
 const toggleSidebarBtn = $<HTMLButtonElement>("#toggle-sidebar");
+const toggleSymbolsBtn = $<HTMLButtonElement>("#toggle-symbols");
+const toggleBuildPanelBtn = $<HTMLButtonElement>("#toggle-build-panel");
 const openBtn = $<HTMLButtonElement>("#open");
+const openPopup = $<HTMLDivElement>("#open-popup");
+const menuOpen = $<HTMLButtonElement>("#menu-open");
+const menuNew = $<HTMLButtonElement>("#menu-new");
+const menuSave = $<HTMLButtonElement>("#menu-save");
+const newFileBtn = $<HTMLButtonElement>("#new-file");
+const winMinBtn = $<HTMLButtonElement>("#win-min");
+const winMaxBtn = $<HTMLButtonElement>("#win-max");
+const winCloseBtn = $<HTMLButtonElement>("#win-close");
+const windowResizeEls = Array.from(
+  document.querySelectorAll<HTMLElement>(".window-resize"),
+);
 const saveBtn = $<HTMLButtonElement>("#save");
 const buildBtn = $<HTMLButtonElement>("#build");
 const welcomeOpenBtn = $<HTMLButtonElement>("#welcome-open");
@@ -55,6 +70,14 @@ const editorPane = $<HTMLElement>("#editor-pane");
 const previewPane = $<HTMLElement>("#preview-pane");
 const sidebarResizer = $<HTMLDivElement>("#sidebar-resizer");
 const splitResizer = $<HTMLDivElement>("#split-resizer");
+const buildPanel = $<HTMLElement>("#build-panel");
+const buildResizer = $<HTMLDivElement>("#build-resizer");
+const buildSummary = $<HTMLSpanElement>("#build-summary");
+const buildList = $<HTMLDivElement>("#build-list");
+const buildRaw = $<HTMLPreElement>("#build-raw");
+const toggleRawBtn = $<HTMLButtonElement>("#toggle-raw");
+const buildCloseBtn = $<HTMLButtonElement>("#build-close");
+const symbolsRoot = $<HTMLDivElement>("#symbols-root");
 const statusEl = $<HTMLSpanElement>("#status");
 const buildStateEl = $<HTMLSpanElement>("#build-state");
 const cursorPosEl = $<HTMLSpanElement>("#cursor-pos");
@@ -62,11 +85,6 @@ const statsMiniEl = $<HTMLSpanElement>("#doc-stats-mini");
 
 const outlineList = $<HTMLUListElement>("#outline-list");
 const outlineEmpty = $<HTMLDivElement>("#outline-empty");
-const logList = $<HTMLUListElement>("#log-list");
-const logEmpty = $<HTMLDivElement>("#log-empty");
-const logBadge = $<HTMLSpanElement>("#log-badge");
-const logRawWrap = $<HTMLDetailsElement>("#log-raw-wrap");
-const logRaw = $<HTMLPreElement>("#log-raw");
 
 const statLines = $<HTMLSpanElement>("#stat-lines");
 const statWords = $<HTMLSpanElement>("#stat-words");
@@ -143,6 +161,7 @@ interface Settings {
   buildTimeout: number;
   sidebarWidth: number;
   splitRatio: number;
+  buildPanelHeight: number;
 }
 
 const ACCENTS: Record<string, { light: string; dark: string }> = {
@@ -194,6 +213,7 @@ const DEFAULT_SETTINGS: Settings = {
   buildTimeout: 180,
   sidebarWidth: 248,
   splitRatio: 0.5,
+  buildPanelHeight: 180,
 };
 const SETTINGS_KEY = "koine.settings";
 
@@ -274,6 +294,12 @@ function loadSettings(): Settings {
       buildTimeout: clampNumber(parsed.buildTimeout, 10, 3600, DEFAULT_SETTINGS.buildTimeout),
       sidebarWidth: clampNumber(parsed.sidebarWidth, 160, 520, DEFAULT_SETTINGS.sidebarWidth),
       splitRatio: clampFloat(parsed.splitRatio, 0.2, 0.8, DEFAULT_SETTINGS.splitRatio),
+      buildPanelHeight: clampNumber(
+        parsed.buildPanelHeight,
+        80,
+        600,
+        DEFAULT_SETTINGS.buildPanelHeight,
+      ),
     };
   } catch {
     return { ...DEFAULT_SETTINGS };
@@ -429,9 +455,18 @@ function setSplitRatio(ratio: number) {
   applySplit();
 }
 
+function setBuildPanelHeight(height: number) {
+  const max = Math.max(80, Math.min(600, Math.round(window.innerHeight * 0.6)));
+  settings.buildPanelHeight = clampNumber(height, 80, max, DEFAULT_SETTINGS.buildPanelHeight);
+  document.documentElement.style.setProperty(
+    "--build-panel-height",
+    `${settings.buildPanelHeight}px`,
+  );
+}
+
 function attachResizer(
   handle: HTMLElement,
-  onDrag: (clientX: number) => void,
+  onDrag: (event: PointerEvent) => void,
   onEnd: () => void,
 ) {
   handle.addEventListener("pointerdown", (event) => {
@@ -440,7 +475,7 @@ function attachResizer(
     handle.setPointerCapture(event.pointerId);
     handle.classList.add("dragging");
     document.documentElement.classList.add("resizing");
-    const move = (ev: PointerEvent) => onDrag(ev.clientX);
+    const move = (ev: PointerEvent) => onDrag(ev);
     const finish = (ev: PointerEvent) => {
       try {
         handle.releasePointerCapture(ev.pointerId);
@@ -465,6 +500,7 @@ function applyVisualSettings() {
   const resolved = resolvedTheme();
   root.dataset.theme = resolved;
   root.style.setProperty("--sidebar-width", `${settings.sidebarWidth}px`);
+  root.style.setProperty("--build-panel-height", `${settings.buildPanelHeight}px`);
   applySplit();
   root.style.setProperty("--editor-font-size", `${settings.fontSize}px`);
   root.style.setProperty(
@@ -642,6 +678,7 @@ function syncSettingsControls() {
   settingBuildTimeout.value = String(settings.buildTimeout);
   settingAutoShowLog.value = settings.autoShowLog;
   updatePaletteSelection();
+  refreshSelects();
 }
 
 function openSettings() {
@@ -712,7 +749,12 @@ function applyLocale() {
   runAnalysis();
   updateSettingsPageTitle();
   renderPaletteGrid();
-  if (lastLog) renderLog(lastLog.entries, lastLog.raw, lastLog.failed);
+  renderSymbols();
+  refreshSelects();
+  if (buildSummaryState) {
+    buildSummary.textContent = t(buildSummaryState.key, buildSummaryState.vars);
+  }
+  if (lastLog) renderLog(lastLog.entries, lastLog.raw);
   else clearLog();
 }
 
@@ -771,6 +813,7 @@ function toggleSidebar() {
   else sidebar.setAttribute("inert", "");
   toggleSidebarBtn.classList.toggle("active", sidebarVisible);
   toggleSidebarBtn.setAttribute("aria-expanded", String(sidebarVisible));
+  toggleSymbolsBtn.classList.toggle("active", sidebarVisible && activeTab === "symbols");
 }
 
 function switchTab(tab: Tab) {
@@ -778,9 +821,19 @@ function switchTab(tab: Tab) {
   document
     .querySelectorAll<HTMLButtonElement>(".sidebar-tabs button[data-tab]")
     .forEach((btn) => btn.classList.toggle("active", btn.dataset.tab === tab));
-  for (const t of ["outline", "log", "stats"] as const) {
+  for (const t of ["outline", "symbols", "stats"] as const) {
     $(`#tab-${t}`).hidden = t !== tab;
   }
+  toggleSymbolsBtn.classList.toggle("active", sidebarVisible && tab === "symbols");
+}
+
+function toggleSymbols() {
+  if (sidebarVisible && activeTab === "symbols") {
+    toggleSidebar();
+    return;
+  }
+  if (!sidebarVisible) toggleSidebar();
+  switchTab("symbols");
 }
 
 function updateCursorPos() {
@@ -840,18 +893,27 @@ function goToLine(line: number) {
   view.focus();
 }
 
-let lastLog: { entries: LogEntry[]; raw: string; failed: boolean } | null = null;
+let lastLog: { entries: LogEntry[]; raw: string } | null = null;
+let buildSummaryState: { key: string; vars?: Record<string, string | number> } | null = null;
+
+function showBuildPanel() {
+  buildPanel.hidden = false;
+  buildResizer.hidden = false;
+}
+
+function hideBuildPanel() {
+  buildPanel.hidden = true;
+  buildResizer.hidden = true;
+}
 
 function clearLog() {
   lastLog = null;
-  logList.replaceChildren();
-  logBadge.hidden = true;
-  logBadge.textContent = "";
-  logEmpty.hidden = false;
-  logEmpty.textContent = t("log.empty");
-  logRawWrap.hidden = true;
-  logRawWrap.open = false;
-  logRaw.textContent = "";
+  buildSummaryState = null;
+  buildSummary.textContent = "";
+  buildList.replaceChildren();
+  buildRaw.textContent = "";
+  buildRaw.hidden = true;
+  hideBuildPanel();
 }
 
 function jumpToLog(entry: LogEntry) {
@@ -867,41 +929,132 @@ function jumpToLog(entry: LogEntry) {
   goToLine(entry.line);
 }
 
-function renderLog(entries: LogEntry[], raw: string, failed: boolean) {
-  lastLog = { entries, raw, failed };
-  logList.replaceChildren();
-  const errors = entries.filter((e) => e.severity === "error").length;
-  const warnings = entries.filter((e) => e.severity === "warning").length;
-  const count = errors || warnings;
-  logBadge.hidden = count === 0;
-  logBadge.textContent = count > 0 ? String(count) : "";
-  logBadge.classList.toggle("warn", errors === 0);
+type SeverityKind = "error" | "warning" | "badbox" | "info";
 
-  logEmpty.hidden = entries.length > 0;
-  logEmpty.textContent = failed ? t("log.failedNoRaw") : t("log.okNoDiag");
-  logRawWrap.hidden = !raw.trim();
-  logRawWrap.open = failed;
-  logRaw.textContent = raw;
+function severityKind(entry: LogEntry): SeverityKind {
+  if (entry.kind === "badbox") return "badbox";
+  if (entry.kind === "error" || entry.severity === "error") return "error";
+  if (entry.severity === "warning") return "warning";
+  return "info";
+}
 
+const SEVERITY_META: Record<SeverityKind, { glyph: string; key: string }> = {
+  error: { glyph: "\u2715", key: "build.severityError" },
+  warning: { glyph: "\u26a0", key: "build.severityWarning" },
+  badbox: { glyph: "B", key: "build.severityBadbox" },
+  info: { glyph: "i", key: "build.severityInfo" },
+};
+
+function renderLog(entries: LogEntry[], raw: string) {
+  lastLog = { entries, raw };
+  buildList.replaceChildren();
   for (const entry of entries) {
-    const li = document.createElement("li");
-    li.className = `log-entry ${entry.severity}`;
-    const msg = document.createElement("div");
-    msg.className = "log-msg";
-    msg.textContent = entry.message || entry.raw;
-    li.appendChild(msg);
-    if (entry.file || entry.line) {
-      const loc = document.createElement("div");
-      loc.className = "log-loc";
-      loc.textContent = `${entry.file ?? ""}${entry.line ? `:${entry.line}` : ""}${
-        entry.column ? `:${entry.column}` : ""
-      }`;
-      li.appendChild(loc);
-      li.classList.add("clickable");
-      li.addEventListener("click", () => jumpToLog(entry));
-    }
-    logList.appendChild(li);
+    const kind = severityKind(entry);
+    const meta = SEVERITY_META[kind];
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "build-row";
+    const typeEl = document.createElement("span");
+    typeEl.className = `build-type ${kind}`;
+    typeEl.textContent = `${meta.glyph} ${t(meta.key)}`;
+    const fileEl = document.createElement("span");
+    fileEl.className = "build-file";
+    const fileName = (entry.file ?? "").split("/").pop() ?? "";
+    fileEl.textContent = fileName;
+    fileEl.title = entry.file ?? "";
+    const lineEl = document.createElement("span");
+    lineEl.className = "build-line";
+    lineEl.textContent = entry.line ? t("build.line", { line: entry.line }) : "";
+    const msgEl = document.createElement("span");
+    msgEl.className = "build-msg";
+    msgEl.textContent = entry.message || entry.raw;
+    msgEl.title = msgEl.textContent;
+    row.append(typeEl, fileEl, lineEl, msgEl);
+    row.addEventListener("click", () => jumpToLog(entry));
+    buildList.appendChild(row);
   }
+  buildRaw.textContent = raw;
+  buildRaw.hidden = entries.length > 0;
+}
+
+const RECENT_SYMBOLS_KEY = "koine.recentSymbols";
+
+function loadRecentSymbols(): string[] {
+  try {
+    const raw = localStorage.getItem(RECENT_SYMBOLS_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((value): value is string => typeof value === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+let recentSymbols = loadRecentSymbols();
+
+function rememberSymbol(id: string) {
+  recentSymbols = [id, ...recentSymbols.filter((value) => value !== id)].slice(0, 12);
+  try {
+    localStorage.setItem(RECENT_SYMBOLS_KEY, JSON.stringify(recentSymbols));
+  } catch {
+    // storage unavailable
+  }
+}
+
+function renderSymbols() {
+  const page = $("#tab-symbols");
+  const scrollTop = page.scrollTop;
+  symbolsRoot.replaceChildren();
+  const sections: { titleKey: string; items: SymbolItem[] }[] = [];
+  const recentItems = recentSymbols
+    .map((id) => findSymbol(id))
+    .filter((entry): entry is SymbolItem => entry !== null);
+  if (recentItems.length > 0) {
+    sections.push({ titleKey: "symbols.recent", items: recentItems });
+  }
+  for (const category of SYMBOL_CATEGORIES) {
+    sections.push({ titleKey: category.titleKey, items: category.items });
+  }
+  for (const section of sections) {
+    const wrap = document.createElement("div");
+    wrap.className = "symbol-section";
+    const title = document.createElement("div");
+    title.className = "symbol-title";
+    title.textContent = t(section.titleKey);
+    const grid = document.createElement("div");
+    grid.className = "symbol-grid";
+    for (const entry of section.items) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `symbol-btn${entry.template ? " template" : ""}`;
+      btn.textContent = entry.label;
+      btn.title = entry.latex.trim();
+      btn.addEventListener("click", () => insertSymbol(entry));
+      grid.appendChild(btn);
+    }
+    wrap.append(title, grid);
+    symbolsRoot.appendChild(wrap);
+  }
+  page.scrollTop = scrollTop;
+}
+
+function insertSymbol(entry: SymbolItem) {
+  if (!currentPath) {
+    setStatus(t("symbols.noDoc"));
+    return;
+  }
+  const isLatex = extensionOf(currentPath) === "tex";
+  const text = isLatex ? entry.latex : entry.typst;
+  const sel = view.state.selection.main;
+  view.dispatch({
+    changes: { from: sel.from, to: sel.to, insert: text },
+    selection: { anchor: sel.from + text.length },
+  });
+  view.focus();
+  rememberSymbol(entry.id);
+  renderSymbols();
 }
 
 async function save(triggerAutoBuild = true): Promise<boolean> {
@@ -1018,6 +1171,24 @@ async function openFile() {
   await openPath(selected);
 }
 
+async function newFile() {
+  try {
+    const path = await saveDialog({
+      filters: [{ name: "Documents", extensions: ["typ", "tex", "txt"] }],
+    });
+    if (!path) return;
+    await invoke("write_text", { path, text: "" });
+    await openPath(path);
+  } catch (e) {
+    setStatus(t("status.openFailed", { error: String(e) }));
+  }
+}
+
+function closeOpenPopup() {
+  openPopup.hidden = true;
+  openBtn.setAttribute("aria-expanded", "false");
+}
+
 async function cancelBuild() {
   setStatus(t("status.stopping"));
   try {
@@ -1031,20 +1202,19 @@ async function build() {
   if (!currentPath || buildRunning) return;
   if (!(await save(false))) return;
   const showLog = settings.autoShowLog;
+  const startedAt = performance.now();
   buildRunning = true;
   liveLog = "";
   buildBtn.disabled = false;
   buildBtn.textContent = t("app.stop");
   setBuildState(t("build.building"));
   setStatus(t("status.building"));
-  logList.replaceChildren();
-  logBadge.hidden = true;
-  logBadge.textContent = "";
-  logEmpty.hidden = true;
-  logRawWrap.hidden = false;
-  logRawWrap.open = showLog === "always";
-  logRaw.textContent = "";
-  if (showLog === "always") switchTab("log");
+  buildSummaryState = { key: "build.building" };
+  buildSummary.textContent = t("build.building");
+  buildList.replaceChildren();
+  buildRaw.hidden = false;
+  buildRaw.textContent = "";
+  if (showLog === "always") showBuildPanel();
   try {
     const res = await invoke<BuildResult>("build", {
       path: currentPath,
@@ -1054,13 +1224,44 @@ async function build() {
       res.diagnostics && res.diagnostics.length > 0
         ? res.diagnostics
         : parseLog(res.log);
-    renderLog(entries, res.log, !res.ok);
-    if (entries.length === 0) {
-      if (res.cancelled) logEmpty.textContent = t("build.cancelled");
-      else if (res.timed_out) logEmpty.textContent = t("build.timeout");
-    }
+    renderLog(entries, res.log);
+    const seconds = ((performance.now() - startedAt) / 1000).toFixed(2);
+    const errorCount = entries.filter((entry) => severityKind(entry) === "error").length;
+    const warningCount = entries.filter((entry) => {
+      const kind = severityKind(entry);
+      return kind === "warning" || kind === "badbox";
+    }).length;
     const hasProblems = entries.length > 0 || !res.ok;
-    if (showLog === "problems" && hasProblems) switchTab("log");
+    if (res.ok) {
+      buildSummaryState =
+        warningCount > 0
+          ? { key: "build.summaryOk", vars: { time: seconds, count: warningCount } }
+          : { key: "build.summaryOkClean", vars: { time: seconds } };
+    } else if (res.cancelled) {
+      buildSummaryState = {
+        key: "build.summaryCancelled",
+        vars: { time: seconds },
+      };
+    } else if (res.timed_out) {
+      buildSummaryState = {
+        key: "build.summaryTimeout",
+        vars: { time: seconds },
+      };
+    } else if (errorCount > 0) {
+      buildSummaryState = {
+        key: "build.summaryFail",
+        vars: { code: res.code, time: seconds, count: errorCount },
+      };
+    } else {
+      buildSummaryState = {
+        key: "build.summaryFailClean",
+        vars: { code: res.code, time: seconds },
+      };
+    }
+    buildSummary.textContent = t(buildSummaryState.key, buildSummaryState.vars);
+    if (showLog === "always" || (showLog === "problems" && hasProblems)) {
+      showBuildPanel();
+    }
     const loaded = res.artifact ? await loadPdfFromPath(res.artifact) : false;
     if (res.ok) {
       setBuildState(t("build.ok"));
@@ -1077,8 +1278,10 @@ async function build() {
     }
   } catch (e) {
     const raw = String(e);
-    renderLog(parseLog(raw), raw, true);
-    if (showLog !== "never") switchTab("log");
+    renderLog([], raw);
+    buildSummaryState = null;
+    buildSummary.textContent = t("status.buildFailedError", { error: raw });
+    if (showLog !== "never") showBuildPanel();
     setBuildState(t("build.failed"));
     setStatus(t("status.buildFailedError", { error: raw }));
   } finally {
@@ -1166,22 +1369,39 @@ document
   );
 
 toggleSidebarBtn.addEventListener("click", toggleSidebar);
+toggleSymbolsBtn.addEventListener("click", toggleSymbols);
+toggleBuildPanelBtn.addEventListener("click", () => {
+  if (buildPanel.hidden) showBuildPanel();
+  else hideBuildPanel();
+});
+buildCloseBtn.addEventListener("click", hideBuildPanel);
+toggleRawBtn.addEventListener("click", () => {
+  buildRaw.hidden = !buildRaw.hidden;
+});
 
 attachResizer(
   sidebarResizer,
-  (clientX) => {
+  (event) => {
     const left = workspace.getBoundingClientRect().left;
-    setSidebarWidth(clientX - left);
+    setSidebarWidth(event.clientX - left);
   },
   () => persistSettings(),
 );
 attachResizer(
   splitResizer,
-  (clientX) => {
+  (event) => {
     const editorRect = editorPane.getBoundingClientRect();
     const previewRect = previewPane.getBoundingClientRect();
     const total = editorRect.width + previewRect.width;
-    if (total > 0) setSplitRatio((clientX - editorRect.left) / total);
+    if (total > 0) setSplitRatio((event.clientX - editorRect.left) / total);
+  },
+  () => persistSettings(),
+);
+attachResizer(
+  buildResizer,
+  (event) => {
+    const bottom = buildPanel.getBoundingClientRect().bottom;
+    setBuildPanelHeight(bottom - event.clientY);
   },
   () => persistSettings(),
 );
@@ -1191,6 +1411,10 @@ sidebarResizer.addEventListener("dblclick", () => {
 });
 splitResizer.addEventListener("dblclick", () => {
   setSplitRatio(DEFAULT_SETTINGS.splitRatio);
+  persistSettings();
+});
+buildResizer.addEventListener("dblclick", () => {
+  setBuildPanelHeight(DEFAULT_SETTINGS.buildPanelHeight);
   persistSettings();
 });
 sidebarResizer.addEventListener("keydown", (e) => {
@@ -1205,7 +1429,37 @@ splitResizer.addEventListener("keydown", (e) => {
   setSplitRatio(settings.splitRatio + (e.key === "ArrowRight" ? 0.02 : -0.02));
   persistSettings();
 });
-openBtn.addEventListener("click", () => void openFile());
+buildResizer.addEventListener("keydown", (e) => {
+  if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+  e.preventDefault();
+  setBuildPanelHeight(
+    settings.buildPanelHeight + (e.key === "ArrowUp" ? 16 : -16),
+  );
+  persistSettings();
+});
+openBtn.addEventListener("click", (event) => {
+  event.stopPropagation();
+  const willShow = openPopup.hidden;
+  openPopup.hidden = !willShow;
+  openBtn.setAttribute("aria-expanded", String(willShow));
+});
+menuOpen.addEventListener("click", () => {
+  closeOpenPopup();
+  void openFile();
+});
+menuNew.addEventListener("click", () => {
+  closeOpenPopup();
+  void newFile();
+});
+menuSave.addEventListener("click", () => {
+  closeOpenPopup();
+  void save();
+});
+newFileBtn.addEventListener("click", () => void newFile());
+document.addEventListener("pointerdown", (event) => {
+  const target = event.target as HTMLElement | null;
+  if (!target?.closest(".hb-menu-wrap")) closeOpenPopup();
+});
 welcomeOpenBtn.addEventListener("click", () => void openFile());
 saveBtn.addEventListener("click", () => void save());
 buildBtn.addEventListener("click", () => {
@@ -1217,7 +1471,35 @@ $("#insert-link").addEventListener("click", () => applyFormat("link"));
 void listen<BuildLineEvent>("build-line", (event) => {
   if (!buildRunning) return;
   liveLog += `${event.payload.line}\n`;
-  logRaw.textContent = liveLog;
+  buildRaw.textContent = liveLog;
+});
+
+const appWindow = getCurrentWindow();
+winMinBtn.addEventListener("click", () => {
+  void appWindow.minimize().catch(() => {});
+});
+winMaxBtn.addEventListener("click", () => {
+  void appWindow.toggleMaximize().catch(() => {});
+});
+winCloseBtn.addEventListener("click", () => {
+  void appWindow.close().catch(() => {});
+});
+for (const handle of windowResizeEls) {
+  handle.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const direction = handle.dataset.resize;
+    if (!direction) return;
+    void appWindow
+      .startResizeDragging(
+        direction as Parameters<typeof appWindow.startResizeDragging>[0],
+      )
+      .catch(() => {});
+  });
+}
+$("#headerbar").addEventListener("dblclick", (event) => {
+  if ((event.target as HTMLElement).closest("button")) return;
+  void appWindow.toggleMaximize().catch(() => {});
 });
 
 pagePrev.addEventListener("click", () => void viewer.prevPage());
@@ -1345,6 +1627,9 @@ window.addEventListener("keydown", (e) => {
   } else if (e.key === "F2") {
     e.preventDefault();
     toggleSidebar();
+  } else if (e.key === "F3") {
+    e.preventDefault();
+    toggleSymbols();
   }
 });
 
@@ -1353,6 +1638,7 @@ updateProfileChip();
 updateCursorPos();
 setDocumentOpen(false);
 switchTab("outline");
+enhanceSelects();
 applyLocale();
 
 void (async () => {
