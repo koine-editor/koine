@@ -195,6 +195,7 @@ fn dev_plugin_roots() -> Vec<PathBuf> {
     if let Ok(cwd) = std::env::current_dir() {
         roots.push(cwd.join("plugins"));
         roots.push(cwd.join("..").join("plugins"));
+        roots.push(cwd.join("..").join("koine-plugins").join("plugins"));
     }
     if let Ok(exe) = std::env::current_exe() {
         let mut current = exe.parent().map(Path::to_path_buf);
@@ -203,6 +204,7 @@ fn dev_plugin_roots() -> Vec<PathBuf> {
                 break;
             };
             roots.push(dir.join("plugins"));
+            roots.push(dir.join("koine-plugins").join("plugins"));
             current = dir.parent().map(Path::to_path_buf);
         }
     }

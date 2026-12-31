@@ -153,7 +153,16 @@ stop_existing
 : > "$LOGF"
 say "Opening Koine window (mode $MODE, headless $HEADLESS, backend $BACKEND, log $LOGF)"
 
-export KOINE_PLUGINS_DIR="${KOINE_PLUGINS_DIR:-$ROOT/plugins}"
+if [ -z "${KOINE_PLUGINS_DIR:-}" ]; then
+  if [ -d "$ROOT/plugins" ]; then
+    KOINE_PLUGINS_DIR="$ROOT/plugins"
+  elif [ -d "$ROOT/../koine-plugins/plugins" ]; then
+    KOINE_PLUGINS_DIR="$(cd "$ROOT/../koine-plugins" && pwd)/plugins"
+  else
+    KOINE_PLUGINS_DIR="$ROOT/plugins"
+  fi
+fi
+export KOINE_PLUGINS_DIR
 
 if [ "$HEADLESS" = 1 ]; then
   APP_PID="$(podman exec -u 1000 -w "$ROOT" \

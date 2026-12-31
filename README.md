@@ -2,7 +2,7 @@
 
 BSD-2-Clause. 一个 UNIX 哲学的多格式排版编辑器：左源码、右 PDF，构建是数据/可执行模块。
 
-当前是**可启动原型**（语言支持全部由 `.knx` Lua 插件提供；仓库 `plugins/` 内是官方 Typst / LaTeX / Roff 插件源码，发布包默认不带任何插件）：
+当前是**可启动原型**（语言支持全部由 `.knx` Lua 插件提供；官方 Typst / LaTeX / Roff 插件源码在独立仓库 `koine-editor/koine-plugins`，发布包默认不带任何插件）：
 
 - Tauri 2 + Rust 后端
 - 界面参考 Setzer 与 TeXShop 的布局（只借鉴设计，未使用其代码）：顶栏、格式工具栏、左侧结构/日志/统计侧栏、右侧 PDF 预览
@@ -28,7 +28,7 @@ BSD-2-Clause. 一个 UNIX 哲学的多格式排版编辑器：左源码、右 PD
 - 插件系统：一个语言一个 Lua 插件（`plugin.toml` + `main.lua`）；每个插件独立 Lua state、按能力装配 API（`build` / `settings.own` / `language`）、指令预算与 64 MiB 内存上限；默认不内置插件
 - 插件设置：清单 `[[settings]]` 声明设置项（`text` / `toggle` / `select` / `range` / `number`，含 `help` / `placeholder` / `secret` / `multiline` / 范围与单位），宿主在「设置 → 插件 → 设置」里绘制表单写入 `~/.config/koine/plugin-settings/<id>.toml`，保存后热生效
 - 插件管理（设置 → 插件）：已安装 / 更新 / 信任三个标签；`.knx` 包导入导出、启用/停用、卸载；Ed25519 包签名与载荷摘要、TOFU 信任库 `~/.config/koine/trusted-keys.toml`（重命名/忘记）、签名者连续性；`[update]` 更新源 + `latest.json` 检查更新/全部更新
-- 扩展仓库内容放在本仓库根目录 `plugins/`（官方插件源码）、`tools/`（打包/验签/清单/自检脚本）、`compatibility.json`、`latest.json`、`docs/plugins.md`；开发态自动发现 `plugins/` 或 `KOINE_PLUGINS_DIR`
+- 官方插件仓库：https://github.com/koine-editor/koine-plugins （`plugins/` 源码、`tools/` 打包/验签/清单/自检脚本、`compatibility.json`、`latest.json`、`docs/plugins.md`）；开发态自动发现 `KOINE_PLUGINS_DIR`、仓库 `plugins/` 或同级克隆 `../koine-plugins/plugins`
 - 平台窗口外观：Linux/Windows 无系统边框、自绘标题栏与最小化/最大化/关闭（Linux 另有八向缩放手柄）；macOS 使用原生覆盖式标题栏与系统红绿灯，并为红绿灯留出左侧空间；全屏时自动收好这些留白
 - 系统原生文件对话框：Linux 先调用独立的 GTK4 辅助进程（`koine-gtk4-dialogs`），再回退到 XDG Desktop Portal；macOS/Windows 用系统原生对话框（rfd）
 - 自绘下拉菜单（设置内所有 select）：键盘可操作、强调色高亮
@@ -53,7 +53,7 @@ podman start tauri-dev
 podman exec -w "$PWD" tauri-dev bash -lc 'npm run tauri dev'
 ```
 
-开发态运行时会自动发现仓库根 `plugins/` 下的官方插件（也可用 `KOINE_PLUGINS_DIR` 指定），因此可以直接打开 `samples/typst/hello.typ`、`samples/latex/hello.tex` 或 `.roff` 文件，点「构建并预览」。发布包默认不带插件，需要在「设置 → 插件」导入 `.knx` 包；插件格式与工具见 `docs/plugins.md`。
+开发态运行时会自动发现同级克隆的 `../koine-plugins/plugins`（或用 `KOINE_PLUGINS_DIR` 指定；本地克隆 `git clone https://github.com/koine-editor/koine-plugins`），因此可以直接打开 `samples/typst/hello.typ`、`samples/latex/hello.tex` 或 `.roff` 文件，点「构建并预览」。发布包默认不带插件，需要在「设置 → 插件」导入 `.knx` 包；插件格式与工具见 https://github.com/koine-editor/koine-plugins 的 `docs/plugins.md`。
 也可以带路径启动，直接打开并显示已有产物：`koine samples/typst/hello.typ`。
 
 ### 切换到 LaTeX
