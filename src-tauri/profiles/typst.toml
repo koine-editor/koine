@@ -1,0 +1,4 @@
+id = "typst"
+match = ["*.typ"]
+cmd = ["typst", "compile", "--root", "{dir}", "{file}", "{out}/{stem}.pdf"]
+artifact = "{out}/{stem}.pdf"

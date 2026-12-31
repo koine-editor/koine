@@ -1,0 +1,4 @@
+id = "latex"
+match = ["*.tex"]
+cmd = ["latexmk", "-pdf", "-synctex=1", "-interaction=nonstopmode", "-file-line-error", "-outdir={out}", "{name}"]
+artifact = "{out}/{stem}.pdf"

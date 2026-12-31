@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Koine</title>
+  </head>
+  <body>
+    <div id="app">
+      <header id="toolbar">
+        <strong class="brand">Koine</strong>
+        <button id="open">打开</button>
+        <button id="save">保存</button>
+        <button id="build">构建并预览</button>
+        <span id="path"></span>
+      </header>
+      <main id="split">
+        <section id="left">
+          <div id="editor"></div>
+          <pre id="log" hidden></pre>
+        </section>
+        <section id="right">
+          <div id="pdf-pane"><div id="pdf-pages"></div></div>
+        </section>
+      </main>
+      <footer id="statusbar">
+        <span id="status">打开一个文件开始</span>
+      </footer>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
