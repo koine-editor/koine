@@ -52,6 +52,9 @@ const docPath = $<HTMLDivElement>("#doc-path");
 const workspace = $<HTMLElement>("#workspace");
 const sidebar = $<HTMLElement>("#sidebar");
 const editorPane = $<HTMLElement>("#editor-pane");
+const previewPane = $<HTMLElement>("#preview-pane");
+const sidebarResizer = $<HTMLDivElement>("#sidebar-resizer");
+const splitResizer = $<HTMLDivElement>("#split-resizer");
 const statusEl = $<HTMLSpanElement>("#status");
 const buildStateEl = $<HTMLSpanElement>("#build-state");
 const cursorPosEl = $<HTMLSpanElement>("#cursor-pos");
@@ -138,6 +141,8 @@ interface Settings {
   autoShowLog: AutoShowLog;
   autoBuildOnSave: boolean;
   buildTimeout: number;
+  sidebarWidth: number;
+  splitRatio: number;
 }
 
 const ACCENTS: Record<string, { light: string; dark: string }> = {
@@ -187,6 +192,8 @@ const DEFAULT_SETTINGS: Settings = {
   autoShowLog: "always",
   autoBuildOnSave: false,
   buildTimeout: 180,
+  sidebarWidth: 248,
+  splitRatio: 0.5,
 };
 const SETTINGS_KEY = "koine.settings";
 
@@ -265,6 +272,8 @@ function loadSettings(): Settings {
           ? parsed.autoBuildOnSave
           : DEFAULT_SETTINGS.autoBuildOnSave,
       buildTimeout: clampNumber(parsed.buildTimeout, 10, 3600, DEFAULT_SETTINGS.buildTimeout),
+      sidebarWidth: clampNumber(parsed.sidebarWidth, 160, 520, DEFAULT_SETTINGS.sidebarWidth),
+      splitRatio: clampFloat(parsed.splitRatio, 0.2, 0.8, DEFAULT_SETTINGS.splitRatio),
     };
   } catch {
     return { ...DEFAULT_SETTINGS };
@@ -400,10 +409,63 @@ viewer.onChange = (state: PdfState) => {
 };
 viewer.clear();
 
+function applySplit() {
+  editorPane.style.flex = `${settings.splitRatio} 1 0`;
+  previewPane.style.flex = `${1 - settings.splitRatio} 1 0`;
+}
+
+function setSidebarWidth(width: number) {
+  const workspaceWidth = workspace.getBoundingClientRect().width || 1000;
+  const max = Math.max(160, Math.min(520, Math.round(workspaceWidth * 0.6)));
+  settings.sidebarWidth = clampNumber(width, 160, max, DEFAULT_SETTINGS.sidebarWidth);
+  document.documentElement.style.setProperty(
+    "--sidebar-width",
+    `${settings.sidebarWidth}px`,
+  );
+}
+
+function setSplitRatio(ratio: number) {
+  settings.splitRatio = clampFloat(ratio, 0.2, 0.8, DEFAULT_SETTINGS.splitRatio);
+  applySplit();
+}
+
+function attachResizer(
+  handle: HTMLElement,
+  onDrag: (clientX: number) => void,
+  onEnd: () => void,
+) {
+  handle.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    handle.setPointerCapture(event.pointerId);
+    handle.classList.add("dragging");
+    document.documentElement.classList.add("resizing");
+    const move = (ev: PointerEvent) => onDrag(ev.clientX);
+    const finish = (ev: PointerEvent) => {
+      try {
+        handle.releasePointerCapture(ev.pointerId);
+      } catch {
+        // pointer capture already released
+      }
+      handle.classList.remove("dragging");
+      document.documentElement.classList.remove("resizing");
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", finish);
+      handle.removeEventListener("pointercancel", finish);
+      onEnd();
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", finish);
+    handle.addEventListener("pointercancel", finish);
+  });
+}
+
 function applyVisualSettings() {
   const root = document.documentElement;
   const resolved = resolvedTheme();
   root.dataset.theme = resolved;
+  root.style.setProperty("--sidebar-width", `${settings.sidebarWidth}px`);
+  applySplit();
   root.style.setProperty("--editor-font-size", `${settings.fontSize}px`);
   root.style.setProperty(
     "--editor-font",
@@ -1104,6 +1166,45 @@ document
   );
 
 toggleSidebarBtn.addEventListener("click", toggleSidebar);
+
+attachResizer(
+  sidebarResizer,
+  (clientX) => {
+    const left = workspace.getBoundingClientRect().left;
+    setSidebarWidth(clientX - left);
+  },
+  () => persistSettings(),
+);
+attachResizer(
+  splitResizer,
+  (clientX) => {
+    const editorRect = editorPane.getBoundingClientRect();
+    const previewRect = previewPane.getBoundingClientRect();
+    const total = editorRect.width + previewRect.width;
+    if (total > 0) setSplitRatio((clientX - editorRect.left) / total);
+  },
+  () => persistSettings(),
+);
+sidebarResizer.addEventListener("dblclick", () => {
+  setSidebarWidth(DEFAULT_SETTINGS.sidebarWidth);
+  persistSettings();
+});
+splitResizer.addEventListener("dblclick", () => {
+  setSplitRatio(DEFAULT_SETTINGS.splitRatio);
+  persistSettings();
+});
+sidebarResizer.addEventListener("keydown", (e) => {
+  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+  e.preventDefault();
+  setSidebarWidth(settings.sidebarWidth + (e.key === "ArrowRight" ? 16 : -16));
+  persistSettings();
+});
+splitResizer.addEventListener("keydown", (e) => {
+  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+  e.preventDefault();
+  setSplitRatio(settings.splitRatio + (e.key === "ArrowRight" ? 0.02 : -0.02));
+  persistSettings();
+});
 openBtn.addEventListener("click", () => void openFile());
 welcomeOpenBtn.addEventListener("click", () => void openFile());
 saveBtn.addEventListener("click", () => void save());

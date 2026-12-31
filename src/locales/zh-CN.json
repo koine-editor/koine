@@ -38,6 +38,8 @@
   "preview.reload": "\u91cd\u65b0\u52a0\u8f7d PDF",
   "preview.zoomIn": "\u653e\u5927",
   "preview.zoomOut": "\u7f29\u5c0f",
+  "resizer.sidebar": "\u62d6\u52a8\u8c03\u6574\u4fa7\u680f\u5bbd\u5ea6",
+  "resizer.split": "\u62d6\u52a8\u8c03\u6574\u5206\u680f\u5bbd\u5ea6",
   "settings.about": "\u5173\u4e8e",
   "settings.aboutNote": "Koine 0.0.1 \u00b7 BSD-2-Clause \u00b7 \u539f\u578b",
   "settings.accent": "\u5f3a\u8c03\u8272",

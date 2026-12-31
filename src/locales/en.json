@@ -38,6 +38,8 @@
   "preview.reload": "Reload PDF",
   "preview.zoomIn": "Zoom in",
   "preview.zoomOut": "Zoom out",
+  "resizer.sidebar": "Drag to resize sidebar",
+  "resizer.split": "Drag to resize panes",
   "settings.about": "About",
   "settings.aboutNote": "Koine 0.0.1 \u00b7 BSD-2-Clause \u00b7 prototype",
   "settings.accent": "Accent color",
