@@ -1583,3 +1583,74 @@ input:focus-visible {
   background: #c42b1c;
   color: #ffffff;
 }
+
+/* Custom accent swatches and imported interface styles */
+
+.setting-row .setting-control {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.accent-swatches {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.accent-swatch {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.accent-swatch.selected {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+
+.accent-swatch-custom {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 1px dashed var(--border);
+  border-radius: 50%;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.accent-swatch-custom.selected {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+
+.accent-swatch-custom input[type="color"] {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.setting-control .small-btn {
+  font: inherit;
+  font-size: 12px;
+  padding: 4px 9px;
+  color: var(--fg);
+  background: var(--pane);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.setting-control .small-btn:hover {
+  background: var(--hover);
+}

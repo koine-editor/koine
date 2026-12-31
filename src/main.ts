@@ -12,7 +12,7 @@ import { PdfViewer, type PdfState } from "./pdf";
 import { Presenter } from "./present";
 import { editorPaletteExtensions, palettePreview, type EditorPalette } from "./editor-themes";
 import { SYMBOL_CATEGORIES, findSymbol, type SymbolItem } from "./symbols";
-import { enhanceSelects, refreshSelects } from "./selects";
+import { enhanceSelects, refreshSelects, resetSelect } from "./selects";
 import {
   computeStats,
   extensionOf,
@@ -127,7 +127,11 @@ const settingLineWrap = $<HTMLInputElement>("#setting-line-wrap");
 const settingPdfZoom = $<HTMLInputElement>("#setting-pdf-zoom");
 const settingLocale = $<HTMLSelectElement>("#setting-locale");
 const settingUiFont = $<HTMLInputElement>("#setting-ui-font");
-const settingAccent = $<HTMLSelectElement>("#setting-accent");
+const settingZoom = $<HTMLInputElement>("#setting-zoom");
+const settingUiStyle = $<HTMLSelectElement>("#setting-ui-style");
+const accentSwatches = $<HTMLDivElement>("#accent-swatches");
+const uiStyleImportBtn = $<HTMLButtonElement>("#ui-style-import");
+const uiStyleRemoveBtn = $<HTMLButtonElement>("#ui-style-remove");
 const settingsSearch = $<HTMLInputElement>("#settings-search");
 const settingsNav = $<HTMLElement>("#settings-nav");
 const settingsPageTitle = $<HTMLHeadingElement>("#settings-page-title");
@@ -159,6 +163,8 @@ interface Settings {
   lineHeight: number;
   accent: string;
   editorPalette: EditorPalette;
+  zoom: number;
+  uiStyle: string;
   lineWrap: boolean;
   showLineNumbers: boolean;
   highlightCurrentLine: boolean;
@@ -180,6 +186,24 @@ const ACCENTS: Record<string, { light: string; dark: string }> = {
   orange: { light: "#b45309", dark: "#e09a4a" },
   red: { light: "#b83232", dark: "#e06c5e" },
 };
+
+const HEX_ACCENT_RE = /^#[0-9a-fA-F]{6}$/;
+
+function isHexAccent(value: string): boolean {
+  return HEX_ACCENT_RE.test(value);
+}
+
+function isPresetAccent(value: string): boolean {
+  return Object.prototype.hasOwnProperty.call(ACCENTS, value);
+}
+
+function accentForeground(hex: string): string {
+  const channel = (offset: number) => parseInt(hex.slice(offset, offset + 2), 16) / 255;
+  const linear = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const luminance =
+    0.2126 * linear(channel(1)) + 0.7152 * linear(channel(3)) + 0.0722 * linear(channel(5));
+  return luminance > 0.179 ? "#111111" : "#ffffff";
+}
 
 const PDF_BACKGROUNDS: Record<PdfBg, string | null> = {
   theme: null,
@@ -211,6 +235,8 @@ const DEFAULT_SETTINGS: Settings = {
   lineHeight: 1.65,
   accent: "blue",
   editorPalette: "auto",
+  zoom: 100,
+  uiStyle: "",
   lineWrap: false,
   showLineNumbers: true,
   highlightCurrentLine: true,
@@ -266,10 +292,16 @@ function loadSettings(): Settings {
       fontSize: clampNumber(parsed.fontSize, 10, 24, DEFAULT_SETTINGS.fontSize),
       lineHeight: clampFloat(parsed.lineHeight, 1.2, 2.2, DEFAULT_SETTINGS.lineHeight),
       accent:
-        typeof parsed.accent === "string" && parsed.accent in ACCENTS
+        typeof parsed.accent === "string" &&
+        (isPresetAccent(parsed.accent) || isHexAccent(parsed.accent))
           ? parsed.accent
           : DEFAULT_SETTINGS.accent,
       editorPalette: palette,
+      zoom: clampNumber(parsed.zoom, 50, 300, DEFAULT_SETTINGS.zoom),
+      uiStyle:
+        typeof parsed.uiStyle === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(parsed.uiStyle)
+          ? parsed.uiStyle
+          : DEFAULT_SETTINGS.uiStyle,
       lineWrap:
         typeof parsed.lineWrap === "boolean" ? parsed.lineWrap : DEFAULT_SETTINGS.lineWrap,
       showLineNumbers:
@@ -424,7 +456,10 @@ const view = new EditorView({
 });
 
 darkQuery.addEventListener("change", () => {
-  if (settings.theme === "system") applyVisualSettings();
+  if (settings.theme === "system") {
+    applyVisualSettings();
+    renderAccentSwatches();
+  }
 });
 
 const viewer = new PdfViewer(pdfCanvas, pdfPane, pdfEmpty);
@@ -504,6 +539,27 @@ function attachResizer(
   });
 }
 
+let appliedUiZoom = -1;
+
+function applyUiZoom() {
+  if (appliedUiZoom === settings.zoom) return;
+  appliedUiZoom = settings.zoom;
+  void invoke("set_ui_zoom", { scale: settings.zoom / 100 }).catch(() => {});
+}
+
+function setUiZoom(value: number) {
+  const next = clampNumber(value, 50, 300, DEFAULT_SETTINGS.zoom);
+  settings.zoom = next;
+  persistSettings();
+  applyUiZoom();
+  settingZoom.value = String(next);
+  setStatus(t("status.zoom", { zoom: next }));
+}
+
+function adjustUiZoom(delta: number) {
+  setUiZoom(settings.zoom + delta);
+}
+
 function applyVisualSettings() {
   const root = document.documentElement;
   const resolved = resolvedTheme();
@@ -518,8 +574,14 @@ function applyVisualSettings() {
   );
   root.style.setProperty("--ui-font", settings.uiFontFamily.trim() || DEFAULT_UI_FONT);
   root.style.setProperty("--editor-line-height", String(settings.lineHeight));
-  const accent = ACCENTS[settings.accent] ?? ACCENTS.blue;
-  root.style.setProperty("--accent", resolved === "dark" ? accent.dark : accent.light);
+  if (isHexAccent(settings.accent)) {
+    root.style.setProperty("--accent", settings.accent);
+    root.style.setProperty("--accent-fg", accentForeground(settings.accent));
+  } else {
+    const accent = ACCENTS[settings.accent] ?? ACCENTS.blue;
+    root.style.setProperty("--accent", resolved === "dark" ? accent.dark : accent.light);
+    root.style.setProperty("--accent-fg", "#ffffff");
+  }
   root.dataset.lineNumbers = settings.showLineNumbers ? "on" : "off";
   root.dataset.highlightLine = settings.highlightCurrentLine ? "on" : "off";
   const pdfBg = PDF_BACKGROUNDS[settings.pdfBackground];
@@ -533,6 +595,7 @@ function applyVisualSettings() {
     ],
   });
   void viewer.applyDefaultZoom(settings.pdfZoom);
+  applyUiZoom();
 }
 applyVisualSettings();
 
@@ -542,6 +605,14 @@ const PALETTE_LABEL_KEYS: Record<EditorPalette, string> = {
   "solarized-dark": "settings.paletteSolarizedDark",
   "solarized-light": "settings.paletteSolarizedLight",
   "github-light": "settings.paletteGithubLight",
+};
+
+const ACCENT_LABEL_KEYS: Record<string, string> = {
+  blue: "settings.accentBlue",
+  green: "settings.accentGreen",
+  purple: "settings.accentPurple",
+  orange: "settings.accentOrange",
+  red: "settings.accentRed",
 };
 
 const SETTINGS_PAGE_TITLES: Record<string, string> = {
@@ -605,6 +676,175 @@ function renderPaletteGrid() {
     paletteGrid.appendChild(card);
   });
   updatePaletteSelection();
+}
+
+function presetAccentColor(key: string): string {
+  const accent = ACCENTS[key] ?? ACCENTS.blue;
+  return resolvedTheme() === "dark" ? accent.dark : accent.light;
+}
+
+function updateAccentSelection() {
+  accentSwatches
+    .querySelectorAll<HTMLButtonElement>("button.accent-swatch")
+    .forEach((btn) => {
+      const selected = btn.dataset.accent === settings.accent;
+      btn.classList.toggle("selected", selected);
+      btn.setAttribute("aria-pressed", String(selected));
+    });
+  const customWrap = accentSwatches.querySelector<HTMLElement>(".accent-swatch-custom");
+  const customInput = accentSwatches.querySelector<HTMLInputElement>("#setting-accent-custom");
+  if (customWrap && customInput) {
+    const customSelected = isHexAccent(settings.accent);
+    customWrap.classList.toggle("selected", customSelected);
+    customInput.value = customSelected ? settings.accent : presetAccentColor("blue");
+  }
+}
+
+function selectAccent(value: string) {
+  if (!isPresetAccent(value) && !isHexAccent(value)) return;
+  const normalized = isHexAccent(value) ? value.toLowerCase() : value;
+  if (settings.accent === normalized) return;
+  settings.accent = normalized;
+  persistSettings();
+  applyVisualSettings();
+  updateAccentSelection();
+}
+
+function renderAccentSwatches() {
+  accentSwatches.replaceChildren();
+  Object.keys(ACCENTS).forEach((key) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "accent-swatch";
+    btn.dataset.accent = key;
+    const label = t(ACCENT_LABEL_KEYS[key] ?? "settings.accent");
+    btn.title = label;
+    btn.setAttribute("aria-label", label);
+    btn.style.background = presetAccentColor(key);
+    btn.addEventListener("click", () => selectAccent(key));
+    accentSwatches.appendChild(btn);
+  });
+  const wrap = document.createElement("label");
+  wrap.className = "accent-swatch-custom";
+  const label = t("settings.accentCustom");
+  wrap.title = label;
+  const input = document.createElement("input");
+  input.type = "color";
+  input.id = "setting-accent-custom";
+  input.setAttribute("aria-label", label);
+  input.addEventListener("input", () => selectAccent(input.value));
+  wrap.appendChild(input);
+  accentSwatches.appendChild(wrap);
+  updateAccentSelection();
+}
+
+interface UiThemeInfo {
+  id: string;
+  name: string;
+}
+
+let uiThemes: UiThemeInfo[] = [];
+let appliedUiStyleId: string | null = null;
+let uiStyleLoadToken = 0;
+const userUiStyleEl = document.createElement("style");
+userUiStyleEl.id = "koine-user-ui-style";
+document.head.appendChild(userUiStyleEl);
+
+async function applyUiStyle(force = false) {
+  const id = settings.uiStyle;
+  if (!force && appliedUiStyleId === id) return;
+  if (!id) {
+    appliedUiStyleId = "";
+    uiStyleLoadToken += 1;
+    userUiStyleEl.textContent = "";
+    return;
+  }
+  const token = ++uiStyleLoadToken;
+  try {
+    const css = await invoke<string>("ui_theme_read", { id });
+    if (token !== uiStyleLoadToken) return;
+    userUiStyleEl.textContent = css;
+    appliedUiStyleId = id;
+  } catch {
+    if (token !== uiStyleLoadToken) return;
+    appliedUiStyleId = null;
+    userUiStyleEl.textContent = "";
+    if (settings.uiStyle === id) {
+      settings.uiStyle = "";
+      persistSettings();
+      renderUiThemeOptions();
+      syncSettingsControls();
+    }
+  }
+}
+
+function renderUiThemeOptions() {
+  settingUiStyle.replaceChildren();
+  const def = document.createElement("option");
+  def.value = "";
+  def.textContent = t("settings.uiStyleDefault");
+  settingUiStyle.appendChild(def);
+  for (const theme of uiThemes) {
+    const option = document.createElement("option");
+    option.value = theme.id;
+    option.textContent = theme.name;
+    settingUiStyle.appendChild(option);
+  }
+  settingUiStyle.value = uiThemes.some((theme) => theme.id === settings.uiStyle)
+    ? settings.uiStyle
+    : "";
+  resetSelect(settingUiStyle);
+}
+
+async function refreshUiThemes(force = false) {
+  try {
+    uiThemes = await invoke<UiThemeInfo[]>("ui_themes_list");
+  } catch {
+    uiThemes = [];
+  }
+  if (settings.uiStyle && !uiThemes.some((theme) => theme.id === settings.uiStyle)) {
+    settings.uiStyle = "";
+    persistSettings();
+  }
+  renderUiThemeOptions();
+  syncSettingsControls();
+  await applyUiStyle(force);
+}
+
+async function importUiStyle() {
+  try {
+    const picked = await invoke<string[] | null>("dialog_native", {
+      request: {
+        mode: "open",
+        title: t("settings.uiStyleImport"),
+        filters: [{ name: "CSS", extensions: ["css"] }],
+        multiple: false,
+      },
+    });
+    const path = picked?.[0];
+    if (!path) return;
+    const info = await invoke<UiThemeInfo>("ui_theme_import", { path });
+    settings.uiStyle = info.id;
+    persistSettings();
+    await refreshUiThemes(true);
+    setStatus(t("status.uiStyleImported", { name: info.name }));
+  } catch (e) {
+    setStatus(t("status.uiStyleFailed", { error: String(e) }));
+  }
+}
+
+async function removeUiStyle() {
+  const id = settings.uiStyle;
+  if (!id) return;
+  try {
+    await invoke("ui_theme_remove", { id });
+    settings.uiStyle = "";
+    persistSettings();
+    await refreshUiThemes(true);
+    setStatus(t("status.uiStyleRemoved"));
+  } catch (e) {
+    setStatus(t("status.uiStyleFailed", { error: String(e) }));
+  }
 }
 
 function updateSettingsPageTitle() {
@@ -673,7 +913,8 @@ function syncSettingsControls() {
   settingTheme.value = settings.theme;
   settingLocale.value = settings.locale;
   settingUiFont.value = settings.uiFontFamily;
-  settingAccent.value = settings.accent;
+  settingZoom.value = String(settings.zoom);
+  settingUiStyle.value = settings.uiStyle;
   settingFontFamily.value = settings.fontFamily;
   settingFontSize.value = String(settings.fontSize);
   settingLineHeight.value = String(settings.lineHeight);
@@ -686,7 +927,10 @@ function syncSettingsControls() {
   settingAutoBuild.checked = settings.autoBuildOnSave;
   settingBuildTimeout.value = String(settings.buildTimeout);
   settingAutoShowLog.value = settings.autoShowLog;
+  uiStyleRemoveBtn.hidden =
+    !settings.uiStyle || !uiThemes.some((theme) => theme.id === settings.uiStyle);
   updatePaletteSelection();
+  updateAccentSelection();
   refreshSelects();
 }
 
@@ -723,8 +967,7 @@ function updateSettingsFromControls() {
   settings.lineWrap = settingLineWrap.checked;
   settings.showLineNumbers = settingShowLineNumbers.checked;
   settings.highlightCurrentLine = settingHighlightLine.checked;
-  settings.accent =
-    settingAccent.value in ACCENTS ? settingAccent.value : DEFAULT_SETTINGS.accent;
+  settings.zoom = clampNumber(settingZoom.value, 50, 300, DEFAULT_SETTINGS.zoom);
   settings.pdfZoom = clampNumber(settingPdfZoom.value, 40, 400, DEFAULT_SETTINGS.pdfZoom);
   settings.pdfBackground = (
     ["theme", "dark", "black", "light", "white"].includes(settingPdfBg.value)
@@ -758,6 +1001,8 @@ function applyLocale() {
   runAnalysis();
   updateSettingsPageTitle();
   renderPaletteGrid();
+  renderAccentSwatches();
+  renderUiThemeOptions();
   renderSymbols();
   refreshSelects();
   if (buildSummaryState) {
@@ -1492,6 +1737,9 @@ void listen<BuildLineEvent>("build-line", (event) => {
   liveLog += `${event.payload.line}\n`;
   buildRaw.textContent = liveLog;
 });
+void listen("ui-themes-changed", () => {
+  void refreshUiThemes(true);
+});
 
 const appWindow = getCurrentWindow();
 if (platform === "macos") {
@@ -1571,11 +1819,19 @@ settingsDoneBtn.addEventListener("click", closeSettings);
 settingsBackdrop.addEventListener("click", (e) => {
   if (e.target === settingsBackdrop) closeSettings();
 });
+settingUiStyle.addEventListener("change", () => {
+  settings.uiStyle = settingUiStyle.value;
+  persistSettings();
+  void applyUiStyle();
+  syncSettingsControls();
+});
+uiStyleImportBtn.addEventListener("click", () => void importUiStyle());
+uiStyleRemoveBtn.addEventListener("click", () => void removeUiStyle());
 for (const control of [
   settingTheme,
   settingLocale,
   settingUiFont,
-  settingAccent,
+  settingZoom,
   settingFontFamily,
   settingFontSize,
   settingLineHeight,
@@ -1606,6 +1862,7 @@ settingsResetBtn.addEventListener("click", () => {
   applyVisualSettings();
   applyLocale();
   syncSettingsControls();
+  void applyUiStyle();
 });
 
 window.addEventListener("keydown", (e) => {
@@ -1660,6 +1917,21 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   const mod = e.ctrlKey || e.metaKey;
+  if (mod && (e.key === "=" || e.key === "+")) {
+    e.preventDefault();
+    adjustUiZoom(10);
+    return;
+  }
+  if (mod && (e.key === "-" || e.key === "_")) {
+    e.preventDefault();
+    adjustUiZoom(-10);
+    return;
+  }
+  if (mod && e.key === "0") {
+    e.preventDefault();
+    setUiZoom(DEFAULT_SETTINGS.zoom);
+    return;
+  }
   if (mod && e.key.toLowerCase() === "s") {
     e.preventDefault();
     void save();
@@ -1685,6 +1957,7 @@ setDocumentOpen(false);
 switchTab("outline");
 enhanceSelects();
 applyLocale();
+void refreshUiThemes();
 
 void (async () => {
   try {

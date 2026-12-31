@@ -204,16 +204,26 @@
                     <span data-i18n="settings.uiFont">Interface font</span>
                     <input id="setting-ui-font" class="text-input" type="text" placeholder="system-ui, sans-serif" />
                   </label>
-                  <label class="setting-row">
+                  <div class="setting-row static">
                     <span data-i18n="settings.accent">Accent color</span>
-                    <select id="setting-accent">
-                      <option value="blue" data-i18n="settings.accentBlue">Blue</option>
-                      <option value="green" data-i18n="settings.accentGreen">Green</option>
-                      <option value="purple" data-i18n="settings.accentPurple">Purple</option>
-                      <option value="orange" data-i18n="settings.accentOrange">Orange</option>
-                      <option value="red" data-i18n="settings.accentRed">Red</option>
-                    </select>
+                    <div id="accent-swatches" class="accent-swatches"></div>
+                  </div>
+                  <label class="setting-row">
+                    <span data-i18n="settings.zoom">Interface zoom (%)</span>
+                    <input id="setting-zoom" type="number" min="50" max="300" step="10" />
                   </label>
+                </div>
+                <div class="settings-card">
+                  <div class="setting-row static">
+                    <span data-i18n="settings.uiStyle">Interface style</span>
+                    <span class="setting-control">
+                      <select id="setting-ui-style">
+                        <option value="" data-i18n="settings.uiStyleDefault">Default</option>
+                      </select>
+                      <button type="button" id="ui-style-import" class="small-btn" data-i18n="settings.uiStyleImport">Import CSS...</button>
+                      <button type="button" id="ui-style-remove" class="small-btn" data-i18n="settings.uiStyleRemove" hidden>Remove</button>
+                    </span>
+                  </div>
                 </div>
                 <h3 class="settings-section-title" data-i18n="settings.editorPalette">Editor colors</h3>
                 <div id="palette-grid" class="palette-grid"></div>

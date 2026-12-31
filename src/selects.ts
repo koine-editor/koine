@@ -167,3 +167,15 @@ export function refreshSelects(root: ParentNode = document) {
     sync?.();
   });
 }
+
+export function resetSelect(select: HTMLSelectElement) {
+  const wrapper = select.nextElementSibling;
+  if (wrapper instanceof HTMLElement && wrapper.classList.contains("custom-select")) {
+    wrapper.remove();
+  }
+  delete select.dataset.enhanced;
+  select.classList.remove("native-select");
+  select.removeAttribute("aria-hidden");
+  select.tabIndex = 0;
+  enhanceSelects(select.parentElement ?? document);
+}

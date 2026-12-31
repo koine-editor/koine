@@ -16,7 +16,8 @@ BSD-2-Clause. 一个 UNIX 哲学的多格式排版编辑器：左源码、右 PD
 - 编辑 / 分栏 / 预览 三种视图模式；`F2` 切换侧栏
 - 可拖动分隔条：侧栏|编辑器、编辑器|预览（鼠标拖动；聚焦后 `←/→` 微调；双击复位；宽度与分栏比例持久化）
 - 设置页（右上角齿轮）：左侧导航 + 搜索（跨页过滤）+ 右侧分组卡片
-  - 外观：主题、界面语言、界面字体、强调色（蓝/绿/紫/橙/红）、编辑器配色色卡（跟随主题 / One Dark / Solarized Dark/Light / GitHub Light）
+  - 外观：主题、界面语言、界面字体、强调色（蓝/绿/紫/橙/红预设 + 自定义取色，自动计算前景色）、界面缩放（50–300%，`Ctrl+=` / `Ctrl+-` / `Ctrl+0`）、界面风格（导入外部 CSS）、编辑器配色色卡（跟随主题 / One Dark / Solarized Dark/Light / GitHub Light）
+  - 界面风格 CSS：设置「界面风格」里点「导入 CSS…」；文件复制到配置目录 `~/.config/koine/themes/ui/<id>.css`（macOS 为 `~/Library/Application Support/koine/themes/ui/`，Windows 为 `%APPDATA%\koine\themes\ui\`），相对 `url()` 图片/字体会在导入时内联为 data URI；直接改配置目录里的 CSS 会热重载，无需重启
   - 编辑器：编辑器字体、字号、行距、缩进宽度、开关项（自动换行、显示行号、高亮当前行）
   - 预览：PDF 默认缩放、PDF 背景
   - 构建：保存后自动构建、构建超时、构建时显示日志（总是 / 仅错误和警告 / 从不）

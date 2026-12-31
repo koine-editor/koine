@@ -2,6 +2,7 @@
 
 mod log_parser;
 mod native_dialog;
+mod ui_themes;
 
 #[cfg(target_os = "linux")]
 mod gtk4_dialogs;
@@ -439,6 +440,15 @@ fn native_titlebar_height() -> Option<f64> {
     }
 }
 
+#[tauri::command]
+fn set_ui_zoom(window: tauri::WebviewWindow, scale: f64) -> Result<(), String> {
+    let scale = scale.clamp(0.5, 3.0);
+    window
+        .as_ref()
+        .set_zoom(scale)
+        .map_err(|e| format!("failed to set zoom: {e}"))
+}
+
 fn build_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
     let builder = tauri::WebviewWindowBuilder::new(
         app,
@@ -462,6 +472,7 @@ fn main() {
     tauri::Builder::default()
         .setup(|app| {
             build_main_window(&app.handle())?;
+            ui_themes::watch(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -473,7 +484,12 @@ fn main() {
             cancel_build,
             initial_file,
             native_titlebar_height,
-            native_dialog::dialog_native
+            native_dialog::dialog_native,
+            set_ui_zoom,
+            ui_themes::ui_themes_list,
+            ui_themes::ui_theme_read,
+            ui_themes::ui_theme_import,
+            ui_themes::ui_theme_remove
         ])
         .run(tauri::generate_context!())
         .expect("error while running Koine");
