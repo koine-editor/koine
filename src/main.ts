@@ -7,7 +7,6 @@ import { stex } from "@codemirror/legacy-modes/mode/stex";
 import { typst_lezer } from "codemirror-lang-typst/lezer";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { open, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { PdfViewer, type PdfState } from "./pdf";
 import { Presenter } from "./present";
@@ -43,6 +42,16 @@ type Tab = "outline" | "symbols" | "stats";
 
 const $ = <T extends HTMLElement>(selector: string): T =>
   document.querySelector<T>(selector)!;
+
+const platform: "macos" | "windows" | "linux" = (() => {
+  const p = navigator.platform || "";
+  const ua = navigator.userAgent || "";
+  if (/Mac|iPhone|iPad/.test(p) || /Mac OS X/.test(ua)) return "macos";
+  if (/^Win/i.test(p) || /Windows/.test(ua)) return "windows";
+  return "linux";
+})();
+document.documentElement.dataset.platform = platform;
+document.documentElement.dataset.windowChrome = platform === "macos" ? "native" : "app";
 
 const toggleSidebarBtn = $<HTMLButtonElement>("#toggle-sidebar");
 const toggleSymbolsBtn = $<HTMLButtonElement>("#toggle-symbols");
@@ -1102,6 +1111,7 @@ async function startPresentation() {
     } catch {
       // fullscreen not permitted: keep the overlay in the current window
     }
+    void syncFullscreenMark();
   } catch (e) {
     presenting = false;
     presenter.close();
@@ -1121,6 +1131,7 @@ async function exitPresentation() {
   } catch {
     // already out of fullscreen
   }
+  void syncFullscreenMark();
   try {
     await viewer.setPage(lastPage);
   } catch {
@@ -1158,24 +1169,32 @@ async function openPath(path: string) {
 }
 
 async function openFile() {
-  const selected = await open({
-    multiple: false,
-    filters: [
-      {
-        name: "Documents",
-        extensions: ["tex", "typ", "txt"],
+  try {
+    const picked = await invoke<string[] | null>("dialog_native", {
+      request: {
+        mode: "open",
+        filters: [{ name: "Documents", extensions: ["tex", "typ", "txt"] }],
+        multiple: false,
       },
-    ],
-  });
-  if (!selected || Array.isArray(selected)) return;
-  await openPath(selected);
+    });
+    const selected = picked?.[0];
+    if (!selected) return;
+    await openPath(selected);
+  } catch (e) {
+    setStatus(t("status.openFailed", { error: String(e) }));
+  }
 }
 
 async function newFile() {
   try {
-    const path = await saveDialog({
-      filters: [{ name: "Documents", extensions: ["typ", "tex", "txt"] }],
+    const picked = await invoke<string[] | null>("dialog_native", {
+      request: {
+        mode: "save",
+        filters: [{ name: "Documents", extensions: ["typ", "tex", "txt"] }],
+        multiple: false,
+      },
     });
+    const path = picked?.[0];
     if (!path) return;
     await invoke("write_text", { path, text: "" });
     await openPath(path);
@@ -1475,6 +1494,32 @@ void listen<BuildLineEvent>("build-line", (event) => {
 });
 
 const appWindow = getCurrentWindow();
+if (platform === "macos") {
+  void invoke<number | null>("native_titlebar_height")
+    .then((height) => {
+      if (typeof height === "number") {
+        document.documentElement.style.setProperty(
+          "--native-titlebar-height",
+          `${height}px`,
+        );
+      }
+    })
+    .catch(() => {});
+}
+async function syncFullscreenMark() {
+  if (platform !== "macos") return;
+  try {
+    const on = await appWindow.isFullscreen();
+    if (on) document.documentElement.dataset.windowFullscreen = "";
+    else delete document.documentElement.dataset.windowFullscreen;
+  } catch {
+    // no window backend
+  }
+}
+void appWindow.onResized(() => {
+  void syncFullscreenMark();
+});
+void syncFullscreenMark();
 winMinBtn.addEventListener("click", () => {
   void appWindow.minimize().catch(() => {});
 });

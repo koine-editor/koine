@@ -24,7 +24,8 @@ BSD-2-Clause. 一个 UNIX 哲学的多格式排版编辑器：左源码、右 PD
 - 构建生命周期：输出流式显示、运行中可停止（杀进程组）、超时自动终止、防重入；LaTeX 读取 `.log` 解析错误/警告/badbox
 - 底部问题面板：摘要行（耗时、警告/badbox 计数）、表格行（类型/文件/行号/消息）、点击跳转、原始输出开关、高度可拖动
 - 符号面板（侧栏「符号」或 `F3`）：希腊字母、箭头、数学符号、文本符号、结构模板、最近使用；点击按当前语言插入（LaTeX 命令 / Typst 字符）
-- 自绘标题栏：无系统边框；打开下拉菜单、新建、保存、视图模式、构建、设置、最小化/最大化/关闭、拖拽移动与八向缩放手柄
+- 平台窗口外观：Linux/Windows 无系统边框、自绘标题栏与最小化/最大化/关闭（Linux 另有八向缩放手柄）；macOS 使用原生覆盖式标题栏与系统红绿灯，并为红绿灯留出左侧空间；全屏时自动收好这些留白
+- 系统原生文件对话框：Linux 先调用独立的 GTK4 辅助进程（`koine-gtk4-dialogs`），再回退到 XDG Desktop Portal；macOS/Windows 用系统原生对话框（rfd）
 - 自绘下拉菜单（设置内所有 select）：键盘可操作、强调色高亮
 - 放映模式：预览工具栏「放映」或 `F5` 全屏放映编译产物（PDF）；`←/→/Space/PgUp/PgDn/Home/End/点击` 翻页，`B` 黑屏，`Esc` 退出并回到当前页
 - 国际化：文案集中在 `src/locales/*.json`，代码仅含 ASCII 字符（中文以 `\uXXXX` 转义存储）
@@ -33,7 +34,7 @@ BSD-2-Clause. 一个 UNIX 哲学的多格式排版编辑器：左源码、右 PD
 
 ## 运行
 
-需要 Rust、Node.js，以及 Linux 上的 WebKitGTK 4.1 开发包。
+需要 Rust、Node.js，以及 Linux 上的 WebKitGTK 4.1 开发包（GTK4 开发包用于构建对话框辅助进程 `src-tauri/src/bin/koine-gtk4-dialogs.rs`，它与主程序同目录生成；找不到该辅助进程时自动回退到 XDG Portal）。
 
 ```sh
 npm install
@@ -82,7 +83,7 @@ artifact = "{out}/{stem}.pdf"
 - Lua 插件宿主（能力：`build` / `sync` / 命令），替换声明式配置的逃生舱
 - 连续模式（`typst watch` 等）与产物监听自动刷新
 - SyncTeX 正向/反向跳转
-- 多文档标签、root 文件解析、最近文件、原生菜单
+- 多文档标签、root 文件解析、最近文件
 
 ## 许可证
 

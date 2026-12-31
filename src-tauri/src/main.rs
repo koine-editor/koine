@@ -1,6 +1,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod log_parser;
+mod native_dialog;
+
+#[cfg(target_os = "linux")]
+mod gtk4_dialogs;
 
 use log_parser::{parse_latex_log, Diagnostic};
 use serde::{Deserialize, Serialize};
@@ -417,9 +421,49 @@ fn initial_file() -> Option<String> {
     std::env::args().skip(1).find(|a| !a.starts_with('-'))
 }
 
+#[tauri::command]
+fn native_titlebar_height() -> Option<f64> {
+    #[cfg(target_os = "macos")]
+    {
+        let output = std::process::Command::new("sw_vers")
+            .arg("-productVersion")
+            .output()
+            .ok()?;
+        let text = String::from_utf8_lossy(&output.stdout);
+        let major = text.trim().split('.').next()?.parse::<u32>().ok()?;
+        Some(if major >= 26 { 32.0 } else { 28.0 })
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        None
+    }
+}
+
+fn build_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
+    let builder = tauri::WebviewWindowBuilder::new(
+        app,
+        "main",
+        tauri::WebviewUrl::App("index.html".into()),
+    )
+    .title("Koine")
+    .inner_size(1280.0, 820.0)
+    .min_inner_size(720.0, 480.0);
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .title_bar_style(tauri::TitleBarStyle::Overlay)
+        .hidden_title(true);
+    #[cfg(any(windows, target_os = "linux"))]
+    let builder = builder.decorations(false);
+    builder.build()?;
+    Ok(())
+}
+
 fn main() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            build_main_window(&app.handle())?;
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             read_text,
             write_text,
@@ -427,7 +471,9 @@ fn main() {
             resolve_artifact,
             build,
             cancel_build,
-            initial_file
+            initial_file,
+            native_titlebar_height,
+            native_dialog::dialog_native
         ])
         .run(tauri::generate_context!())
         .expect("error while running Koine");
