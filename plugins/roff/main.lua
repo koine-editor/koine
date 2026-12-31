@@ -22,7 +22,7 @@ koine.language.define({
     elseif action == "italic" then
       return { before = "\\fI", after = "\\fR" }
     elseif action == "code" then
-      return { before = "\\f(CW", after = "\\fR" }
+      return { before = "\\f[CR]", after = "\\fR" }
     elseif action == "math" then
       return { before = "\\fI", after = "\\fR" }
     elseif action == "list" then
