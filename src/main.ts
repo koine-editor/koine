@@ -87,6 +87,7 @@ const buildRaw = $<HTMLPreElement>("#build-raw");
 const toggleRawBtn = $<HTMLButtonElement>("#toggle-raw");
 const buildCloseBtn = $<HTMLButtonElement>("#build-close");
 const symbolsRoot = $<HTMLDivElement>("#symbols-root");
+const symbolSearchInput = $<HTMLInputElement>("#symbol-search");
 const statusEl = $<HTMLSpanElement>("#status");
 const buildStateEl = $<HTMLSpanElement>("#build-state");
 const cursorPosEl = $<HTMLSpanElement>("#cursor-pos");
@@ -1352,42 +1353,94 @@ function rememberSymbol(id: string) {
   }
 }
 
+let symbolSearch = "";
+const collapsedSymbolSections = new Set<string>();
+
+function symbolMatches(entry: SymbolItem, query: string): boolean {
+  if (!query) return true;
+  return (
+    entry.label.toLowerCase().includes(query) ||
+    entry.latex.toLowerCase().includes(query) ||
+    entry.typst.toLowerCase().includes(query) ||
+    entry.id.toLowerCase().includes(query)
+  );
+}
+
 function renderSymbols() {
   const page = $("#tab-symbols");
   const scrollTop = page.scrollTop;
   symbolsRoot.replaceChildren();
-  const sections: { titleKey: string; items: SymbolItem[] }[] = [];
+  const query = symbolSearch.trim().toLowerCase();
+  const sections: { key: string; titleKey: string; items: SymbolItem[] }[] = [];
   const recentItems = recentSymbols
     .map((id) => findSymbol(id))
-    .filter((entry): entry is SymbolItem => entry !== null);
+    .filter((entry): entry is SymbolItem => entry !== null)
+    .filter((entry) => symbolMatches(entry, query));
   if (recentItems.length > 0) {
-    sections.push({ titleKey: "symbols.recent", items: recentItems });
+    sections.push({ key: "recent", titleKey: "symbols.recent", items: recentItems });
   }
   for (const category of SYMBOL_CATEGORIES) {
-    sections.push({ titleKey: category.titleKey, items: category.items });
+    const items = category.items.filter((entry) => symbolMatches(entry, query));
+    if (items.length > 0) {
+      sections.push({ key: category.id, titleKey: category.titleKey, items });
+    }
+  }
+  if (sections.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "empty symbol-empty";
+    empty.textContent = t("symbols.empty");
+    symbolsRoot.appendChild(empty);
+    page.scrollTop = scrollTop;
+    return;
   }
   for (const section of sections) {
     const wrap = document.createElement("div");
     wrap.className = "symbol-section";
-    const title = document.createElement("div");
+    const collapsed = !query && collapsedSymbolSections.has(section.key);
+    const head = document.createElement("button");
+    head.type = "button";
+    head.className = "symbol-section-head";
+    head.setAttribute("aria-expanded", String(!collapsed));
+    const caret = document.createElement("span");
+    caret.className = "symbol-caret";
+    caret.textContent = collapsed ? "\u25b8" : "\u25be";
+    const title = document.createElement("span");
     title.className = "symbol-title";
     title.textContent = t(section.titleKey);
-    const grid = document.createElement("div");
-    grid.className = "symbol-grid";
-    for (const entry of section.items) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = `symbol-btn${entry.template ? " template" : ""}`;
-      btn.textContent = entry.label;
-      btn.title = entry.latex.trim();
-      btn.addEventListener("click", () => insertSymbol(entry));
-      grid.appendChild(btn);
+    head.append(caret, title);
+    head.addEventListener("click", () => {
+      if (query) return;
+      if (collapsedSymbolSections.has(section.key)) {
+        collapsedSymbolSections.delete(section.key);
+      } else {
+        collapsedSymbolSections.add(section.key);
+      }
+      renderSymbols();
+    });
+    wrap.appendChild(head);
+    if (!collapsed) {
+      const grid = document.createElement("div");
+      grid.className = "symbol-grid";
+      for (const entry of section.items) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `symbol-btn${entry.template ? " template" : ""}`;
+        btn.textContent = entry.label;
+        btn.title = entry.latex.trim();
+        btn.addEventListener("click", () => insertSymbol(entry));
+        grid.appendChild(btn);
+      }
+      wrap.appendChild(grid);
     }
-    wrap.append(title, grid);
     symbolsRoot.appendChild(wrap);
   }
   page.scrollTop = scrollTop;
 }
+
+symbolSearchInput.addEventListener("input", () => {
+  symbolSearch = symbolSearchInput.value;
+  renderSymbols();
+});
 
 function insertSymbol(entry: SymbolItem) {
   if (!currentPath) {

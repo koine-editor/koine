@@ -1086,63 +1086,126 @@ input:focus-visible {
 
 /* Symbols sidebar */
 
+.symbols-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 0 2px;
+}
+
+.symbol-search-icon {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+
+.symbol-search-input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--fg);
+  background: var(--pane);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  outline: none;
+}
+
+.symbol-search-input:focus {
+  border-color: var(--accent);
+}
+
+.symbol-search-input::placeholder {
+  color: var(--muted);
+}
+
 .symbols-root {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
+  padding-bottom: 8px;
 }
 
 .symbol-section {
   display: flex;
   flex-direction: column;
+  gap: 6px;
+}
+
+.symbol-section-head {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
   gap: 4px;
+  padding: 2px 2px;
+  font-size: 12px;
+  color: var(--fg);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+
+.symbol-caret {
+  width: 10px;
+  font-size: 10px;
+  color: var(--muted);
+  text-align: center;
 }
 
 .symbol-title {
-  margin: 2px 2px 0;
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--fg);
 }
 
 .symbol-grid {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 4px;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 1px;
+  overflow: hidden;
+  background: var(--border);
+  border: 1px solid var(--border);
+  border-radius: 4px;
 }
 
 .symbol-btn {
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 32px;
+  min-width: 0;
+  height: 34px;
   padding: 0;
-  font-size: 16px;
+  font-family: "STIX Two Math", "Latin Modern Math", "Cambria Math", "Noto Serif", Georgia, serif;
+  font-size: 18px;
   line-height: 1;
   color: var(--fg);
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 5px;
+  background-color: var(--sidebar);
+  border: none;
+  border-radius: 0;
   cursor: pointer;
-  transition: background-color 120ms ease, transform 90ms ease;
+  transition: background-color 120ms ease, color 120ms ease;
 }
 
-.symbol-btn:hover {
-  background: var(--hover);
-  border-color: var(--border);
+.symbols-root .symbol-btn:hover {
+  background-color: var(--pane);
+  background-image: linear-gradient(var(--hover), var(--hover));
+  color: var(--accent);
 }
 
-.symbol-btn:active {
-  transform: scale(0.93);
+.symbols-root .symbol-btn:active {
+  background-color: var(--pane);
+  color: var(--accent);
 }
 
 .symbol-btn.template {
-  font-size: 11px;
+  font-family: var(--editor-font);
+  font-size: 10px;
   color: var(--muted);
 }
 
-.symbol-btn.template:hover {
+.symbols-root .symbol-btn.template:hover {
   color: var(--fg);
 }
 
@@ -1523,8 +1586,13 @@ input:focus-visible {
 /* Preview toolbar compaction */
 
 #preview-toolbar {
+  flex-wrap: wrap;
+  flex: 0 0 auto;
+  height: auto;
+  min-height: 38px;
+  padding: 4px 8px;
+  row-gap: 4px;
   white-space: nowrap;
-  overflow: hidden;
 }
 
 #preview-toolbar > * {
@@ -1532,7 +1600,21 @@ input:focus-visible {
 }
 
 #preview-toolbar .spacer {
-  flex-shrink: 1;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+#preview-toolbar .pt-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+#preview-toolbar > .pt-tools {
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 #preview-toolbar .text-btn {
