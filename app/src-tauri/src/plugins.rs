@@ -196,10 +196,11 @@ fn dev_plugin_roots() -> Vec<PathBuf> {
         roots.push(cwd.join("plugins"));
         roots.push(cwd.join("..").join("plugins"));
         roots.push(cwd.join("..").join("koine-plugins").join("plugins"));
+        roots.push(cwd.join("..").join("..").join("koine-plugins").join("plugins"));
     }
     if let Ok(exe) = std::env::current_exe() {
         let mut current = exe.parent().map(Path::to_path_buf);
-        for _ in 0..5 {
+        for _ in 0..7 {
             let Some(dir) = current else {
                 break;
             };

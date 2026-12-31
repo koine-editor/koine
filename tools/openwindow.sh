@@ -27,7 +27,8 @@ ROOT="${KOINE_ROOT:-$SCRIPT_ROOT}"
 LOGF="${KOINE_WINDOW_LOG:-/tmp/koine-window.log}"
 PIDFILE="/tmp/koine-window.pid"
 BACKEND="${KOINE_GDK_BACKEND:-auto}"
-BIN="$ROOT/src-tauri/target/debug/koine"
+APP="$ROOT/app"
+BIN="$APP/src-tauri/target/debug/koine"
 WAYLAND_SOCKET="/run/user/$UID_N/wayland-0"
 
 say() { printf '==> %s\n' "$*"; }
@@ -114,7 +115,7 @@ ensure_vite() {
     return
   fi
   say "Starting Vite on :$PORT"
-  podman exec -d -u 1000 -w "$ROOT" "$CONTAINER" \
+  podman exec -d -u 1000 -w "$APP" "$CONTAINER" \
     sh -c "npx vite --host 127.0.0.1 > /tmp/koine-vite.log 2>&1"
   for _ in $(seq 1 40); do
     if curl -fsS -o /dev/null "http://127.0.0.1:$PORT/" 2>/dev/null; then
@@ -132,7 +133,7 @@ ensure_vite
 
 if [ "$BUILD" = 1 ]; then
   say "Building (incremental)"
-  podman exec -u 1000 -w "$ROOT/src-tauri" "$CONTAINER" cargo build
+  podman exec -u 1000 -w "$APP/src-tauri" "$CONTAINER" cargo build
 fi
 [ -x "$BIN" ] || die "missing binary $BIN; run without --no-build"
 
@@ -165,7 +166,7 @@ fi
 export KOINE_PLUGINS_DIR
 
 if [ "$HEADLESS" = 1 ]; then
-  APP_PID="$(podman exec -u 1000 -w "$ROOT" \
+  APP_PID="$(podman exec -u 1000 -w "$APP" \
     -e DISPLAY=:99 -e GDK_BACKEND=x11 -e WEBKIT_DISABLE_COMPOSITING_MODE=1 \
     -e GTK_IM_MODULE=gtk-im-context-simple -e XMODIFIERS=@im=none \
     -e "KOINE_PLUGINS_DIR=$KOINE_PLUGINS_DIR" \
@@ -186,7 +187,7 @@ else
     export XAUTHORITY="$XA"
     ok "Display $DISPLAY_N, auth $(basename "$XA")"
   fi
-  ( cd "$ROOT" && exec nohup "$BIN" "${FILES[@]}" ) >> "$LOGF" 2>&1 &
+  ( cd "$APP" && exec nohup "$BIN" "${FILES[@]}" ) >> "$LOGF" 2>&1 &
   APP_PID=$!
 fi
 [ -n "$APP_PID" ] || die "failed to launch Koine"
