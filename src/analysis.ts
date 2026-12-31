@@ -29,40 +29,37 @@ export function extensionOf(path: string | null): string {
   return dot === -1 ? "" : name.slice(dot + 1).toLowerCase();
 }
 
-const LATEX_LEVELS: Record<string, number> = {
-  part: 0,
-  chapter: 1,
-  section: 2,
-  subsection: 3,
-  subsubsection: 4,
-  paragraph: 5,
-};
+export interface OutlineRule {
+  pattern: string;
+  level?: number;
+  title_group?: number;
+  level_group?: number;
+  level_offset?: number;
+  strip_marks?: boolean;
+}
 
-export function parseOutline(text: string, path: string | null): OutlineItem[] {
-  const ext = extensionOf(path);
+export function parseOutline(text: string, rules: OutlineRule[] = []): OutlineItem[] {
   const items: OutlineItem[] = [];
+  if (rules.length === 0) return items;
+  const compiled = rules.map((rule) => ({ rule, re: new RegExp(rule.pattern) }));
   const lines = text.split("\n");
-
-  if (ext === "tex") {
-    const re = /\\(part|chapter|section|subsection|subsubsection|paragraph)\*?\s*\{([^}]*)\}/;
-    lines.forEach((line, i) => {
-      const m = line.match(re);
-      if (m) items.push({ level: LATEX_LEVELS[m[1]] ?? 0, line: i + 1, title: m[2].trim() });
-    });
-    return items;
-  }
-
-  if (ext === "typ") {
-    const re = /^\s*(=+)\s+(.*?)\s*$/;
-    lines.forEach((line, i) => {
-      const m = line.match(re);
-      if (m) {
-        const title = m[2].replace(/[*_`]/g, "").trim();
-        items.push({ level: Math.max(0, m[1].length - 1), line: i + 1, title });
+  lines.forEach((line, index) => {
+    for (const { rule, re } of compiled) {
+      const match = line.match(re);
+      if (!match) continue;
+      const titleGroup = rule.title_group ?? 1;
+      let title = (match[titleGroup] ?? "").trim();
+      if (rule.strip_marks) title = title.replace(/[*_`]/g, "").trim();
+      if (!title) continue;
+      let level = rule.level ?? 0;
+      if (rule.level_group !== undefined) {
+        const marks = match[rule.level_group] ?? "";
+        level = marks.length + (rule.level_offset ?? 0);
       }
-    });
-  }
-
+      items.push({ level: Math.max(0, level), line: index + 1, title });
+      break;
+    }
+  });
   return items;
 }
 

@@ -17,37 +17,8 @@ pub struct UiThemeInfo {
     pub name: String,
 }
 
-fn config_dir() -> Result<PathBuf, String> {
-    #[cfg(target_os = "windows")]
-    {
-        let base = std::env::var_os("APPDATA")
-            .map(PathBuf::from)
-            .ok_or_else(|| "APPDATA is not set".to_string())?;
-        Ok(base.join("koine"))
-    }
-    #[cfg(target_os = "macos")]
-    {
-        let home = std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .ok_or_else(|| "HOME is not set".to_string())?;
-        Ok(home.join("Library").join("Application Support").join("koine"))
-    }
-    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-    {
-        if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME") {
-            if !xdg.is_empty() {
-                return Ok(PathBuf::from(xdg).join("koine"));
-            }
-        }
-        let home = std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .ok_or_else(|| "HOME is not set".to_string())?;
-        Ok(home.join(".config").join("koine"))
-    }
-}
-
 pub fn ui_themes_dir() -> Result<PathBuf, String> {
-    Ok(config_dir()?.join("themes").join("ui"))
+    Ok(crate::paths::config_dir()?.join("themes").join("ui"))
 }
 
 fn valid_id(id: &str) -> bool {

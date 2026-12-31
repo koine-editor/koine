@@ -192,6 +192,7 @@
               <button type="button" data-page="editor" data-i18n="settings.groupEditor">Editor</button>
               <button type="button" data-page="preview" data-i18n="settings.preview">Preview</button>
               <button type="button" data-page="build" data-i18n="settings.groupBuild">Build</button>
+              <button type="button" data-page="plugins" data-i18n="settings.plugins">Plugins</button>
               <button type="button" data-page="about" data-i18n="settings.about">About</button>
             </nav>
           </aside>
@@ -336,6 +337,57 @@
                   </label>
                 </div>
                 <p class="settings-note" data-i18n-html="settings.buildNoteHtml">Build profiles are picked by file extension: <code>.typ</code> &rarr; Typst, <code>.tex</code> &rarr; LaTeX. A project <code>koine.toml</code> overrides the built-in command.</p>
+              </div>
+
+              <div class="settings-page" data-page="plugins" hidden>
+                <div class="plugin-tabs" role="tablist">
+                  <button type="button" class="plugin-tab active" data-plugin-tab="installed" role="tab" data-i18n="plugins.tabInstalled">Installed</button>
+                  <button type="button" class="plugin-tab" data-plugin-tab="updates" role="tab">
+                    <span data-i18n="plugins.tabUpdates">Updates</span>
+                    <span id="plugin-update-count" class="plugin-tab-count" hidden></span>
+                  </button>
+                  <button type="button" class="plugin-tab" data-plugin-tab="trust" role="tab" data-i18n="plugins.tabTrust">Trust</button>
+                </div>
+                <div id="plugin-message" class="plugin-message" hidden></div>
+                <div id="plugin-tab-installed" class="plugin-tab-page">
+                  <div class="plugin-toolbar">
+                    <button type="button" id="plugin-import" class="small-btn" data-i18n="plugins.import">Import .knx...</button>
+                    <button type="button" id="plugin-open-folder" class="small-btn" data-i18n="plugins.openFolder">Plugin folder</button>
+                  </div>
+                  <div id="plugin-list" class="plugin-list"></div>
+                </div>
+                <div id="plugin-tab-updates" class="plugin-tab-page" hidden>
+                  <div class="settings-card">
+                    <div class="setting-row static">
+                      <span data-i18n="plugins.updatesNote">Installed plugins can declare an update source in plugin.toml.</span>
+                      <span class="setting-control">
+                        <button type="button" id="plugin-check-updates" class="small-btn" data-i18n="plugins.checkUpdates">Check for updates</button>
+                        <button type="button" id="plugin-update-all" class="small-btn" disabled data-i18n="plugins.updateAll">Update all</button>
+                      </span>
+                    </div>
+                  </div>
+                  <div id="plugin-update-list" class="plugin-update-list"></div>
+                </div>
+                <div id="plugin-tab-trust" class="plugin-tab-page" hidden>
+                  <div class="settings-card">
+                    <div class="setting-row static">
+                      <span data-i18n="plugins.trustNote">Koine ships with no trusted signers. Keys you trust are stored only in this user profile.</span>
+                      <code class="plugin-trust-path">trusted-keys.toml</code>
+                    </div>
+                  </div>
+                  <div id="trusted-keys" class="plugin-trust-list"></div>
+                </div>
+                <section id="plugin-settings-view" class="plugin-settings-view" hidden>
+                  <div class="plugin-settings-head">
+                    <button type="button" id="plugin-settings-back" class="small-btn" data-i18n="plugins.back">Back</button>
+                    <span id="plugin-settings-mark" class="plugin-mark" aria-hidden="true"></span>
+                    <div class="plugin-settings-title">
+                      <strong id="plugin-settings-name"></strong>
+                      <span id="plugin-settings-version" class="plugin-id"></span>
+                    </div>
+                  </div>
+                  <div id="plugin-settings-form" class="plugin-settings-form"></div>
+                </section>
               </div>
 
               <div class="settings-page" data-page="about" hidden>

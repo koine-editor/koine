@@ -2,6 +2,10 @@
 
 mod log_parser;
 mod native_dialog;
+mod paths;
+mod plugin_lua;
+mod plugin_package;
+mod plugins;
 mod ui_themes;
 
 #[cfg(target_os = "linux")]
@@ -18,10 +22,6 @@ use std::sync::{mpsc, Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tauri::Emitter;
 
-const BUILTIN_PROFILES: &[&str] = &[
-    include_str!("../profiles/typst.toml"),
-    include_str!("../profiles/latex.toml"),
-];
 
 fn default_timeout_secs() -> u64 {
     180
@@ -31,8 +31,6 @@ fn default_timeout_secs() -> u64 {
 struct Profile {
     #[serde(default)]
     id: String,
-    #[serde(default, rename = "match")]
-    match_patterns: Vec<String>,
     cmd: Vec<String>,
     #[serde(default)]
     artifact: Option<String>,
@@ -40,6 +38,8 @@ struct Profile {
     stdout: Option<String>,
     #[serde(default)]
     log: Option<String>,
+    #[serde(default)]
+    log_format: Option<String>,
     #[serde(default = "default_timeout_secs")]
     timeout_secs: u64,
 }
@@ -133,13 +133,6 @@ fn source_ctx(source: &Path) -> Result<Ctx, String> {
     })
 }
 
-fn matches_pattern(pattern: &str, name: &str) -> bool {
-    match pattern.strip_prefix('*') {
-        Some(suffix) => name.ends_with(suffix),
-        None => pattern == name,
-    }
-}
-
 fn expand(template: &str, ctx: &Ctx) -> String {
     template
         .replace("{file}", &ctx.file)
@@ -149,37 +142,60 @@ fn expand(template: &str, ctx: &Ctx) -> String {
         .replace("{out}", &ctx.out)
 }
 
-fn load_profile(source: &Path, profile_override: Option<&str>) -> Result<Profile, String> {
-    if let Some(id) = profile_override {
-        for raw in BUILTIN_PROFILES {
-            let profile: Profile = toml::from_str(raw).map_err(|e| e.to_string())?;
-            if profile.id == id {
-                return Ok(profile);
-            }
-        }
-        return Err(format!("unknown build profile: {id}"));
-    }
+fn project_profile(source: &Path) -> Result<Option<Profile>, String> {
     let mut dir = source.parent();
     while let Some(d) = dir {
         let config = d.join("koine.toml");
         if config.is_file() {
             let text =
                 fs::read_to_string(&config).map_err(|e| format!("{}: {e}", config.display()))?;
-            return toml::from_str(&text).map_err(|e| format!("{}: {e}", config.display()));
+            let profile: Profile =
+                toml::from_str(&text).map_err(|e| format!("{}: {e}", config.display()))?;
+            return Ok(Some(profile));
         }
         dir = d.parent();
+    }
+    Ok(None)
+}
+
+fn plugin_profile(plugin_id: &str, source: &Path) -> Result<Profile, String> {
+    let ctx = source_ctx(source)?;
+    let build_ctx = plugin_lua::BuildCtx {
+        file: ctx.file.clone(),
+        name: ctx.name.clone(),
+        stem: ctx.stem.clone(),
+        dir: ctx.dir.clone(),
+        out: ctx.out.clone(),
+    };
+    let spec = plugins::build_spec(plugin_id, &build_ctx)?;
+    Ok(Profile {
+        id: plugin_id.to_string(),
+        cmd: spec.cmd,
+        artifact: spec.artifact,
+        stdout: spec.stdout,
+        log: spec.log,
+        log_format: spec.log_format,
+        timeout_secs: spec.timeout_secs.unwrap_or_else(default_timeout_secs),
+    })
+}
+
+fn load_profile(source: &Path, profile_override: Option<&str>) -> Result<Profile, String> {
+    if let Some(id) = profile_override {
+        return plugin_profile(id, source);
+    }
+    if let Some(profile) = project_profile(source)? {
+        return Ok(profile);
     }
     let name = source
         .file_name()
         .and_then(|s| s.to_str())
-        .ok_or("no file name")?;
-    for raw in BUILTIN_PROFILES {
-        let profile: Profile = toml::from_str(raw).map_err(|e| e.to_string())?;
-        if profile.match_patterns.iter().any(|p| matches_pattern(p, name)) {
-            return Ok(profile);
-        }
-    }
-    Err("no build profile: add a koine.toml next to the file".into())
+        .unwrap_or("file");
+    let plugin_id = plugins::match_plugin_for_path(source).ok_or_else(|| {
+        format!(
+            "no plugin handles '{name}': import a .knx plugin in Settings -> Plugins or add koine.toml"
+        )
+    })?;
+    plugin_profile(&plugin_id, source)
 }
 
 fn artifact_path(source: &Path, profile_override: Option<&str>) -> Result<Option<String>, String> {
@@ -363,7 +379,9 @@ fn build_sync(
         let log_path = PathBuf::from(expand(log_tmpl, &ctx));
         if let Ok(file_log) = fs::read_to_string(&log_path) {
             if !file_log.trim().is_empty() {
-                diagnostics = parse_latex_log(&file_log, Some(&ctx.name));
+                if profile.log_format.is_none() || profile.log_format.as_deref() == Some("latex") {
+                    diagnostics = parse_latex_log(&file_log, Some(&ctx.name));
+                }
                 log_text = file_log;
             }
         }
@@ -485,6 +503,7 @@ fn build_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
+            plugins::init();
             build_main_window(&app.handle())?;
             ui_themes::watch(app.handle().clone());
             Ok(())
@@ -503,7 +522,22 @@ fn main() {
             ui_themes::ui_themes_list,
             ui_themes::ui_theme_read,
             ui_themes::ui_theme_import,
-            ui_themes::ui_theme_remove
+            ui_themes::ui_theme_remove,
+            plugins::plugins_list,
+            plugins::plugin_import,
+            plugins::plugin_export,
+            plugins::plugin_set_enabled,
+            plugins::plugin_uninstall,
+            plugins::plugin_trust,
+            plugins::trusted_keys,
+            plugins::trusted_key_forget,
+            plugins::trusted_key_rename,
+            plugins::plugin_open_folder,
+            plugins::plugin_set_setting,
+            plugins::plugin_check_update,
+            plugins::plugin_update,
+            plugins::plugin_format,
+            plugins::plugin_symbol
         ])
         .run(tauri::generate_context!())
         .expect("error while running Koine");
@@ -512,13 +546,6 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn matches_glob() {
-        assert!(matches_pattern("*.typ", "a.typ"));
-        assert!(!matches_pattern("*.typ", "a.tex"));
-        assert!(matches_pattern("Makefile", "Makefile"));
-    }
 
     #[test]
     fn expands_placeholders() {
@@ -531,23 +558,6 @@ mod tests {
         };
         assert_eq!(expand("{out}/{stem}.pdf", &ctx), "/p/.koine/a.pdf");
         assert_eq!(expand("{dir}/{name}", &ctx), "/p/a.typ");
-    }
-
-    #[test]
-    fn builtin_profiles_parse() {
-        for raw in BUILTIN_PROFILES {
-            let profile: Profile = toml::from_str(raw).unwrap();
-            assert!(!profile.cmd.is_empty());
-            assert!(profile.artifact.is_some());
-            assert!(profile.timeout_secs > 0);
-        }
-    }
-
-    #[test]
-    fn latex_profile_declares_log() {
-        let profile: Profile = toml::from_str(BUILTIN_PROFILES[1]).unwrap();
-        assert_eq!(profile.id, "latex");
-        assert_eq!(profile.log.as_deref(), Some("{out}/{stem}.log"));
     }
 
     #[test]
@@ -564,8 +574,6 @@ mod tests {
         let profile = load_profile(&source, None).unwrap();
         assert_eq!(profile.id, "custom");
         assert_eq!(profile.cmd, vec!["true"]);
-        let forced = load_profile(&source, Some("typst")).unwrap();
-        assert_eq!(forced.id, "typst");
         assert!(load_profile(&source, Some("nope")).is_err());
         fs::remove_dir_all(&dir).unwrap();
     }

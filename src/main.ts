@@ -4,6 +4,7 @@ import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { StreamLanguage, indentUnit } from "@codemirror/language";
 import { stex } from "@codemirror/legacy-modes/mode/stex";
+import { troff } from "@codemirror/legacy-modes/mode/troff";
 import { typst_lezer } from "codemirror-lang-typst/lezer";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -18,6 +19,7 @@ import {
   extensionOf,
   parseLog,
   parseOutline,
+  type OutlineRule,
   type LogEntry,
   type OutlineItem,
 } from "./analysis";
@@ -39,6 +41,85 @@ interface BuildLineEvent {
 }
 
 type Tab = "outline" | "symbols" | "stats";
+
+interface PluginHooks {
+  build: boolean;
+  format: boolean;
+  symbol: boolean;
+}
+
+interface PluginSetting {
+  key: string;
+  kind: "text" | "number" | "range" | "toggle" | "select";
+  label: string;
+  help: string;
+  placeholder: string | null;
+  secret: boolean;
+  multiline: boolean;
+  options: string[];
+  min: number | null;
+  max: number | null;
+  step: number | null;
+  unit: string;
+  default: string | number | boolean | null;
+  value: string | number | boolean;
+}
+
+interface PluginInfo {
+  id: string;
+  name: string;
+  version: string;
+  api: string;
+  description: string;
+  authors: string[];
+  license: string;
+  source: "user" | "dev";
+  removable: boolean;
+  enabled: boolean;
+  loaded: boolean;
+  loadError: string | null;
+  signature: "verified" | "unknown" | "unsigned";
+  keyId: string | null;
+  trusted: boolean;
+  extensions: string[];
+  syntax: string;
+  capabilities: string[];
+  hooks: PluginHooks;
+  outline: OutlineRule[];
+  settings: PluginSetting[];
+  updateManifest: string | null;
+}
+
+interface TrustedKeyInfo {
+  keyId: string;
+  name: string;
+  publicKey: string;
+  addedAt: string;
+}
+
+interface UpdateInfo {
+  id: string;
+  name: string;
+  currentVersion: string;
+  version: string;
+  notes: string;
+  sha256: string;
+  url: string;
+  file: string;
+  size: number | null;
+  api: string | null;
+}
+
+interface ExportReport {
+  signature: "kept" | "dropped" | "none";
+  path: string;
+}
+
+type PluginUpdateState =
+  | { status: "checking" | "updating" }
+  | { status: "none" }
+  | { status: "error"; error: string }
+  | { status: "available"; info: UpdateInfo };
 
 const $ = <T extends HTMLElement>(selector: string): T =>
   document.querySelector<T>(selector)!;
@@ -119,9 +200,6 @@ const pdfEmpty = $<HTMLDivElement>("#pdf-empty");
 const profileChip = $<HTMLButtonElement>("#profile-chip");
 const profileChipLabel = $<HTMLSpanElement>("#profile-chip-label");
 const profileMenu = $<HTMLDivElement>("#profile-menu");
-const profileOptions = Array.from(
-  profileMenu.querySelectorAll<HTMLButtonElement>(".profile-option"),
-);
 const openSettingsBtn = $<HTMLButtonElement>("#open-settings");
 const settingsBackdrop = $<HTMLDivElement>("#settings-backdrop");
 const settingsCloseBtn = $<HTMLButtonElement>("#settings-close");
@@ -155,6 +233,27 @@ const settingPdfBg = $<HTMLSelectElement>("#setting-pdf-bg");
 const settingAutoBuild = $<HTMLInputElement>("#setting-auto-build");
 const settingBuildTimeout = $<HTMLInputElement>("#setting-build-timeout");
 const settingAutoShowLog = $<HTMLSelectElement>("#setting-auto-show-log");
+const pluginImportBtn = $<HTMLButtonElement>("#plugin-import");
+const pluginOpenFolderBtn = $<HTMLButtonElement>("#plugin-open-folder");
+const pluginCheckUpdatesBtn = $<HTMLButtonElement>("#plugin-check-updates");
+const pluginUpdateAllBtn = $<HTMLButtonElement>("#plugin-update-all");
+const pluginUpdateCount = $<HTMLSpanElement>("#plugin-update-count");
+const pluginMessage = $<HTMLDivElement>("#plugin-message");
+const pluginList = $<HTMLDivElement>("#plugin-list");
+const pluginUpdateList = $<HTMLDivElement>("#plugin-update-list");
+const pluginTabButtons = Array.from(
+  document.querySelectorAll<HTMLButtonElement>(".plugin-tab"),
+);
+const pluginTabInstalled = $<HTMLDivElement>("#plugin-tab-installed");
+const pluginTabUpdates = $<HTMLDivElement>("#plugin-tab-updates");
+const pluginTabTrust = $<HTMLDivElement>("#plugin-tab-trust");
+const pluginSettingsView = $<HTMLElement>("#plugin-settings-view");
+const pluginSettingsBackBtn = $<HTMLButtonElement>("#plugin-settings-back");
+const pluginSettingsMark = $<HTMLSpanElement>("#plugin-settings-mark");
+const pluginSettingsName = $<HTMLElement>("#plugin-settings-name");
+const pluginSettingsVersion = $<HTMLSpanElement>("#plugin-settings-version");
+const pluginSettingsForm = $<HTMLDivElement>("#plugin-settings-form");
+const trustedKeysEl = $<HTMLDivElement>("#trusted-keys");
 
 type ThemeSetting = "system" | "light" | "dark";
 type AutoShowLog = "always" | "problems" | "never";
@@ -407,13 +506,16 @@ function tabExtensions(): Extension[] {
 }
 
 function languageExtension(path: string | null): Extension {
-  const ext = extensionOf(path);
-  if (ext === "typ") return typst_lezer();
-  if (ext === "tex") return StreamLanguage.define(stex);
+  const syntax = activePlugin(path)?.syntax ?? "";
+  if (syntax === "typst") return typst_lezer();
+  if (syntax === "latex") return StreamLanguage.define(stex);
+  if (syntax === "roff") return StreamLanguage.define(troff);
   return [];
 }
 
 let currentPath: string | null = null;
+let plugins: PluginInfo[] = [];
+const pluginUpdateStates: Record<string, PluginUpdateState> = {};
 let dirty = false;
 let suppressDirty = false;
 let buildRunning = false;
@@ -460,6 +562,13 @@ const view = new EditorView({
   state: makeState("", null),
   parent: $("#editor"),
 });
+
+function applyEditorLanguage() {
+  view.dispatch({
+    effects: languageCompartment.reconfigure(languageExtension(currentPath)),
+  });
+  runAnalysis();
+}
 
 darkQuery.addEventListener("change", () => {
   if (settings.theme === "system") {
@@ -626,6 +735,7 @@ const SETTINGS_PAGE_TITLES: Record<string, string> = {
   editor: "settings.groupEditor",
   preview: "settings.preview",
   build: "settings.groupBuild",
+  plugins: "settings.plugins",
   about: "settings.about",
 };
 
@@ -853,6 +963,753 @@ async function removeUiStyle() {
   }
 }
 
+function showPluginMessage(text: string, error = false) {
+  pluginMessage.textContent = text;
+  pluginMessage.hidden = !text;
+  pluginMessage.classList.toggle("error", error);
+}
+
+function replacePlugin(updated: PluginInfo) {
+  const index = plugins.findIndex((plugin) => plugin.id === updated.id);
+  if (index >= 0) plugins[index] = updated;
+  else plugins.push(updated);
+  plugins.sort((a, b) => a.id.localeCompare(b.id));
+}
+
+function pluginInitial(name: string): string {
+  return (Array.from(name.trim())[0] ?? "?").toUpperCase();
+}
+
+function pluginMark(name: string): HTMLSpanElement {
+  const mark = document.createElement("span");
+  mark.className = "plugin-mark";
+  mark.setAttribute("aria-hidden", "true");
+  mark.textContent = pluginInitial(name);
+  return mark;
+}
+
+function signatureLabel(plugin: PluginInfo): string {
+  if (plugin.signature === "verified") return t("plugins.verified");
+  if (plugin.signature === "unknown") return t("plugins.unknownSigner");
+  return t("plugins.unsigned");
+}
+
+function pluginActionButton(
+  label: string,
+  onClick: () => void,
+  disabled = false,
+): HTMLButtonElement {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "small-btn";
+  btn.textContent = label;
+  btn.disabled = disabled;
+  btn.addEventListener("click", onClick);
+  return btn;
+}
+
+let pluginTab: "installed" | "updates" | "trust" = "installed";
+let pluginSettingsId: string | null = null;
+let pluginBusyId: string | null = null;
+let pluginImporting = false;
+let pluginUpdatesChecked = false;
+let trustedKeysCache: TrustedKeyInfo[] = [];
+let trustRenameKeyId: string | null = null;
+
+function updatePluginTabState() {
+  pluginTabButtons.forEach((btn) => {
+    const active = btn.dataset.pluginTab === pluginTab;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-selected", String(active));
+  });
+  const states = Object.values(pluginUpdateStates);
+  const available = states.filter((state) => state.status === "available").length;
+  pluginUpdateCount.hidden = available === 0;
+  pluginUpdateCount.textContent = String(available);
+  pluginUpdateAllBtn.disabled =
+    available === 0 ||
+    states.some((state) => state.status === "updating" || state.status === "checking");
+  pluginImportBtn.disabled = pluginImporting;
+}
+
+function bindDebouncedText(
+  input: HTMLInputElement | HTMLTextAreaElement,
+  commit: (value: string) => void,
+) {
+  let timer: number | undefined;
+  let lastCommitted = input.value;
+  const flush = () => {
+    window.clearTimeout(timer);
+    timer = undefined;
+    if (input.value === lastCommitted) return;
+    lastCommitted = input.value;
+    commit(input.value);
+  };
+  input.addEventListener("input", () => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(flush, 350);
+  });
+  input.addEventListener("blur", flush);
+  input.addEventListener("keydown", (event: Event) => {
+    const key = (event as KeyboardEvent).key;
+    if (key === "Enter" && !(event as KeyboardEvent).isComposing && input.tagName === "INPUT") {
+      event.preventDefault();
+      flush();
+    }
+  });
+}
+
+async function updatePluginSetting(
+  pluginId: string,
+  key: string,
+  value: string | number | boolean,
+) {
+  try {
+    const updated = await invoke<PluginInfo>("plugin_set_setting", {
+      id: pluginId,
+      key,
+      value,
+    });
+    replacePlugin(updated);
+  } catch (e) {
+    showPluginMessage(t("plugins.settingFailed", { error: String(e) }), true);
+  }
+}
+
+function renderPluginInstalled() {
+  pluginList.replaceChildren();
+  if (plugins.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "plugin-empty";
+    empty.textContent = t("plugins.empty");
+    pluginList.appendChild(empty);
+    return;
+  }
+  for (const plugin of plugins) {
+    const card = document.createElement("article");
+    card.className = "plugin-card";
+    card.dataset.search = `${plugin.id} ${plugin.name}`;
+    const head = document.createElement("div");
+    head.className = "plugin-card-head";
+    head.appendChild(pluginMark(plugin.name));
+    const copy = document.createElement("div");
+    copy.className = "plugin-card-copy";
+    const title = document.createElement("div");
+    title.className = "plugin-title";
+    const name = document.createElement("strong");
+    name.textContent = plugin.name;
+    const version = document.createElement("span");
+    version.className = "plugin-id";
+    version.textContent = plugin.version;
+    title.append(name, version);
+    copy.appendChild(title);
+    const desc = document.createElement("p");
+    desc.className = "plugin-description";
+    desc.textContent = plugin.description || t("plugins.noDescription");
+    copy.appendChild(desc);
+    head.appendChild(copy);
+    card.appendChild(head);
+
+    const badges = document.createElement("div");
+    badges.className = "plugin-badges";
+    const sigBadge = document.createElement("span");
+    sigBadge.className = `plugin-badge ${plugin.signature}`;
+    sigBadge.textContent = signatureLabel(plugin);
+    badges.appendChild(sigBadge);
+    if (plugin.source === "dev") {
+      const devBadge = document.createElement("span");
+      devBadge.className = "plugin-badge dev";
+      devBadge.textContent = t("plugins.devSource");
+      badges.appendChild(devBadge);
+    }
+    const apiBadge = document.createElement("span");
+    apiBadge.className = "plugin-badge";
+    apiBadge.textContent = plugin.api;
+    badges.appendChild(apiBadge);
+    for (const capability of plugin.capabilities) {
+      const capBadge = document.createElement("span");
+      capBadge.className = "plugin-badge cap";
+      capBadge.textContent = capability;
+      badges.appendChild(capBadge);
+    }
+    card.appendChild(badges);
+
+    if (plugin.loadError) {
+      const error = document.createElement("div");
+      error.className = "plugin-error";
+      error.textContent = t("plugins.loadError", { error: plugin.loadError });
+      card.appendChild(error);
+    }
+
+    const updateState = pluginUpdateStates[plugin.id];
+    const busy =
+      pluginBusyId === plugin.id ||
+      updateState?.status === "updating" ||
+      updateState?.status === "checking";
+    const actions = document.createElement("div");
+    actions.className = "plugin-card-footer";
+    const buttons = document.createElement("div");
+    buttons.className = "plugin-card-actions";
+    const settingsBtn = pluginActionButton(
+      t("plugins.settings"),
+      () => {
+        pluginSettingsId = plugin.id;
+        renderPluginPage();
+      },
+      busy || plugin.settings.length === 0,
+    );
+    if (plugin.settings.length === 0) settingsBtn.title = t("plugins.noSettings");
+    buttons.appendChild(settingsBtn);
+    if (plugin.updateManifest && updateState?.status === "available") {
+      buttons.appendChild(
+        pluginActionButton(
+          t("plugins.updateTo", { version: updateState.info.version }),
+          () => void applyPluginUpdate(plugin),
+          busy,
+        ),
+      );
+    }
+    if (plugin.signature === "unknown") {
+      buttons.appendChild(
+        pluginActionButton(t("plugins.trust"), () => void trustPlugin(plugin), busy),
+      );
+    }
+    buttons.appendChild(
+      pluginActionButton(
+        t("plugins.export"),
+        () => void exportPluginPackage(plugin),
+        busy,
+      ),
+    );
+    if (plugin.removable) {
+      const uninstall = pluginActionButton(
+        t("plugins.uninstall"),
+        () => void uninstallPlugin(plugin),
+        busy,
+      );
+      uninstall.classList.add("danger");
+      buttons.appendChild(uninstall);
+    }
+    actions.appendChild(buttons);
+    if (plugin.removable) {
+      const enableLabel = document.createElement("label");
+      enableLabel.className = "plugin-enable";
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.className = "switch";
+      checkbox.checked = plugin.enabled;
+      checkbox.disabled = busy;
+      checkbox.addEventListener("change", () => {
+        void (async () => {
+          try {
+            const updated = await invoke<PluginInfo>("plugin_set_enabled", {
+              id: plugin.id,
+              enabled: checkbox.checked,
+            });
+            replacePlugin(updated);
+            await refreshPlugins();
+          } catch (e) {
+            showPluginMessage(t("plugins.actionFailed", { error: String(e) }), true);
+            checkbox.checked = plugin.enabled;
+          }
+        })();
+      });
+      const enableText = document.createElement("span");
+      enableText.textContent = plugin.enabled ? t("plugins.enabled") : t("plugins.disabled");
+      enableLabel.append(checkbox, enableText);
+      actions.appendChild(enableLabel);
+    }
+    card.appendChild(actions);
+    pluginList.appendChild(card);
+  }
+}
+
+function renderPluginSettingsView() {
+  const plugin = plugins.find((entry) => entry.id === pluginSettingsId);
+  if (!plugin) {
+    pluginSettingsId = null;
+    renderPluginPage();
+    return;
+  }
+  pluginSettingsMark.textContent = pluginInitial(plugin.name);
+  pluginSettingsName.textContent = plugin.name;
+  pluginSettingsVersion.textContent = plugin.version;
+  pluginSettingsForm.replaceChildren();
+  if (plugin.settings.length === 0) {
+    const note = document.createElement("div");
+    note.className = "plugin-empty";
+    note.textContent = t("plugins.noSettings");
+    pluginSettingsForm.appendChild(note);
+    return;
+  }
+  for (const setting of plugin.settings) {
+    const row = document.createElement("label");
+    row.className = "setting-row";
+    row.dataset.search = `${plugin.id} ${plugin.name} ${setting.key} ${setting.label}`;
+    const label = document.createElement("span");
+    label.className = "plugin-setting-label";
+    label.textContent = setting.label;
+    if (setting.help) {
+      const help = document.createElement("small");
+      help.className = "plugin-setting-help";
+      help.textContent = setting.help;
+      label.appendChild(help);
+    }
+    row.appendChild(label);
+    if (setting.kind === "select") {
+      const select = document.createElement("select");
+      for (const option of setting.options) {
+        const item = document.createElement("option");
+        item.value = option;
+        item.textContent = option;
+        select.appendChild(item);
+      }
+      select.value = String(setting.value);
+      select.addEventListener("change", () => {
+        void updatePluginSetting(plugin.id, setting.key, select.value);
+      });
+      row.appendChild(select);
+    } else if (setting.kind === "toggle") {
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.className = "switch";
+      input.checked = Boolean(setting.value);
+      input.addEventListener("change", () => {
+        void updatePluginSetting(plugin.id, setting.key, input.checked);
+      });
+      row.appendChild(input);
+    } else if (setting.kind === "range") {
+      const wrap = document.createElement("div");
+      wrap.className = "plugin-range";
+      const input = document.createElement("input");
+      input.type = "range";
+      input.min = String(setting.min ?? 0);
+      input.max = String(setting.max ?? 100);
+      input.step = String(setting.step ?? 1);
+      input.value = String(Number(setting.value));
+      const output = document.createElement("span");
+      output.className = "plugin-range-value";
+      output.textContent = `${input.value}${setting.unit}`;
+      input.addEventListener("input", () => {
+        output.textContent = `${input.value}${setting.unit}`;
+      });
+      input.addEventListener("change", () => {
+        void updatePluginSetting(plugin.id, setting.key, Number(input.value));
+      });
+      wrap.append(input, output);
+      row.appendChild(wrap);
+    } else if (setting.kind === "number") {
+      const input = document.createElement("input");
+      input.type = "number";
+      input.value = String(setting.value);
+      if (setting.min !== null && setting.min !== undefined) input.min = String(setting.min);
+      if (setting.max !== null && setting.max !== undefined) input.max = String(setting.max);
+      if (setting.step !== null && setting.step !== undefined) input.step = String(setting.step);
+      input.addEventListener("change", () => {
+        const parsed = Number(input.value);
+        void updatePluginSetting(plugin.id, setting.key, Number.isFinite(parsed) ? parsed : 0);
+      });
+      row.appendChild(input);
+    } else {
+      const input: HTMLInputElement | HTMLTextAreaElement = setting.multiline
+        ? document.createElement("textarea")
+        : document.createElement("input");
+      if (setting.multiline) {
+        (input as HTMLTextAreaElement).rows = 4;
+      } else {
+        const textInput = input as HTMLInputElement;
+        textInput.type = setting.secret ? "password" : "text";
+        if (setting.placeholder) textInput.placeholder = setting.placeholder;
+      }
+      input.className = "text-input";
+      input.value = String(setting.value);
+      bindDebouncedText(input, (value) => {
+        void updatePluginSetting(plugin.id, setting.key, value);
+      });
+      row.appendChild(input);
+    }
+    pluginSettingsForm.appendChild(row);
+  }
+  enhanceSelects(pluginSettingsForm);
+}
+
+function renderPluginUpdates() {
+  pluginUpdateList.replaceChildren();
+  const candidates = plugins.filter((plugin) => plugin.updateManifest);
+  if (candidates.length === 0) {
+    const note = document.createElement("div");
+    note.className = "plugin-empty";
+    note.textContent = t("plugins.noUpdateSource");
+    pluginUpdateList.appendChild(note);
+    return;
+  }
+  const anyState = candidates.some((plugin) => pluginUpdateStates[plugin.id] !== undefined);
+  if (!pluginUpdatesChecked && !anyState) {
+    const note = document.createElement("div");
+    note.className = "plugin-empty";
+    note.textContent = t("plugins.updatesNotChecked");
+    pluginUpdateList.appendChild(note);
+  }
+  for (const plugin of candidates) {
+    const item = document.createElement("article");
+    item.className = "plugin-update-item";
+    const head = document.createElement("div");
+    head.className = "plugin-update-head";
+    const name = document.createElement("strong");
+    name.textContent = plugin.name;
+    const version = document.createElement("span");
+    version.className = "plugin-id";
+    version.textContent = plugin.version;
+    head.append(name, version);
+    item.appendChild(head);
+    const state = pluginUpdateStates[plugin.id];
+    if (state) {
+      const status = document.createElement("div");
+      status.className = "plugin-update-status";
+      if (state.status === "checking") {
+        status.textContent = t("plugins.checking");
+      } else if (state.status === "updating") {
+        status.textContent = t("plugins.updating");
+      } else if (state.status === "none") {
+        status.textContent = t("plugins.noUpdate");
+      } else if (state.status === "error") {
+        status.className += " plugin-error";
+        status.textContent = t("plugins.updateFailed", { error: state.error });
+      } else if (state.status === "available") {
+        status.textContent = t("plugins.updateTo", { version: state.info.version });
+        item.appendChild(status);
+        if (state.info.notes) {
+          const notes = document.createElement("div");
+          notes.className = "plugin-update-notes";
+          notes.textContent = state.info.notes;
+          item.appendChild(notes);
+        }
+        const actions = document.createElement("div");
+        actions.className = "plugin-card-actions";
+        actions.appendChild(
+          pluginActionButton(
+            t("plugins.updateTo", { version: state.info.version }),
+            () => void applyPluginUpdate(plugin),
+          ),
+        );
+        item.appendChild(actions);
+        pluginUpdateList.appendChild(item);
+        continue;
+      }
+      item.appendChild(status);
+    }
+    pluginUpdateList.appendChild(item);
+  }
+}
+
+function renderPluginTrust() {
+  trustedKeysEl.replaceChildren();
+  if (trustedKeysCache.length === 0) {
+    const note = document.createElement("div");
+    note.className = "plugin-empty";
+    note.textContent = t("plugins.noTrustedKeys");
+    trustedKeysEl.appendChild(note);
+    return;
+  }
+  for (const key of trustedKeysCache) {
+    const card = document.createElement("article");
+    card.className = "plugin-trust-card";
+    const head = document.createElement("div");
+    head.className = "plugin-card-head";
+    const displayName = key.name.trim() || t("plugins.unnamedSigner");
+    head.appendChild(pluginMark(displayName));
+    const copy = document.createElement("div");
+    copy.className = "plugin-card-copy";
+    if (trustRenameKeyId === key.keyId) {
+      const input = document.createElement("input");
+      input.className = "text-input plugin-trust-rename";
+      input.value = key.name;
+      input.placeholder = t("plugins.unnamedSigner");
+      const save = () => void saveTrustRename(key.keyId, input.value);
+      window.requestAnimationFrame(() => input.focus());
+      input.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          save();
+        } else if (event.key === "Escape") {
+          trustRenameKeyId = null;
+          renderPluginTrust();
+        }
+      });
+      copy.appendChild(input);
+      head.appendChild(copy);
+      card.appendChild(head);
+      const actions = document.createElement("div");
+      actions.className = "plugin-card-actions";
+      actions.append(
+        pluginActionButton(t("plugins.save"), save),
+        pluginActionButton(t("plugins.cancel"), () => {
+          trustRenameKeyId = null;
+          renderPluginTrust();
+        }),
+      );
+      card.appendChild(actions);
+    } else {
+      const name = document.createElement("strong");
+      name.textContent = displayName;
+      const code = document.createElement("code");
+      code.className = "plugin-trust-key";
+      code.textContent = key.keyId;
+      copy.append(name, code);
+      if (key.addedAt) {
+        const date = document.createElement("span");
+        date.className = "plugin-id";
+        date.textContent = key.addedAt;
+        copy.appendChild(date);
+      }
+      head.appendChild(copy);
+      card.appendChild(head);
+      const actions = document.createElement("div");
+      actions.className = "plugin-card-actions";
+      actions.append(
+        pluginActionButton(t("plugins.rename"), () => {
+          trustRenameKeyId = key.keyId;
+          renderPluginTrust();
+        }),
+        pluginActionButton(t("plugins.forget"), () => void forgetTrustedKey(key)),
+      );
+      card.appendChild(actions);
+    }
+    trustedKeysEl.appendChild(card);
+  }
+}
+
+function renderPluginPage() {
+  updatePluginTabState();
+  const inSettings = pluginSettingsId !== null;
+  pluginTabInstalled.hidden = inSettings || pluginTab !== "installed";
+  pluginTabUpdates.hidden = inSettings || pluginTab !== "updates";
+  pluginTabTrust.hidden = inSettings || pluginTab !== "trust";
+  pluginSettingsView.hidden = !inSettings;
+  if (inSettings) {
+    renderPluginSettingsView();
+    return;
+  }
+  if (pluginTab === "installed") renderPluginInstalled();
+  else if (pluginTab === "updates") renderPluginUpdates();
+  else renderPluginTrust();
+}
+
+async function refreshTrustedKeys() {
+  try {
+    trustedKeysCache = await invoke<TrustedKeyInfo[]>("trusted_keys");
+  } catch {
+    trustedKeysCache = [];
+  }
+  if (pluginTab === "trust" && pluginSettingsId === null) renderPluginTrust();
+}
+
+async function refreshPlugins(render = true) {
+  try {
+    plugins = await invoke<PluginInfo[]>("plugins_list");
+  } catch {
+    plugins = [];
+  }
+  renderProfileOptions();
+  updateProfileChip();
+  if (currentPath) applyEditorLanguage();
+  renderSymbols();
+  if (render && !settingsBackdrop.hidden) {
+    if (settingsPage === "plugins") await refreshTrustedKeys();
+    renderPluginPage();
+  }
+}
+
+async function importPluginPackage() {
+  try {
+    const picked = await invoke<string[] | null>("dialog_native", {
+      request: {
+        mode: "open",
+        title: t("plugins.importTitle"),
+        filters: [{ name: "Koine plugin", extensions: ["knx"] }],
+        multiple: false,
+      },
+    });
+    const path = picked?.[0];
+    if (!path) return;
+    pluginImporting = true;
+    updatePluginTabState();
+    const info = await invoke<PluginInfo>("plugin_import", { path });
+    pluginImporting = false;
+    await refreshPlugins();
+    const message = t("plugins.imported", { name: info.name, version: info.version });
+    showPluginMessage(message);
+    setStatus(message);
+    if (info.signature === "unknown") {
+      const trust = window.confirm(
+        t("plugins.trustPrompt", { keyId: info.keyId ?? "", name: info.name }),
+      );
+      if (trust) {
+        const updated = await invoke<PluginInfo>("plugin_trust", { id: info.id });
+        replacePlugin(updated);
+        await refreshPlugins();
+        showPluginMessage(t("plugins.trusted", { keyId: updated.keyId ?? "" }));
+      }
+    }
+  } catch (e) {
+    pluginImporting = false;
+    updatePluginTabState();
+    showPluginMessage(t("plugins.importFailed", { error: String(e) }), true);
+  }
+}
+
+async function exportPluginPackage(plugin: PluginInfo) {
+  try {
+    const picked = await invoke<string[] | null>("dialog_native", {
+      request: {
+        mode: "save",
+        title: t("plugins.exportTitle"),
+        defaultPath: `${plugin.id}-${plugin.version}.knx`,
+        filters: [{ name: "Koine plugin", extensions: ["knx"] }],
+        multiple: false,
+      },
+    });
+    const path = picked?.[0];
+    if (!path) return;
+    const report = await invoke<ExportReport>("plugin_export", { id: plugin.id, path });
+    const key =
+      report.signature === "kept"
+        ? "plugins.exportKept"
+        : report.signature === "dropped"
+          ? "plugins.exportDropped"
+          : "plugins.exportNone";
+    const message = t(key, { path: report.path });
+    showPluginMessage(message);
+    setStatus(message);
+  } catch (e) {
+    showPluginMessage(t("plugins.exportFailed", { error: String(e) }), true);
+  }
+}
+
+async function trustPlugin(plugin: PluginInfo) {
+  pluginBusyId = plugin.id;
+  renderPluginPage();
+  try {
+    const updated = await invoke<PluginInfo>("plugin_trust", { id: plugin.id });
+    replacePlugin(updated);
+    await refreshPlugins();
+    showPluginMessage(t("plugins.trusted", { keyId: updated.keyId ?? "" }));
+  } catch (e) {
+    showPluginMessage(t("plugins.actionFailed", { error: String(e) }), true);
+  } finally {
+    pluginBusyId = null;
+    if (!settingsBackdrop.hidden && settingsPage === "plugins") renderPluginPage();
+  }
+}
+
+async function uninstallPlugin(plugin: PluginInfo) {
+  if (!window.confirm(t("plugins.confirmUninstall", { name: plugin.name }))) return;
+  pluginBusyId = plugin.id;
+  renderPluginPage();
+  try {
+    await invoke("plugin_uninstall", { id: plugin.id });
+    if (pluginSettingsId === plugin.id) pluginSettingsId = null;
+    delete pluginUpdateStates[plugin.id];
+    await refreshPlugins();
+    showPluginMessage(t("plugins.uninstalled", { name: plugin.name }));
+  } catch (e) {
+    showPluginMessage(t("plugins.actionFailed", { error: String(e) }), true);
+  } finally {
+    pluginBusyId = null;
+    if (!settingsBackdrop.hidden && settingsPage === "plugins") renderPluginPage();
+  }
+}
+
+async function openPluginFolder() {
+  try {
+    await invoke("plugin_open_folder");
+  } catch (e) {
+    showPluginMessage(t("plugins.actionFailed", { error: String(e) }), true);
+  }
+}
+
+async function saveTrustRename(keyId: string, name: string) {
+  try {
+    await invoke("trusted_key_rename", { keyId, name });
+    trustRenameKeyId = null;
+    await refreshTrustedKeys();
+    showPluginMessage(t("plugins.renamed", { keyId }));
+  } catch (e) {
+    showPluginMessage(t("plugins.actionFailed", { error: String(e) }), true);
+  }
+}
+
+async function forgetTrustedKey(key: TrustedKeyInfo) {
+  if (!window.confirm(t("plugins.confirmForget", { keyId: key.keyId }))) return;
+  try {
+    await invoke("trusted_key_forget", { keyId: key.keyId });
+    const message = t("plugins.untrusted", { keyId: key.keyId });
+    showPluginMessage(message);
+    setStatus(message);
+    await refreshPlugins();
+    await refreshTrustedKeys();
+  } catch (e) {
+    showPluginMessage(t("plugins.actionFailed", { error: String(e) }), true);
+  }
+}
+
+async function checkPluginUpdates() {
+  const candidates = plugins.filter((plugin) => plugin.updateManifest);
+  if (candidates.length === 0) {
+    pluginUpdatesChecked = true;
+    renderPluginPage();
+    return;
+  }
+  pluginUpdatesChecked = false;
+  for (const plugin of candidates) {
+    pluginUpdateStates[plugin.id] = { status: "checking" };
+  }
+  if (pluginTab === "updates") renderPluginPage();
+  else updatePluginTabState();
+  await Promise.all(
+    candidates.map(async (plugin) => {
+      try {
+        const info = await invoke<UpdateInfo | null>("plugin_check_update", { id: plugin.id });
+        pluginUpdateStates[plugin.id] = info ? { status: "available", info } : { status: "none" };
+      } catch (e) {
+        pluginUpdateStates[plugin.id] = { status: "error", error: String(e) };
+      }
+      if (pluginTab === "updates" && pluginSettingsId === null) renderPluginUpdates();
+      updatePluginTabState();
+    }),
+  );
+  pluginUpdatesChecked = true;
+  if (pluginTab === "updates" && pluginSettingsId === null) renderPluginUpdates();
+  updatePluginTabState();
+}
+
+async function applyPluginUpdate(plugin: PluginInfo) {
+  pluginUpdateStates[plugin.id] = { status: "updating" };
+  renderPluginPage();
+  try {
+    const updated = await invoke<PluginInfo>("plugin_update", { id: plugin.id });
+    delete pluginUpdateStates[plugin.id];
+    replacePlugin(updated);
+    await refreshPlugins();
+    const message = t("plugins.updated", { name: updated.name, version: updated.version });
+    showPluginMessage(message);
+    setStatus(message);
+  } catch (e) {
+    pluginUpdateStates[plugin.id] = { status: "error", error: String(e) };
+    showPluginMessage(t("plugins.updateFailed", { error: String(e) }), true);
+    if (!settingsBackdrop.hidden && settingsPage === "plugins") renderPluginPage();
+  }
+}
+
+async function updateAllPlugins() {
+  const available = plugins.filter(
+    (plugin) => pluginUpdateStates[plugin.id]?.status === "available",
+  );
+  for (const plugin of available) {
+    await applyPluginUpdate(plugin);
+  }
+}
+
 function updateSettingsPageTitle() {
   settingsPageTitle.textContent = t(
     SETTINGS_PAGE_TITLES[settingsPage] ?? "settings.appearance",
@@ -881,6 +1738,22 @@ function updateSettingsPageView() {
   }
   let any = false;
   settingsPages.forEach((page) => {
+    if (page.dataset.page === "plugins") {
+      const matched =
+        plugins.some((plugin) =>
+          `${plugin.name} ${plugin.id} ${plugin.description} ${plugin.settings
+            .map((setting) => `${setting.label} ${setting.key} ${setting.help}`)
+            .join(" ")}`
+            .toLowerCase()
+            .includes(query),
+        ) || t("settings.plugins").toLowerCase().includes(query);
+      page.hidden = !matched;
+      page.querySelectorAll<HTMLElement>(".setting-row").forEach((row) => {
+        row.hidden = false;
+      });
+      if (matched) any = true;
+      return;
+    }
     let pageHas = false;
     page.querySelectorAll<HTMLElement>(".setting-row").forEach((row) => {
       const match = (row.textContent ?? "").toLowerCase().includes(query);
@@ -913,6 +1786,10 @@ function setSettingsPage(page: string) {
     .forEach((btn) => btn.classList.toggle("active", btn.dataset.page === page));
   updateSettingsPageTitle();
   updateSettingsPageView();
+  if (page === "plugins") {
+    renderPluginPage();
+    void refreshTrustedKeys();
+  }
 }
 
 function syncSettingsControls() {
@@ -942,10 +1819,16 @@ function syncSettingsControls() {
 
 function openSettings() {
   settingsSearch.value = "";
+  showPluginMessage("");
+  pluginTab = "installed";
+  pluginSettingsId = null;
+  trustRenameKeyId = null;
   syncSettingsControls();
+  renderPluginPage();
   setSettingsPage(settingsPage);
   settingsBackdrop.hidden = false;
   settingsCloseBtn.focus();
+  if (settingsPage === "plugins") void refreshPlugins();
 }
 
 function closeSettings() {
@@ -1002,6 +1885,7 @@ function applyLocale() {
   setLocale(settings.locale);
   applyTranslations();
   updateTitle();
+  renderProfileOptions();
   updateProfileChip();
   updateCursorPos();
   runAnalysis();
@@ -1016,6 +1900,7 @@ function applyLocale() {
   }
   if (lastLog) renderLog(lastLog.entries, lastLog.raw);
   else clearLog();
+  if (!settingsBackdrop.hidden && settingsPage === "plugins") renderPluginPage();
 }
 
 function updateTitle() {
@@ -1038,22 +1923,16 @@ function setDirty(value: boolean) {
   updateTitle();
 }
 
-type BuiltinProfile = "typst" | "latex";
-
-const PROFILE_LABELS: Record<BuiltinProfile, string> = {
-  typst: "Typst",
-  latex: "LaTeX",
-};
 const PROFILE_OVERRIDES_KEY = "koine.profileOverrides";
 
-function loadProfileOverrides(): Record<string, BuiltinProfile> {
+function loadProfileOverrides(): Record<string, string> {
   try {
     const raw = localStorage.getItem(PROFILE_OVERRIDES_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as Record<string, unknown>;
-    const out: Record<string, BuiltinProfile> = {};
+    const out: Record<string, string> = {};
     for (const [path, value] of Object.entries(parsed)) {
-      if (value === "typst" || value === "latex") out[path] = value;
+      if (typeof value === "string" && /^[a-z0-9._-]{1,64}$/.test(value)) out[path] = value;
     }
     return out;
   } catch {
@@ -1071,21 +1950,61 @@ function persistProfileOverrides() {
   }
 }
 
-function autoProfile(path: string | null): BuiltinProfile | null {
-  if (!path) return null;
-  const ext = extensionOf(path);
-  if (ext === "typ") return "typst";
-  if (ext === "tex") return "latex";
-  return null;
+function languagePlugins(): PluginInfo[] {
+  return plugins.filter(
+    (plugin) => plugin.enabled && plugin.loaded && plugin.extensions.length > 0,
+  );
 }
 
-function profileOverride(path: string | null): BuiltinProfile | null {
-  return path ? profileOverrides[path] ?? null : null;
+function autoPlugin(path: string | null): string | null {
+  if (!path) return null;
+  const ext = extensionOf(path);
+  const match = languagePlugins().find((plugin) =>
+    plugin.extensions.some((candidate) => candidate.toLowerCase() === ext),
+  );
+  return match?.id ?? null;
+}
+
+function profileOverride(path: string | null): string | null {
+  if (!path) return null;
+  const id = profileOverrides[path];
+  if (!id) return null;
+  return languagePlugins().some((plugin) => plugin.id === id) ? id : null;
+}
+
+function activePlugin(path: string | null): PluginInfo | null {
+  const id = profileOverride(path) ?? autoPlugin(path);
+  if (!id) return null;
+  return plugins.find((plugin) => plugin.id === id) ?? null;
+}
+
+function profileOptions(): HTMLButtonElement[] {
+  return Array.from(profileMenu.querySelectorAll<HTMLButtonElement>(".profile-option"));
+}
+
+function renderProfileOptions() {
+  profileMenu.replaceChildren();
+  for (const plugin of languagePlugins()) {
+    const option = document.createElement("button");
+    option.type = "button";
+    option.className = "profile-option";
+    option.setAttribute("role", "option");
+    option.dataset.profile = plugin.id;
+    option.textContent = plugin.name;
+    profileMenu.appendChild(option);
+  }
+  const auto = document.createElement("button");
+  auto.type = "button";
+  auto.className = "profile-option";
+  auto.setAttribute("role", "option");
+  auto.dataset.profile = "auto";
+  auto.textContent = t("chip.auto");
+  profileMenu.appendChild(auto);
 }
 
 function updateProfileMenuSelection() {
   const override = profileOverride(currentPath);
-  profileOptions.forEach((option) => {
+  profileOptions().forEach((option) => {
     const value = option.dataset.profile ?? "";
     const selected = value === "auto" ? override === null : override === value;
     option.classList.toggle("selected", selected);
@@ -1101,11 +2020,13 @@ function closeProfileMenu() {
 
 function openProfileMenu() {
   if (!currentPath) return;
+  if (profileOptions().length === 0) renderProfileOptions();
   updateProfileMenuSelection();
   profileMenu.hidden = false;
   profileChip.setAttribute("aria-expanded", "true");
-  const selected = profileOptions.find((option) => option.classList.contains("selected"));
-  (selected ?? profileOptions[0])?.focus();
+  const options = profileOptions();
+  const selected = options.find((option) => option.classList.contains("selected"));
+  (selected ?? options[0])?.focus();
 }
 
 function chooseProfile(value: string) {
@@ -1114,28 +2035,33 @@ function chooseProfile(value: string) {
   if (!currentPath) return;
   if (value === "auto") {
     delete profileOverrides[currentPath];
-  } else if (value === "typst" || value === "latex") {
+  } else if (languagePlugins().some((plugin) => plugin.id === value)) {
     profileOverrides[currentPath] = value;
   } else {
     return;
   }
   persistProfileOverrides();
   updateProfileChip();
-  const name = value === "auto" ? t("chip.auto") : PROFILE_LABELS[value as BuiltinProfile];
+  applyEditorLanguage();
+  const name =
+    value === "auto"
+      ? t("chip.auto")
+      : plugins.find((plugin) => plugin.id === value)?.name ?? value;
   setStatus(t("status.profile", { name }));
 }
 
 function updateProfileChip() {
   closeProfileMenu();
+  if (profileOptions().length === 0) renderProfileOptions();
   if (!currentPath) {
     profileChipLabel.textContent = t("chip.noFile");
     profileChip.disabled = true;
     updateProfileMenuSelection();
     return;
   }
-  profileChip.disabled = false;
-  const active = profileOverride(currentPath) ?? autoProfile(currentPath);
-  profileChipLabel.textContent = active ? PROFILE_LABELS[active] : t("chip.custom");
+  profileChip.disabled = languagePlugins().length === 0;
+  const active = activePlugin(currentPath);
+  profileChipLabel.textContent = active ? active.name : t("chip.noPlugin");
   updateProfileMenuSelection();
 }
 
@@ -1202,7 +2128,7 @@ function scheduleAnalysis() {
 
 function runAnalysis() {
   const text = view.state.doc.toString();
-  renderOutline(parseOutline(text, currentPath));
+  renderOutline(parseOutline(text, activePlugin(currentPath)?.outline ?? []));
   const stats = computeStats(text);
   statLines.textContent = String(stats.lines);
   statWords.textContent = String(stats.words);
@@ -1427,7 +2353,7 @@ function renderSymbols() {
         btn.className = `symbol-btn${entry.template ? " template" : ""}`;
         btn.textContent = entry.label;
         btn.title = entry.latex.trim();
-        btn.addEventListener("click", () => insertSymbol(entry));
+        btn.addEventListener("click", () => void insertSymbol(entry));
         grid.appendChild(btn);
       }
       wrap.appendChild(grid);
@@ -1442,13 +2368,29 @@ symbolSearchInput.addEventListener("input", () => {
   renderSymbols();
 });
 
-function insertSymbol(entry: SymbolItem) {
+async function insertSymbol(entry: SymbolItem) {
   if (!currentPath) {
     setStatus(t("symbols.noDoc"));
     return;
   }
-  const isLatex = extensionOf(currentPath) === "tex";
-  const text = isLatex ? entry.latex : entry.typst;
+  const plugin = activePlugin(currentPath);
+  let text: string | null = null;
+  if (plugin?.hooks.symbol) {
+    try {
+      text = await invoke<string | null>("plugin_symbol", {
+        pluginId: plugin.id,
+        item: { id: entry.id, label: entry.label, latex: entry.latex, typst: entry.typst },
+      });
+    } catch (e) {
+      setStatus(String(e));
+    }
+  }
+  if (text === null) {
+    if (plugin?.syntax === "latex") text = entry.latex;
+    else if (plugin?.syntax === "typst") text = entry.typst;
+    else text = entry.label;
+  }
+  if (!currentPath) return;
   const sel = view.state.selection.main;
   view.dispatch({
     changes: { from: sel.from, to: sel.to, insert: text },
@@ -1707,11 +2649,40 @@ async function build() {
   }
 }
 
-function applyFormat(kind: string) {
+function formatPlaceholder(kind: string): string {
+  if (kind === "heading") return t("format.headingPlaceholder");
+  if (kind === "bold" || kind === "italic") return t("format.textPlaceholder");
+  if (kind === "code") return "code";
+  if (kind === "math") return "x";
+  if (kind === "link") return "https://";
+  return "";
+}
+
+interface FormatSpec {
+  before?: string;
+  after?: string;
+  line_prefix?: string;
+}
+
+async function applyFormat(kind: string) {
   if (!currentPath) return;
-  const isLatex = extensionOf(currentPath) === "tex";
+  const plugin = activePlugin(currentPath);
   const sel = view.state.selection.main;
   const selected = view.state.sliceDoc(sel.from, sel.to);
+  let spec: FormatSpec | null = null;
+  if (plugin?.hooks.format) {
+    try {
+      spec = await invoke<FormatSpec | null>("plugin_format", {
+        pluginId: plugin.id,
+        action: kind,
+        selection: selected,
+      });
+    } catch (e) {
+      setStatus(String(e));
+      return;
+    }
+  }
+  if (!spec) return;
 
   const wrap = (before: string, after: string, placeholder: string) => {
     const inner = selected || placeholder;
@@ -1735,37 +2706,14 @@ function applyFormat(kind: string) {
     view.focus();
   };
 
-  switch (kind) {
-    case "heading":
-      if (isLatex) wrap("\\section{", "}", t("format.headingPlaceholder"));
-      else linePrefix("= ");
-      break;
-    case "bold":
-      if (isLatex) wrap("\\textbf{", "}", t("format.textPlaceholder"));
-      else wrap("*", "*", t("format.textPlaceholder"));
-      break;
-    case "italic":
-      if (isLatex) wrap("\\emph{", "}", t("format.textPlaceholder"));
-      else wrap("_", "_", t("format.textPlaceholder"));
-      break;
-    case "code":
-      if (isLatex) wrap("\\texttt{", "}", "code");
-      else wrap("`", "`", "code");
-      break;
-    case "math":
-      wrap("$", "$", "x");
-      break;
-    case "list":
-      if (isLatex) linePrefix("\\item ");
-      else linePrefix("- ");
-      break;
-    case "link":
-      if (isLatex) wrap("\\url{", "}", "https://");
-      else wrap('#link("', '")', "https://");
-      break;
+  if (typeof spec.line_prefix === "string") {
+    linePrefix(spec.line_prefix);
+    return;
+  }
+  if (typeof spec.before === "string" && typeof spec.after === "string") {
+    wrap(spec.before, spec.after, formatPlaceholder(kind));
   }
 }
-
 document
   .querySelectorAll<HTMLButtonElement>("#view-modes button")
   .forEach((btn) =>
@@ -1966,6 +2914,24 @@ pageInput.addEventListener("change", async () => {
 });
 
 openSettingsBtn.addEventListener("click", openSettings);
+pluginImportBtn.addEventListener("click", () => void importPluginPackage());
+pluginOpenFolderBtn.addEventListener("click", () => void openPluginFolder());
+pluginCheckUpdatesBtn.addEventListener("click", () => void checkPluginUpdates());
+pluginUpdateAllBtn.addEventListener("click", () => void updateAllPlugins());
+pluginTabButtons.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const next = btn.dataset.pluginTab;
+    pluginTab = next === "updates" || next === "trust" ? next : "installed";
+    pluginSettingsId = null;
+    trustRenameKeyId = null;
+    renderPluginPage();
+    if (pluginTab === "trust") void refreshTrustedKeys();
+  });
+});
+pluginSettingsBackBtn.addEventListener("click", () => {
+  pluginSettingsId = null;
+  renderPluginPage();
+});
 profileChip.addEventListener("click", (event) => {
   event.stopPropagation();
   if (profileMenu.hidden) openProfileMenu();
@@ -1986,17 +2952,18 @@ profileMenu.addEventListener("click", (event) => {
   chooseProfile(option.dataset.profile ?? "");
 });
 profileMenu.addEventListener("keydown", (event) => {
-  const index = profileOptions.indexOf(document.activeElement as HTMLButtonElement);
+  const options = profileOptions();
+  const index = options.indexOf(document.activeElement as HTMLButtonElement);
   if (event.key === "Escape") {
     event.preventDefault();
     closeProfileMenu();
     profileChip.focus();
   } else if (event.key === "ArrowDown") {
     event.preventDefault();
-    profileOptions[(index + 1) % profileOptions.length]?.focus();
+    options[(index + 1) % options.length]?.focus();
   } else if (event.key === "ArrowUp") {
     event.preventDefault();
-    profileOptions[(index - 1 + profileOptions.length) % profileOptions.length]?.focus();
+    options[(index - 1 + options.length) % options.length]?.focus();
   } else if (event.key === "Enter" || event.key === " ") {
     event.preventDefault();
     if (document.activeElement instanceof HTMLButtonElement) document.activeElement.click();
@@ -2154,6 +3121,7 @@ applyLocale();
 void refreshUiThemes();
 
 void (async () => {
+  await refreshPlugins(false);
   try {
     const path = await invoke<string | null>("initial_file");
     if (path) await openPath(path);
