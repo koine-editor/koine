@@ -595,8 +595,17 @@ viewer.onChange = (state: PdfState) => {
 viewer.clear();
 
 function applySplit() {
-  editorPane.style.flex = `${settings.splitRatio} 1 0`;
-  previewPane.style.flex = `${1 - settings.splitRatio} 1 0`;
+  const mode = workspace.dataset.mode;
+  if (mode === "preview") {
+    editorPane.style.flex = "0 0 0";
+    previewPane.style.flex = "1 1 0";
+  } else if (mode === "edit") {
+    editorPane.style.flex = "1 1 0";
+    previewPane.style.flex = "0 0 0";
+  } else {
+    editorPane.style.flex = `${settings.splitRatio} 1 0`;
+    previewPane.style.flex = `${1 - settings.splitRatio} 1 0`;
+  }
 }
 
 function setSidebarWidth(width: number) {
@@ -2079,6 +2088,7 @@ function setViewMode(mode: string) {
   document
     .querySelectorAll<HTMLButtonElement>("#view-modes button")
     .forEach((btn) => btn.classList.toggle("active", btn.dataset.mode === mode));
+  applySplit();
 }
 
 function toggleSidebar() {
