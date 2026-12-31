@@ -46,6 +46,11 @@ export function applyTranslations(root: ParentNode = document) {
   root.querySelectorAll<HTMLElement>("[data-i18n-title]").forEach((el) => {
     el.title = t(el.dataset.i18nTitle ?? "");
   });
+  root
+    .querySelectorAll<HTMLElement>("[data-i18n-placeholder]")
+    .forEach((el) => {
+      el.setAttribute("placeholder", t(el.dataset.i18nPlaceholder ?? ""));
+    });
   root.querySelectorAll<HTMLElement>("[data-i18n-label]").forEach((el) => {
     el.setAttribute("aria-label", t(el.dataset.i18nLabel ?? ""));
   });

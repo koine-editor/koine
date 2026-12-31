@@ -11,7 +11,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { PdfViewer, type PdfState } from "./pdf";
 import { Presenter } from "./present";
-import { editorPaletteExtensions, type EditorPalette } from "./editor-themes";
+import { editorPaletteExtensions, palettePreview, type EditorPalette } from "./editor-themes";
 import {
   computeStats,
   extensionOf,
@@ -98,7 +98,14 @@ const settingPdfZoom = $<HTMLInputElement>("#setting-pdf-zoom");
 const settingLocale = $<HTMLSelectElement>("#setting-locale");
 const settingUiFont = $<HTMLInputElement>("#setting-ui-font");
 const settingAccent = $<HTMLSelectElement>("#setting-accent");
-const settingEditorPalette = $<HTMLSelectElement>("#setting-editor-palette");
+const settingsSearch = $<HTMLInputElement>("#settings-search");
+const settingsNav = $<HTMLElement>("#settings-nav");
+const settingsPageTitle = $<HTMLHeadingElement>("#settings-page-title");
+const paletteGrid = $<HTMLDivElement>("#palette-grid");
+const settingsEmpty = $<HTMLDivElement>("#settings-empty");
+const settingsPages = Array.from(
+  document.querySelectorAll<HTMLDivElement>(".settings-page"),
+);
 const settingFontFamily = $<HTMLInputElement>("#setting-font-family");
 const settingLineHeight = $<HTMLInputElement>("#setting-line-height");
 const settingTabSize = $<HTMLInputElement>("#setting-tab-size");
@@ -330,6 +337,7 @@ let suppressDirty = false;
 let buildRunning = false;
 let sidebarVisible = true;
 let activeTab: Tab = "outline";
+let settingsPage = "appearance";
 let analysisTimer: number | undefined;
 let liveLog = "";
 let presenting = false;
@@ -421,12 +429,144 @@ function applyVisualSettings() {
 }
 applyVisualSettings();
 
+const PALETTE_LABEL_KEYS: Record<EditorPalette, string> = {
+  auto: "settings.paletteAuto",
+  "one-dark": "settings.paletteOneDark",
+  "solarized-dark": "settings.paletteSolarizedDark",
+  "solarized-light": "settings.paletteSolarizedLight",
+  "github-light": "settings.paletteGithubLight",
+};
+
+const SETTINGS_PAGE_TITLES: Record<string, string> = {
+  appearance: "settings.appearance",
+  editor: "settings.groupEditor",
+  preview: "settings.preview",
+  build: "settings.groupBuild",
+  about: "settings.about",
+};
+
+function updatePaletteSelection() {
+  paletteGrid.querySelectorAll<HTMLButtonElement>(".palette-card").forEach((card) => {
+    const selected = card.dataset.palette === settings.editorPalette;
+    card.classList.toggle("selected", selected);
+    card.setAttribute("aria-pressed", String(selected));
+  });
+}
+
+function selectPalette(id: EditorPalette) {
+  if (settings.editorPalette === id) return;
+  settings.editorPalette = id;
+  persistSettings();
+  applyVisualSettings();
+  updatePaletteSelection();
+}
+
+function renderPaletteGrid() {
+  paletteGrid.replaceChildren();
+  const autoColors = [
+    "var(--fg)",
+    "var(--accent)",
+    "var(--muted)",
+    "var(--warn)",
+    "var(--fg)",
+  ];
+  EDITOR_PALETTES.forEach((id, index) => {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "palette-card";
+    card.dataset.palette = id;
+    const preview = document.createElement("div");
+    preview.className = "palette-preview";
+    const info = palettePreview(id);
+    preview.style.background = info ? info.bg : "var(--editor-bg)";
+    const colors = info ? info.colors : autoColors;
+    colors.forEach((color, lineIndex) => {
+      const line = document.createElement("div");
+      line.className = "palette-line";
+      line.style.background = color;
+      line.style.width = `${32 + ((lineIndex * 17 + index * 11) % 56)}%`;
+      preview.appendChild(line);
+    });
+    const name = document.createElement("span");
+    name.className = "palette-name";
+    name.textContent = t(PALETTE_LABEL_KEYS[id]);
+    const check = document.createElement("span");
+    check.className = "palette-check";
+    check.textContent = "\u2713";
+    card.append(preview, name, check);
+    card.addEventListener("click", () => selectPalette(id));
+    paletteGrid.appendChild(card);
+  });
+  updatePaletteSelection();
+}
+
+function updateSettingsPageTitle() {
+  settingsPageTitle.textContent = t(
+    SETTINGS_PAGE_TITLES[settingsPage] ?? "settings.appearance",
+  );
+}
+
+function updateSettingsPageView() {
+  const query = settingsSearch.value.trim().toLowerCase();
+  if (!query) {
+    settingsPages.forEach((page) => {
+      page.hidden = page.dataset.page !== settingsPage;
+      page.querySelectorAll<HTMLElement>(".setting-row").forEach((row) => {
+        row.hidden = false;
+      });
+      page.querySelectorAll<HTMLElement>(".settings-card").forEach((card) => {
+        card.hidden = false;
+      });
+      page
+        .querySelectorAll<HTMLElement>(".settings-section-title, .palette-grid")
+        .forEach((el) => {
+          el.hidden = false;
+        });
+    });
+    settingsEmpty.hidden = true;
+    return;
+  }
+  let any = false;
+  settingsPages.forEach((page) => {
+    let pageHas = false;
+    page.querySelectorAll<HTMLElement>(".setting-row").forEach((row) => {
+      const match = (row.textContent ?? "").toLowerCase().includes(query);
+      row.hidden = !match;
+      if (match) {
+        pageHas = true;
+        any = true;
+      }
+    });
+    page.querySelectorAll<HTMLElement>(".settings-card").forEach((card) => {
+      const visible = Array.from(
+        card.querySelectorAll<HTMLElement>(".setting-row"),
+      ).some((row) => !row.hidden);
+      card.hidden = !visible;
+    });
+    page
+      .querySelectorAll<HTMLElement>(".settings-section-title, .palette-grid")
+      .forEach((el) => {
+        el.hidden = true;
+      });
+    page.hidden = !pageHas;
+  });
+  settingsEmpty.hidden = any;
+}
+
+function setSettingsPage(page: string) {
+  settingsPage = page;
+  settingsNav
+    .querySelectorAll<HTMLButtonElement>("button[data-page]")
+    .forEach((btn) => btn.classList.toggle("active", btn.dataset.page === page));
+  updateSettingsPageTitle();
+  updateSettingsPageView();
+}
+
 function syncSettingsControls() {
   settingTheme.value = settings.theme;
   settingLocale.value = settings.locale;
   settingUiFont.value = settings.uiFontFamily;
   settingAccent.value = settings.accent;
-  settingEditorPalette.value = settings.editorPalette;
   settingFontFamily.value = settings.fontFamily;
   settingFontSize.value = String(settings.fontSize);
   settingLineHeight.value = String(settings.lineHeight);
@@ -439,10 +579,13 @@ function syncSettingsControls() {
   settingAutoBuild.checked = settings.autoBuildOnSave;
   settingBuildTimeout.value = String(settings.buildTimeout);
   settingAutoShowLog.value = settings.autoShowLog;
+  updatePaletteSelection();
 }
 
 function openSettings() {
+  settingsSearch.value = "";
   syncSettingsControls();
+  setSettingsPage(settingsPage);
   settingsBackdrop.hidden = false;
   settingsCloseBtn.focus();
 }
@@ -474,11 +617,6 @@ function updateSettingsFromControls() {
   settings.highlightCurrentLine = settingHighlightLine.checked;
   settings.accent =
     settingAccent.value in ACCENTS ? settingAccent.value : DEFAULT_SETTINGS.accent;
-  settings.editorPalette = EDITOR_PALETTES.includes(
-    settingEditorPalette.value as EditorPalette,
-  )
-    ? (settingEditorPalette.value as EditorPalette)
-    : DEFAULT_SETTINGS.editorPalette;
   settings.pdfZoom = clampNumber(settingPdfZoom.value, 40, 400, DEFAULT_SETTINGS.pdfZoom);
   settings.pdfBackground = (
     ["theme", "dark", "black", "light", "white"].includes(settingPdfBg.value)
@@ -510,6 +648,8 @@ function applyLocale() {
   updateProfileChip();
   updateCursorPos();
   runAnalysis();
+  updateSettingsPageTitle();
+  renderPaletteGrid();
   if (lastLog) renderLog(lastLog.entries, lastLog.raw, lastLog.failed);
   else clearLog();
 }
@@ -1008,7 +1148,6 @@ for (const control of [
   settingLocale,
   settingUiFont,
   settingAccent,
-  settingEditorPalette,
   settingFontFamily,
   settingFontSize,
   settingLineHeight,
@@ -1024,6 +1163,15 @@ for (const control of [
 ]) {
   control.addEventListener("change", updateSettingsFromControls);
 }
+settingsNav.addEventListener("click", (e) => {
+  const btn = (e.target as HTMLElement).closest<HTMLButtonElement>(
+    "button[data-page]",
+  );
+  if (!btn) return;
+  settingsSearch.value = "";
+  setSettingsPage(btn.dataset.page ?? "appearance");
+});
+settingsSearch.addEventListener("input", () => updateSettingsPageView());
 settingsResetBtn.addEventListener("click", () => {
   settings = { ...DEFAULT_SETTINGS };
   persistSettings();

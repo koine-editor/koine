@@ -152,3 +152,26 @@ export function editorPaletteExtensions(
   if (palette === "one-dark") return [oneDark];
   return paletteExtensions(PALETTES[palette]);
 }
+
+export interface PalettePreview {
+  bg: string;
+  colors: string[];
+}
+
+function previewOf(p: Palette): PalettePreview {
+  return {
+    bg: p.bg,
+    colors: [p.fg, p.keyword, p.string, p.number, p.type, p.heading, p.comment],
+  };
+}
+
+const ONE_DARK_PREVIEW: PalettePreview = {
+  bg: "#282c34",
+  colors: ["#abb2bf", "#c678dd", "#98c379", "#d19a66", "#e5c07b", "#61afef", "#5c6370"],
+};
+
+export function palettePreview(id: EditorPalette): PalettePreview | null {
+  if (id === "one-dark") return ONE_DARK_PREVIEW;
+  const palette = PALETTES[id];
+  return palette ? previewOf(palette) : null;
+}
