@@ -1,6 +1,9 @@
 :root {
   color-scheme: light;
   --editor-font-size: 14px;
+  --editor-font: ui-monospace, "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+  --ui-font: system-ui, -apple-system, "Segoe UI", "Noto Sans CJK SC", sans-serif;
+  --editor-line-height: 1.65;
   --bg: #ecece8;
   --pane: #ffffff;
   --editor-bg: #ffffff;
@@ -20,7 +23,7 @@
   --danger: #c0392b;
   --warn: #b7791f;
   --page-shadow: 0 2px 12px rgba(0, 0, 0, 0.22);
-  font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans CJK SC", sans-serif;
+  font-family: var(--ui-font);
   font-size: 13px;
 }
 
@@ -761,7 +764,8 @@ input:focus-visible {
 }
 
 .setting-row select,
-.setting-row input[type="number"] {
+.setting-row input[type="number"],
+.setting-row .text-input {
   font: inherit;
   font-size: 13px;
   color: var(--fg);
@@ -771,9 +775,17 @@ input:focus-visible {
   padding: 4px 8px;
 }
 
+.setting-row select {
+  max-width: 210px;
+}
+
 .setting-row input[type="number"] {
-  width: 68px;
+  width: 78px;
   text-align: right;
+}
+
+.setting-row .text-input {
+  width: 230px;
 }
 
 .setting-row input[type="checkbox"] {
@@ -805,4 +817,49 @@ input:focus-visible {
   padding: 12px 16px 12px 20px;
   border-top: 1px solid var(--border);
   background: var(--shortcuts);
+}
+
+/* Editor display toggles */
+
+:root[data-line-numbers="off"] .cm-gutters {
+  display: none;
+}
+
+:root[data-highlight-line="off"] .cm-activeLine,
+:root[data-highlight-line="off"] .cm-activeLineGutter {
+  background-color: transparent !important;
+}
+
+/* Presentation mode */
+
+#presentation {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: #000;
+}
+
+#presentation.blank #present-canvas {
+  visibility: hidden;
+}
+
+#present-canvas {
+  display: block;
+}
+
+#present-hud {
+  position: absolute;
+  right: 18px;
+  bottom: 14px;
+  padding: 4px 10px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.55);
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
 }

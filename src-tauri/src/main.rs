@@ -1,15 +1,26 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod log_parser;
+
+use log_parser::{parse_latex_log, Diagnostic};
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::io::Read;
+use std::io::BufRead;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc, Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
+use tauri::Emitter;
 
 const BUILTIN_PROFILES: &[&str] = &[
     include_str!("../profiles/typst.toml"),
     include_str!("../profiles/latex.toml"),
 ];
+
+fn default_timeout_secs() -> u64 {
+    180
+}
 
 #[derive(Debug, Clone, Deserialize)]
 struct Profile {
@@ -22,6 +33,10 @@ struct Profile {
     artifact: Option<String>,
     #[serde(default)]
     stdout: Option<String>,
+    #[serde(default)]
+    log: Option<String>,
+    #[serde(default = "default_timeout_secs")]
+    timeout_secs: u64,
 }
 
 #[derive(Debug, Serialize)]
@@ -30,7 +45,56 @@ struct BuildResult {
     code: i32,
     log: String,
     artifact: Option<String>,
+    diagnostics: Vec<Diagnostic>,
+    cancelled: bool,
+    timed_out: bool,
 }
+
+#[derive(Debug, Clone, Serialize)]
+struct BuildEvent {
+    stream: String,
+    line: String,
+}
+
+struct ActiveBuild {
+    pid: u32,
+    cancel: Arc<AtomicBool>,
+}
+
+fn active_build() -> &'static Mutex<Option<ActiveBuild>> {
+    static ACTIVE: OnceLock<Mutex<Option<ActiveBuild>>> = OnceLock::new();
+    ACTIVE.get_or_init(|| Mutex::new(None))
+}
+
+struct BuildGuard;
+
+impl Drop for BuildGuard {
+    fn drop(&mut self) {
+        if let Ok(mut guard) = active_build().lock() {
+            *guard = None;
+        }
+    }
+}
+
+#[cfg(unix)]
+fn terminate_group(pid: u32) {
+    unsafe {
+        libc::kill(-(pid as i32), libc::SIGTERM);
+    }
+}
+
+#[cfg(unix)]
+fn kill_group(pid: u32) {
+    unsafe {
+        libc::kill(-(pid as i32), libc::SIGKILL);
+    }
+}
+
+#[cfg(not(unix))]
+fn terminate_group(_pid: u32) {}
+
+#[cfg(not(unix))]
+fn kill_group(_pid: u32) {}
 
 struct Ctx {
     file: String,
@@ -121,7 +185,32 @@ fn child_path() -> std::ffi::OsString {
     std::env::join_paths(paths).unwrap_or_default()
 }
 
-fn build_sync(path: &str) -> Result<BuildResult, String> {
+fn spawn_reader<R: std::io::Read + Send + 'static>(
+    pipe: R,
+    stream: &'static str,
+    tx: mpsc::Sender<BuildEvent>,
+) -> std::thread::JoinHandle<()> {
+    std::thread::spawn(move || {
+        let reader = std::io::BufReader::new(pipe);
+        for line in reader.lines().map_while(Result::ok) {
+            if tx
+                .send(BuildEvent {
+                    stream: stream.to_string(),
+                    line,
+                })
+                .is_err()
+            {
+                break;
+            }
+        }
+    })
+}
+
+fn build_sync(
+    app: tauri::AppHandle,
+    path: &str,
+    timeout_override: Option<u64>,
+) -> Result<BuildResult, String> {
     let source = Path::new(path);
     let ctx = source_ctx(source)?;
     let profile = load_profile(source)?;
@@ -131,48 +220,154 @@ fn build_sync(path: &str) -> Result<BuildResult, String> {
     let argv: Vec<String> = profile.cmd.iter().map(|s| expand(s, &ctx)).collect();
     let artifact = profile.artifact.as_ref().map(|t| expand(t, &ctx));
 
+    if active_build()
+        .lock()
+        .map_err(|_| "build lock poisoned".to_string())?
+        .is_some()
+    {
+        return Err("a build is already running".into());
+    }
+
+    let cancel = Arc::new(AtomicBool::new(false));
     let mut command = Command::new(&argv[0]);
     command
         .args(&argv[1..])
         .current_dir(&ctx.dir)
         .env("PATH", child_path())
-        .stdin(Stdio::null());
+        .stdin(Stdio::null())
+        .stderr(Stdio::piped());
 
-    let mut log = String::new();
-    let status = if let Some(stdout_tmpl) = &profile.stdout {
+    if let Some(stdout_tmpl) = &profile.stdout {
         let stdout_path = PathBuf::from(expand(stdout_tmpl, &ctx));
         if let Some(parent) = stdout_path.parent() {
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
         let file = fs::File::create(&stdout_path).map_err(|e| e.to_string())?;
-        command.stdout(Stdio::from(file)).stderr(Stdio::piped());
-        let mut child = command
-            .spawn()
-            .map_err(|e| format!("failed to start {}: {e}", argv[0]))?;
-        let mut stderr = Vec::new();
-        if let Some(mut pipe) = child.stderr.take() {
-            pipe.read_to_end(&mut stderr).map_err(|e| e.to_string())?;
-        }
-        log.push_str(&String::from_utf8_lossy(&stderr));
-        child.wait().map_err(|e| e.to_string())?
+        command.stdout(Stdio::from(file));
     } else {
-        let out = command
-            .output()
-            .map_err(|e| format!("failed to start {}: {e}", argv[0]))?;
-        log.push_str(&String::from_utf8_lossy(&out.stdout));
-        if !out.stdout.is_empty() && !out.stderr.is_empty() {
-            log.push('\n');
+        command.stdout(Stdio::piped());
+    }
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
+
+    let mut child = command
+        .spawn()
+        .map_err(|e| format!("failed to start {}: {e}", argv[0]))?;
+    let pid = child.id();
+
+    {
+        let mut guard = active_build()
+            .lock()
+            .map_err(|_| "build lock poisoned".to_string())?;
+        if guard.is_some() {
+            terminate_group(pid);
+            let _ = child.wait();
+            return Err("a build is already running".into());
         }
-        log.push_str(&String::from_utf8_lossy(&out.stderr));
-        out.status
+        *guard = Some(ActiveBuild {
+            pid,
+            cancel: cancel.clone(),
+        });
+    }
+    let _build_guard = BuildGuard;
+
+    let (tx, rx) = mpsc::channel::<BuildEvent>();
+    let mut threads = Vec::new();
+    if let Some(stdout) = child.stdout.take() {
+        threads.push(spawn_reader(stdout, "stdout", tx.clone()));
+    }
+    if let Some(stderr) = child.stderr.take() {
+        threads.push(spawn_reader(stderr, "stderr", tx.clone()));
+    }
+    drop(tx);
+
+    let timeout = Duration::from_secs(timeout_override.unwrap_or(profile.timeout_secs).max(1));
+    let started = Instant::now();
+    let mut cancelled = false;
+    let mut timed_out = false;
+    let mut hard_killed = false;
+    let mut kill_deadline: Option<Instant> = None;
+    let mut output = String::new();
+
+    let status = loop {
+        while let Ok(event) = rx.try_recv() {
+            let _ = app.emit("build-line", &event);
+            output.push_str(&event.line);
+            output.push('\n');
+        }
+
+        if !cancelled && cancel.load(Ordering::SeqCst) {
+            cancelled = true;
+            terminate_group(pid);
+            #[cfg(not(unix))]
+            {
+                let _ = child.kill();
+            }
+            kill_deadline = Some(Instant::now() + Duration::from_secs(2));
+        }
+        if !cancelled && !timed_out && started.elapsed() > timeout {
+            timed_out = true;
+            terminate_group(pid);
+            #[cfg(not(unix))]
+            {
+                let _ = child.kill();
+            }
+            kill_deadline = Some(Instant::now() + Duration::from_secs(2));
+        }
+        if !hard_killed {
+            if let Some(deadline) = kill_deadline {
+                if Instant::now() >= deadline {
+                    kill_group(pid);
+                    hard_killed = true;
+                }
+            }
+        }
+
+        match child.try_wait().map_err(|e| e.to_string())? {
+            Some(status) => break status,
+            None => std::thread::sleep(Duration::from_millis(25)),
+        }
     };
 
-    let ok = status.success();
+    for handle in threads {
+        let _ = handle.join();
+    }
+    while let Ok(event) = rx.try_recv() {
+        let _ = app.emit("build-line", &event);
+        output.push_str(&event.line);
+        output.push('\n');
+    }
+
+    let mut diagnostics = Vec::new();
+    let mut log_text = output;
+    if let Some(log_tmpl) = &profile.log {
+        let log_path = PathBuf::from(expand(log_tmpl, &ctx));
+        if let Ok(file_log) = fs::read_to_string(&log_path) {
+            if !file_log.trim().is_empty() {
+                diagnostics = parse_latex_log(&file_log, Some(&ctx.name));
+                log_text = file_log;
+            }
+        }
+    }
+    if timed_out {
+        log_text.push_str("\n[build timed out]\n");
+    } else if cancelled {
+        log_text.push_str("\n[build cancelled]\n");
+    }
+
+    let ok = status.success() && !cancelled && !timed_out;
     Ok(BuildResult {
         ok,
         code: status.code().unwrap_or(-1),
-        log,
+        log: log_text,
         artifact: artifact.filter(|p| Path::new(p).is_file()),
+        diagnostics,
+        cancelled,
+        timed_out,
     })
 }
 
@@ -197,10 +392,24 @@ fn resolve_artifact(path: String) -> Result<Option<String>, String> {
 }
 
 #[tauri::command]
-async fn build(path: String) -> Result<BuildResult, String> {
-    tauri::async_runtime::spawn_blocking(move || build_sync(&path))
+async fn build(
+    app: tauri::AppHandle,
+    path: String,
+    timeout_secs: Option<u64>,
+) -> Result<BuildResult, String> {
+    tauri::async_runtime::spawn_blocking(move || build_sync(app, &path, timeout_secs))
         .await
         .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn cancel_build() {
+    if let Ok(guard) = active_build().lock() {
+        if let Some(active) = guard.as_ref() {
+            active.cancel.store(true, Ordering::SeqCst);
+            terminate_group(active.pid);
+        }
+    }
 }
 
 #[tauri::command]
@@ -217,6 +426,7 @@ fn main() {
             read_bytes,
             resolve_artifact,
             build,
+            cancel_build,
             initial_file
         ])
         .run(tauri::generate_context!())
@@ -253,7 +463,15 @@ mod tests {
             let profile: Profile = toml::from_str(raw).unwrap();
             assert!(!profile.cmd.is_empty());
             assert!(profile.artifact.is_some());
+            assert!(profile.timeout_secs > 0);
         }
+    }
+
+    #[test]
+    fn latex_profile_declares_log() {
+        let profile: Profile = toml::from_str(BUILTIN_PROFILES[1]).unwrap();
+        assert_eq!(profile.id, "latex");
+        assert_eq!(profile.log.as_deref(), Some("{out}/{stem}.log"));
     }
 
     #[test]

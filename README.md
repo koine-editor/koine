@@ -14,7 +14,14 @@ BSD-2-Clause. 一个 UNIX 哲学的多格式排版编辑器：左源码、右 PD
 - 日志标签页：解析构建诊断（file:line: message / Typst 诊断），错误计数，可点击跳转，可展开原始输出
 - 统计标签页与状态栏：行数、词数、字符数、光标行列、构建状态
 - 编辑 / 分栏 / 预览 三种视图模式；`F2` 切换侧栏
-- 设置页（右上角齿轮）：主题（跟随系统/浅色/深色）、界面语言（简体中文/English）、编辑器字号、自动换行、PDF 默认缩放；设置持久化在 `localStorage`
+- 设置页（右上角齿轮）：
+  - 外观：主题、界面语言、界面字体、强调色（蓝/绿/紫/橙/红）、编辑器配色（跟随主题 / One Dark / Solarized Dark/Light / GitHub Light）
+  - 编辑器：编辑器字体、字号、行距、缩进宽度、自动换行、显示行号、高亮当前行
+  - 预览：PDF 默认缩放、PDF 背景
+  - 构建：保存后自动构建、构建超时、构建时显示日志（总是 / 仅错误和警告 / 从不）
+  - 设置持久化在 `localStorage`
+- 构建生命周期：输出流式显示、运行中可停止（杀进程组）、超时自动终止、防重入；LaTeX 读取 `.log` 解析错误/警告/badbox 并跳转源码行
+- 放映模式：预览工具栏「放映」或 `F5` 全屏放映编译产物（PDF）；`←/→/Space/PgUp/PgDn/Home/End/点击` 翻页，`B` 黑屏，`Esc` 退出并回到当前页
 - 国际化：文案集中在 `src/locales/*.json`，代码仅含 ASCII 字符（中文以 `\uXXXX` 转义存储）
 - 打开 / 保存（`Ctrl/Cmd+S`）、构建并预览（`Ctrl/Cmd+B`）
 - 构建命令来自 profile（TOML），核心不做格式判断；项目根放 `koine.toml` 可覆盖内置 profile
@@ -55,8 +62,12 @@ podman exec -w "$PWD" tauri-dev bash -lc 'npm run tauri dev'
 id = "my-doc"
 cmd = ["typst", "compile", "--root", "{dir}", "{file}", "{out}/{stem}.pdf"]
 artifact = "{out}/{stem}.pdf"
+# 可选：日志文件（存在时解析成结构化诊断）
+# log = "{out}/{stem}.log"
 # 可选：把进程 stdout 写入文件（如 groff）
 # stdout = "{out}/{stem}.pdf"
+# 可选：构建超时秒数（设置页里的超时优先生效）
+# timeout_secs = 180
 ```
 
 占位符：`{file}` 绝对路径、`{name}` 文件名、`{stem}` 无扩展名、`{dir}` 目录、`{out}` 输出目录（`<dir>/.koine`）。
@@ -66,7 +77,7 @@ artifact = "{out}/{stem}.pdf"
 - Lua 插件宿主（能力：`build` / `sync` / 命令），替换声明式配置的逃生舱
 - 连续模式（`typst watch` 等）与产物监听自动刷新
 - SyncTeX 正向/反向跳转
-- 原生菜单、最近文件
+- 多文档标签、root 文件解析、最近文件、原生菜单
 
 ## 许可证
 

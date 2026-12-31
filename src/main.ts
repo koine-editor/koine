@@ -2,13 +2,16 @@ import "./styles.css";
 import { basicSetup } from "codemirror";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { StreamLanguage } from "@codemirror/language";
+import { StreamLanguage, indentUnit } from "@codemirror/language";
 import { stex } from "@codemirror/legacy-modes/mode/stex";
 import { typst_lezer } from "codemirror-lang-typst/lezer";
-import { oneDark } from "@codemirror/theme-one-dark";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { PdfViewer, type PdfState } from "./pdf";
+import { Presenter } from "./present";
+import { editorPaletteExtensions, type EditorPalette } from "./editor-themes";
 import {
   computeStats,
   extensionOf,
@@ -24,6 +27,14 @@ interface BuildResult {
   code: number;
   log: string;
   artifact: string | null;
+  diagnostics?: LogEntry[];
+  cancelled?: boolean;
+  timed_out?: boolean;
+}
+
+interface BuildLineEvent {
+  stream: string;
+  line: string;
 }
 
 type Tab = "outline" | "log" | "stats";
@@ -66,6 +77,10 @@ const zoomOutBtn = $<HTMLButtonElement>("#zoom-out");
 const zoomInBtn = $<HTMLButtonElement>("#zoom-in");
 const zoomLabel = $<HTMLSpanElement>("#zoom-label");
 const fitWidthBtn = $<HTMLButtonElement>("#fit-width");
+const presentBtn = $<HTMLButtonElement>("#present");
+const presentation = $<HTMLDivElement>("#presentation");
+const presentCanvas = $<HTMLCanvasElement>("#present-canvas");
+const presentHud = $<HTMLDivElement>("#present-hud");
 const reloadPdfBtn = $<HTMLButtonElement>("#reload-pdf");
 const pdfPane = $<HTMLDivElement>("#pdf-pane");
 const pdfCanvas = $<HTMLCanvasElement>("#pdf-canvas");
@@ -81,23 +96,90 @@ const settingFontSize = $<HTMLInputElement>("#setting-font-size");
 const settingLineWrap = $<HTMLInputElement>("#setting-line-wrap");
 const settingPdfZoom = $<HTMLInputElement>("#setting-pdf-zoom");
 const settingLocale = $<HTMLSelectElement>("#setting-locale");
+const settingUiFont = $<HTMLInputElement>("#setting-ui-font");
+const settingAccent = $<HTMLSelectElement>("#setting-accent");
+const settingEditorPalette = $<HTMLSelectElement>("#setting-editor-palette");
+const settingFontFamily = $<HTMLInputElement>("#setting-font-family");
+const settingLineHeight = $<HTMLInputElement>("#setting-line-height");
+const settingTabSize = $<HTMLInputElement>("#setting-tab-size");
+const settingShowLineNumbers = $<HTMLInputElement>("#setting-show-line-numbers");
+const settingHighlightLine = $<HTMLInputElement>("#setting-highlight-line");
+const settingPdfBg = $<HTMLSelectElement>("#setting-pdf-bg");
+const settingAutoBuild = $<HTMLInputElement>("#setting-auto-build");
+const settingBuildTimeout = $<HTMLInputElement>("#setting-build-timeout");
+const settingAutoShowLog = $<HTMLSelectElement>("#setting-auto-show-log");
 
 type ThemeSetting = "system" | "light" | "dark";
+type AutoShowLog = "always" | "problems" | "never";
+type PdfBg = "theme" | "dark" | "black" | "light" | "white";
 
 interface Settings {
   theme: ThemeSetting;
   locale: Locale;
+  uiFontFamily: string;
+  fontFamily: string;
   fontSize: number;
+  lineHeight: number;
+  accent: string;
+  editorPalette: EditorPalette;
   lineWrap: boolean;
+  showLineNumbers: boolean;
+  highlightCurrentLine: boolean;
+  tabSize: number;
   pdfZoom: number;
+  pdfBackground: PdfBg;
+  autoShowLog: AutoShowLog;
+  autoBuildOnSave: boolean;
+  buildTimeout: number;
 }
+
+const ACCENTS: Record<string, { light: string; dark: string }> = {
+  blue: { light: "#2b6cb0", dark: "#4a8fd4" },
+  green: { light: "#2f7d4f", dark: "#57b37e" },
+  purple: { light: "#6b46c1", dark: "#a78bfa" },
+  orange: { light: "#b45309", dark: "#e09a4a" },
+  red: { light: "#b83232", dark: "#e06c5e" },
+};
+
+const PDF_BACKGROUNDS: Record<PdfBg, string | null> = {
+  theme: null,
+  dark: "#4a4c4f",
+  black: "#151515",
+  light: "#d7d7d3",
+  white: "#eeeeea",
+};
+
+const EDITOR_PALETTES: EditorPalette[] = [
+  "auto",
+  "one-dark",
+  "solarized-dark",
+  "solarized-light",
+  "github-light",
+];
+
+const DEFAULT_EDITOR_FONT =
+  'ui-monospace, "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace';
+const DEFAULT_UI_FONT =
+  'system-ui, -apple-system, "Segoe UI", "Noto Sans CJK SC", sans-serif';
 
 const DEFAULT_SETTINGS: Settings = {
   theme: "system",
   locale: "zh-CN",
+  uiFontFamily: "",
+  fontFamily: "",
   fontSize: 14,
+  lineHeight: 1.65,
+  accent: "blue",
+  editorPalette: "auto",
   lineWrap: false,
+  showLineNumbers: true,
+  highlightCurrentLine: true,
+  tabSize: 4,
   pdfZoom: 100,
+  pdfBackground: "theme",
+  autoShowLog: "always",
+  autoBuildOnSave: false,
+  buildTimeout: 180,
 };
 const SETTINGS_KEY = "koine.settings";
 
@@ -107,24 +189,75 @@ function clampNumber(value: unknown, min: number, max: number, fallback: number)
   return Math.min(max, Math.max(min, Math.round(n)));
 }
 
+function clampFloat(value: unknown, min: number, max: number, fallback: number): number {
+  const n = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.round(Math.min(max, Math.max(min, n)) * 100) / 100;
+}
+
 function loadSettings(): Settings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return { ...DEFAULT_SETTINGS };
     const parsed = JSON.parse(raw) as Partial<Settings>;
+    const palette = EDITOR_PALETTES.includes(parsed.editorPalette as EditorPalette)
+      ? (parsed.editorPalette as EditorPalette)
+      : DEFAULT_SETTINGS.editorPalette;
     return {
       theme:
         parsed.theme === "light" || parsed.theme === "dark" || parsed.theme === "system"
           ? parsed.theme
           : DEFAULT_SETTINGS.theme,
-      fontSize: clampNumber(parsed.fontSize, 10, 24, DEFAULT_SETTINGS.fontSize),
-      lineWrap:
-        typeof parsed.lineWrap === "boolean" ? parsed.lineWrap : DEFAULT_SETTINGS.lineWrap,
-      pdfZoom: clampNumber(parsed.pdfZoom, 40, 400, DEFAULT_SETTINGS.pdfZoom),
       locale:
         parsed.locale === "en" || parsed.locale === "zh-CN"
           ? parsed.locale
           : DEFAULT_SETTINGS.locale,
+      uiFontFamily:
+        typeof parsed.uiFontFamily === "string"
+          ? parsed.uiFontFamily
+          : DEFAULT_SETTINGS.uiFontFamily,
+      fontFamily:
+        typeof parsed.fontFamily === "string"
+          ? parsed.fontFamily
+          : DEFAULT_SETTINGS.fontFamily,
+      fontSize: clampNumber(parsed.fontSize, 10, 24, DEFAULT_SETTINGS.fontSize),
+      lineHeight: clampFloat(parsed.lineHeight, 1.2, 2.2, DEFAULT_SETTINGS.lineHeight),
+      accent:
+        typeof parsed.accent === "string" && parsed.accent in ACCENTS
+          ? parsed.accent
+          : DEFAULT_SETTINGS.accent,
+      editorPalette: palette,
+      lineWrap:
+        typeof parsed.lineWrap === "boolean" ? parsed.lineWrap : DEFAULT_SETTINGS.lineWrap,
+      showLineNumbers:
+        typeof parsed.showLineNumbers === "boolean"
+          ? parsed.showLineNumbers
+          : DEFAULT_SETTINGS.showLineNumbers,
+      highlightCurrentLine:
+        typeof parsed.highlightCurrentLine === "boolean"
+          ? parsed.highlightCurrentLine
+          : DEFAULT_SETTINGS.highlightCurrentLine,
+      tabSize: clampNumber(parsed.tabSize, 2, 8, DEFAULT_SETTINGS.tabSize),
+      pdfZoom: clampNumber(parsed.pdfZoom, 40, 400, DEFAULT_SETTINGS.pdfZoom),
+      pdfBackground:
+        parsed.pdfBackground === "dark" ||
+        parsed.pdfBackground === "black" ||
+        parsed.pdfBackground === "light" ||
+        parsed.pdfBackground === "white" ||
+        parsed.pdfBackground === "theme"
+          ? parsed.pdfBackground
+          : DEFAULT_SETTINGS.pdfBackground,
+      autoShowLog:
+        parsed.autoShowLog === "always" ||
+        parsed.autoShowLog === "problems" ||
+        parsed.autoShowLog === "never"
+          ? parsed.autoShowLog
+          : DEFAULT_SETTINGS.autoShowLog,
+      autoBuildOnSave:
+        typeof parsed.autoBuildOnSave === "boolean"
+          ? parsed.autoBuildOnSave
+          : DEFAULT_SETTINGS.autoBuildOnSave,
+      buildTimeout: clampNumber(parsed.buildTimeout, 10, 3600, DEFAULT_SETTINGS.buildTimeout),
     };
   } catch {
     return { ...DEFAULT_SETTINGS };
@@ -145,35 +278,17 @@ const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
 const languageCompartment = new Compartment();
 const themeCompartment = new Compartment();
 const wrapCompartment = new Compartment();
+const tabCompartment = new Compartment();
 
 const editorTheme = EditorView.theme({
-  "&": {
-    height: "100%",
-    fontSize: "var(--editor-font-size)",
-    backgroundColor: "var(--editor-bg)",
-    color: "var(--fg)",
-  },
+  "&": { height: "100%", fontSize: "var(--editor-font-size)" },
   ".cm-scroller": {
-    fontFamily:
-      'ui-monospace, "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace',
-    lineHeight: "1.65",
+    fontFamily: "var(--editor-font)",
+    lineHeight: "var(--editor-line-height)",
   },
-  ".cm-content": { padding: "10px 0", caretColor: "var(--fg)" },
-  ".cm-gutters": {
-    backgroundColor: "var(--editor-bg)",
-    color: "var(--muted)",
-    border: "none",
-    paddingRight: "4px",
-  },
+  ".cm-content": { padding: "10px 0" },
+  ".cm-gutters": { border: "none", paddingRight: "4px" },
   ".cm-lineNumbers .cm-gutterElement": { padding: "0 8px 0 14px" },
-  ".cm-activeLine": { backgroundColor: "var(--active-line)" },
-  ".cm-activeLineGutter": {
-    backgroundColor: "var(--active-line)",
-    color: "var(--fg)",
-  },
-  ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": {
-    backgroundColor: "var(--selection)",
-  },
   "&.cm-focused": { outline: "none" },
   ".cm-tooltip": {
     border: "1px solid var(--border)",
@@ -192,7 +307,14 @@ function resolvedTheme(): "light" | "dark" {
 }
 
 function themeExtensions(): Extension[] {
-  return resolvedTheme() === "dark" ? [oneDark] : [];
+  return editorPaletteExtensions(settings.editorPalette, resolvedTheme() === "dark");
+}
+
+function tabExtensions(): Extension[] {
+  return [
+    EditorState.tabSize.of(settings.tabSize),
+    indentUnit.of(" ".repeat(settings.tabSize)),
+  ];
 }
 
 function languageExtension(path: string | null): Extension {
@@ -209,6 +331,9 @@ let buildRunning = false;
 let sidebarVisible = true;
 let activeTab: Tab = "outline";
 let analysisTimer: number | undefined;
+let liveLog = "";
+let presenting = false;
+let currentArtifact: string | null = null;
 
 const setStatus = (text: string) => {
   statusEl.textContent = text;
@@ -226,6 +351,7 @@ function makeState(doc: string, path: string | null): EditorState {
       languageCompartment.of(languageExtension(path)),
       themeCompartment.of(themeExtensions()),
       wrapCompartment.of(settings.lineWrap ? EditorView.lineWrapping : []),
+      tabCompartment.of(tabExtensions()),
       editorTheme,
       EditorView.updateListener.of((update) => {
         if (update.docChanged) {
@@ -250,6 +376,7 @@ darkQuery.addEventListener("change", () => {
 });
 
 const viewer = new PdfViewer(pdfCanvas, pdfPane, pdfEmpty);
+const presenter = new Presenter(presentCanvas, presentation, presentHud);
 viewer.onChange = (state: PdfState) => {
   pageInput.value = String(state.page);
   pageInput.disabled = !state.hasDoc;
@@ -260,20 +387,34 @@ viewer.onChange = (state: PdfState) => {
   zoomOutBtn.disabled = !state.hasDoc;
   zoomInBtn.disabled = !state.hasDoc;
   fitWidthBtn.disabled = !state.hasDoc;
+  presentBtn.disabled = !state.hasDoc;
   reloadPdfBtn.disabled = !state.hasDoc;
 };
 viewer.clear();
 
 function applyVisualSettings() {
-  document.documentElement.dataset.theme = resolvedTheme();
-  document.documentElement.style.setProperty(
-    "--editor-font-size",
-    `${settings.fontSize}px`,
+  const root = document.documentElement;
+  const resolved = resolvedTheme();
+  root.dataset.theme = resolved;
+  root.style.setProperty("--editor-font-size", `${settings.fontSize}px`);
+  root.style.setProperty(
+    "--editor-font",
+    settings.fontFamily.trim() || DEFAULT_EDITOR_FONT,
   );
+  root.style.setProperty("--ui-font", settings.uiFontFamily.trim() || DEFAULT_UI_FONT);
+  root.style.setProperty("--editor-line-height", String(settings.lineHeight));
+  const accent = ACCENTS[settings.accent] ?? ACCENTS.blue;
+  root.style.setProperty("--accent", resolved === "dark" ? accent.dark : accent.light);
+  root.dataset.lineNumbers = settings.showLineNumbers ? "on" : "off";
+  root.dataset.highlightLine = settings.highlightCurrentLine ? "on" : "off";
+  const pdfBg = PDF_BACKGROUNDS[settings.pdfBackground];
+  if (pdfBg) root.style.setProperty("--pdf-bg", pdfBg);
+  else root.style.removeProperty("--pdf-bg");
   view.dispatch({
     effects: [
       themeCompartment.reconfigure(themeExtensions()),
       wrapCompartment.reconfigure(settings.lineWrap ? EditorView.lineWrapping : []),
+      tabCompartment.reconfigure(tabExtensions()),
     ],
   });
   void viewer.applyDefaultZoom(settings.pdfZoom);
@@ -283,9 +424,21 @@ applyVisualSettings();
 function syncSettingsControls() {
   settingTheme.value = settings.theme;
   settingLocale.value = settings.locale;
+  settingUiFont.value = settings.uiFontFamily;
+  settingAccent.value = settings.accent;
+  settingEditorPalette.value = settings.editorPalette;
+  settingFontFamily.value = settings.fontFamily;
   settingFontSize.value = String(settings.fontSize);
+  settingLineHeight.value = String(settings.lineHeight);
+  settingTabSize.value = String(settings.tabSize);
   settingLineWrap.checked = settings.lineWrap;
+  settingShowLineNumbers.checked = settings.showLineNumbers;
+  settingHighlightLine.checked = settings.highlightCurrentLine;
   settingPdfZoom.value = String(settings.pdfZoom);
+  settingPdfBg.value = settings.pdfBackground;
+  settingAutoBuild.checked = settings.autoBuildOnSave;
+  settingBuildTimeout.value = String(settings.buildTimeout);
+  settingAutoShowLog.value = settings.autoShowLog;
 }
 
 function openSettings() {
@@ -306,9 +459,44 @@ function updateSettingsFromControls() {
   const nextLocale: Locale = settingLocale.value === "en" ? "en" : "zh-CN";
   const localeChanged = nextLocale !== settings.locale;
   settings.locale = nextLocale;
+  settings.uiFontFamily = settingUiFont.value;
+  settings.fontFamily = settingFontFamily.value;
   settings.fontSize = clampNumber(settingFontSize.value, 10, 24, DEFAULT_SETTINGS.fontSize);
+  settings.lineHeight = clampFloat(
+    settingLineHeight.value,
+    1.2,
+    2.2,
+    DEFAULT_SETTINGS.lineHeight,
+  );
+  settings.tabSize = clampNumber(settingTabSize.value, 2, 8, DEFAULT_SETTINGS.tabSize);
   settings.lineWrap = settingLineWrap.checked;
+  settings.showLineNumbers = settingShowLineNumbers.checked;
+  settings.highlightCurrentLine = settingHighlightLine.checked;
+  settings.accent =
+    settingAccent.value in ACCENTS ? settingAccent.value : DEFAULT_SETTINGS.accent;
+  settings.editorPalette = EDITOR_PALETTES.includes(
+    settingEditorPalette.value as EditorPalette,
+  )
+    ? (settingEditorPalette.value as EditorPalette)
+    : DEFAULT_SETTINGS.editorPalette;
   settings.pdfZoom = clampNumber(settingPdfZoom.value, 40, 400, DEFAULT_SETTINGS.pdfZoom);
+  settings.pdfBackground = (
+    ["theme", "dark", "black", "light", "white"].includes(settingPdfBg.value)
+      ? settingPdfBg.value
+      : "theme"
+  ) as PdfBg;
+  settings.autoShowLog = (
+    ["always", "problems", "never"].includes(settingAutoShowLog.value)
+      ? settingAutoShowLog.value
+      : "always"
+  ) as AutoShowLog;
+  settings.autoBuildOnSave = settingAutoBuild.checked;
+  settings.buildTimeout = clampNumber(
+    settingBuildTimeout.value,
+    10,
+    3600,
+    DEFAULT_SETTINGS.buildTimeout,
+  );
   persistSettings();
   applyVisualSettings();
   if (localeChanged) applyLocale();
@@ -514,7 +702,7 @@ function renderLog(entries: LogEntry[], raw: string, failed: boolean) {
   }
 }
 
-async function save(): Promise<boolean> {
+async function save(triggerAutoBuild = true): Promise<boolean> {
   if (!currentPath) return false;
   try {
     await invoke("write_text", {
@@ -524,6 +712,9 @@ async function save(): Promise<boolean> {
     setDirty(false);
     setStatus(t("status.saved"));
     runAnalysis();
+    if (triggerAutoBuild && settings.autoBuildOnSave && !buildRunning) {
+      void build();
+    }
     return true;
   } catch (e) {
     setStatus(t("status.saveFailed", { error: String(e) }));
@@ -535,11 +726,50 @@ async function loadPdfFromPath(path: string): Promise<boolean> {
   try {
     const bytes = await invoke<number[]>("read_bytes", { path });
     await viewer.load(new Uint8Array(bytes));
+    currentArtifact = path;
     return true;
   } catch (e) {
     setStatus(t("status.pdfFailed", { error: String(e) }));
     console.error(e);
     return false;
+  }
+}
+
+async function startPresentation() {
+  if (presenting || !currentArtifact) return;
+  try {
+    const bytes = await invoke<number[]>("read_bytes", { path: currentArtifact });
+    presentation.hidden = false;
+    presenting = true;
+    await presenter.load(new Uint8Array(bytes));
+    try {
+      await getCurrentWindow().setFullscreen(true);
+    } catch {
+      // fullscreen not permitted: keep the overlay in the current window
+    }
+  } catch (e) {
+    presenting = false;
+    presenter.close();
+    presentation.hidden = true;
+    setStatus(t("status.pdfFailed", { error: String(e) }));
+  }
+}
+
+async function exitPresentation() {
+  if (!presenting) return;
+  const lastPage = presenter.currentPage;
+  presenting = false;
+  presenter.close();
+  presentation.hidden = true;
+  try {
+    await getCurrentWindow().setFullscreen(false);
+  } catch {
+    // already out of fullscreen
+  }
+  try {
+    await viewer.setPage(lastPage);
+  } catch {
+    // ignore page restore failure
   }
 }
 
@@ -558,6 +788,7 @@ async function openPath(path: string) {
     setBuildState("");
     runAnalysis();
     updateCursorPos();
+    currentArtifact = null;
     const existing = await invoke<string | null>("resolve_artifact", { path });
     if (existing) {
       setStatus(t("status.opened"));
@@ -585,30 +816,67 @@ async function openFile() {
   await openPath(selected);
 }
 
+async function cancelBuild() {
+  setStatus(t("status.stopping"));
+  try {
+    await invoke("cancel_build");
+  } catch (e) {
+    setStatus(t("status.buildFailedError", { error: String(e) }));
+  }
+}
+
 async function build() {
   if (!currentPath || buildRunning) return;
-  if (!(await save())) return;
+  if (!(await save(false))) return;
+  const showLog = settings.autoShowLog;
   buildRunning = true;
-  buildBtn.disabled = true;
-  buildBtn.textContent = t("app.buildBusy");
+  liveLog = "";
+  buildBtn.disabled = false;
+  buildBtn.textContent = t("app.stop");
   setBuildState(t("build.building"));
   setStatus(t("status.building"));
+  logList.replaceChildren();
+  logBadge.hidden = true;
+  logBadge.textContent = "";
+  logEmpty.hidden = true;
+  logRawWrap.hidden = false;
+  logRawWrap.open = showLog === "always";
+  logRaw.textContent = "";
+  if (showLog === "always") switchTab("log");
   try {
-    const res = await invoke<BuildResult>("build", { path: currentPath });
-    renderLog(parseLog(res.log), res.log, !res.ok);
+    const res = await invoke<BuildResult>("build", {
+      path: currentPath,
+      timeoutSecs: settings.buildTimeout,
+    });
+    const entries =
+      res.diagnostics && res.diagnostics.length > 0
+        ? res.diagnostics
+        : parseLog(res.log);
+    renderLog(entries, res.log, !res.ok);
+    if (entries.length === 0) {
+      if (res.cancelled) logEmpty.textContent = t("build.cancelled");
+      else if (res.timed_out) logEmpty.textContent = t("build.timeout");
+    }
+    const hasProblems = entries.length > 0 || !res.ok;
+    if (showLog === "problems" && hasProblems) switchTab("log");
     const loaded = res.artifact ? await loadPdfFromPath(res.artifact) : false;
     if (res.ok) {
       setBuildState(t("build.ok"));
       setStatus(loaded ? t("status.buildOk") : t("status.buildOkNoPdf"));
+    } else if (res.cancelled) {
+      setBuildState(t("build.cancelled"));
+      setStatus(t("status.cancelled"));
+    } else if (res.timed_out) {
+      setBuildState(t("build.timeout"));
+      setStatus(t("status.buildTimeout"));
     } else {
       setBuildState(t("build.failedCode", { code: res.code }));
       setStatus(t("status.buildFailed", { code: res.code }));
-      switchTab("log");
     }
   } catch (e) {
     const raw = String(e);
     renderLog(parseLog(raw), raw, true);
-    switchTab("log");
+    if (showLog !== "never") switchTab("log");
     setBuildState(t("build.failed"));
     setStatus(t("status.buildFailedError", { error: raw }));
   } finally {
@@ -699,14 +967,30 @@ toggleSidebarBtn.addEventListener("click", toggleSidebar);
 openBtn.addEventListener("click", () => void openFile());
 welcomeOpenBtn.addEventListener("click", () => void openFile());
 saveBtn.addEventListener("click", () => void save());
-buildBtn.addEventListener("click", () => void build());
+buildBtn.addEventListener("click", () => {
+  if (buildRunning) void cancelBuild();
+  else void build();
+});
 $("#insert-link").addEventListener("click", () => applyFormat("link"));
+
+void listen<BuildLineEvent>("build-line", (event) => {
+  if (!buildRunning) return;
+  liveLog += `${event.payload.line}\n`;
+  logRaw.textContent = liveLog;
+});
 
 pagePrev.addEventListener("click", () => void viewer.prevPage());
 pageNext.addEventListener("click", () => void viewer.nextPage());
 zoomOutBtn.addEventListener("click", () => void viewer.zoomOut());
 zoomInBtn.addEventListener("click", () => void viewer.zoomIn());
 fitWidthBtn.addEventListener("click", () => void viewer.fitWidth());
+presentBtn.addEventListener("click", () => void startPresentation());
+presentation.addEventListener("click", () => {
+  if (presenting) void presenter.next();
+});
+window.addEventListener("resize", () => {
+  if (presenting) void presenter.rerender();
+});
 reloadPdfBtn.addEventListener("click", () => void viewer.reload());
 pageInput.addEventListener("change", async () => {
   await viewer.setPage(Number(pageInput.value));
@@ -722,9 +1006,21 @@ settingsBackdrop.addEventListener("click", (e) => {
 for (const control of [
   settingTheme,
   settingLocale,
+  settingUiFont,
+  settingAccent,
+  settingEditorPalette,
+  settingFontFamily,
   settingFontSize,
+  settingLineHeight,
+  settingTabSize,
   settingLineWrap,
+  settingShowLineNumbers,
+  settingHighlightLine,
   settingPdfZoom,
+  settingPdfBg,
+  settingAutoBuild,
+  settingBuildTimeout,
+  settingAutoShowLog,
 ]) {
   control.addEventListener("change", updateSettingsFromControls);
 }
@@ -737,6 +1033,56 @@ settingsResetBtn.addEventListener("click", () => {
 });
 
 window.addEventListener("keydown", (e) => {
+  if (presenting) {
+    const key = e.key;
+    if (key === "Escape") {
+      e.preventDefault();
+      void exitPresentation();
+      return;
+    }
+    if (
+      key === "ArrowRight" ||
+      key === "ArrowDown" ||
+      key === "PageDown" ||
+      key === " " ||
+      key === "Enter"
+    ) {
+      e.preventDefault();
+      void presenter.next();
+      return;
+    }
+    if (
+      key === "ArrowLeft" ||
+      key === "ArrowUp" ||
+      key === "PageUp" ||
+      key === "Backspace"
+    ) {
+      e.preventDefault();
+      void presenter.prev();
+      return;
+    }
+    if (key === "Home") {
+      e.preventDefault();
+      void presenter.first();
+      return;
+    }
+    if (key === "End") {
+      e.preventDefault();
+      void presenter.last();
+      return;
+    }
+    if (key === "b" || key === "B" || key === ".") {
+      e.preventDefault();
+      presenter.toggleBlank();
+      return;
+    }
+    return;
+  }
+  if (e.key === "F5") {
+    e.preventDefault();
+    void startPresentation();
+    return;
+  }
   const mod = e.ctrlKey || e.metaKey;
   if (mod && e.key.toLowerCase() === "s") {
     e.preventDefault();

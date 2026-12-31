@@ -101,6 +101,7 @@
             <span id="zoom-label">100%</span>
             <button id="zoom-in" class="flat icon-btn" title="Zoom in" disabled data-i18n-title="preview.zoomIn">+</button>
             <button id="fit-width" class="flat icon-btn text-btn" title="Fit width" disabled data-i18n="preview.fit" data-i18n-title="preview.fit">Fit width</button>
+            <button id="present" class="flat icon-btn text-btn" title="Present (F5)" disabled data-i18n="present.start" data-i18n-title="present.startTitle">Present</button>
             <button id="reload-pdf" class="flat icon-btn" title="Reload PDF" disabled data-i18n-title="preview.reload">&#8635;</button>
           </div>
           <div id="pdf-pane">
@@ -145,6 +146,37 @@
                 </select>
               </label>
               <label class="setting-row">
+                <span data-i18n="settings.uiFont">Interface font</span>
+                <input id="setting-ui-font" class="text-input" type="text" placeholder="system-ui, sans-serif" />
+              </label>
+              <label class="setting-row">
+                <span data-i18n="settings.accent">Accent color</span>
+                <select id="setting-accent">
+                  <option value="blue" data-i18n="settings.accentBlue">Blue</option>
+                  <option value="green" data-i18n="settings.accentGreen">Green</option>
+                  <option value="purple" data-i18n="settings.accentPurple">Purple</option>
+                  <option value="orange" data-i18n="settings.accentOrange">Orange</option>
+                  <option value="red" data-i18n="settings.accentRed">Red</option>
+                </select>
+              </label>
+              <label class="setting-row">
+                <span data-i18n="settings.editorPalette">Editor colors</span>
+                <select id="setting-editor-palette">
+                  <option value="auto" data-i18n="settings.paletteAuto">Follow theme</option>
+                  <option value="one-dark" data-i18n="settings.paletteOneDark">One Dark</option>
+                  <option value="solarized-dark" data-i18n="settings.paletteSolarizedDark">Solarized Dark</option>
+                  <option value="solarized-light" data-i18n="settings.paletteSolarizedLight">Solarized Light</option>
+                  <option value="github-light" data-i18n="settings.paletteGithubLight">GitHub Light</option>
+                </select>
+              </label>
+            </section>
+            <section class="settings-section">
+              <h3 data-i18n="settings.groupEditor">Editor</h3>
+              <label class="setting-row">
+                <span data-i18n="settings.fontFamily">Editor font</span>
+                <input id="setting-font-family" class="text-input" type="text" list="font-presets" placeholder="ui-monospace, Menlo, monospace" />
+              </label>
+              <label class="setting-row">
                 <span data-i18n="settings.fontSize">Editor font size</span>
                 <span class="setting-control">
                   <input id="setting-font-size" type="number" min="10" max="24" step="1" />
@@ -152,9 +184,34 @@
                 </span>
               </label>
               <label class="setting-row">
+                <span data-i18n="settings.lineHeight">Line height</span>
+                <input id="setting-line-height" type="number" min="1.2" max="2.2" step="0.05" />
+              </label>
+              <label class="setting-row">
+                <span data-i18n="settings.tabSize">Tab width</span>
+                <span class="setting-control">
+                  <input id="setting-tab-size" type="number" min="2" max="8" step="1" />
+                  <span class="unit">spaces</span>
+                </span>
+              </label>
+              <label class="setting-row">
                 <span data-i18n="settings.wrap">Line wrap</span>
                 <input id="setting-line-wrap" type="checkbox" />
               </label>
+              <label class="setting-row">
+                <span data-i18n="settings.showLineNumbers">Show line numbers</span>
+                <input id="setting-show-line-numbers" type="checkbox" />
+              </label>
+              <label class="setting-row">
+                <span data-i18n="settings.highlightLine">Highlight current line</span>
+                <input id="setting-highlight-line" type="checkbox" />
+              </label>
+              <datalist id="font-presets">
+                <option value="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"></option>
+                <option value="&quot;JetBrains Mono&quot;, monospace"></option>
+                <option value="&quot;Fira Code&quot;, monospace"></option>
+                <option value="&quot;Noto Sans Mono&quot;, monospace"></option>
+              </datalist>
             </section>
             <section class="settings-section">
               <h3 data-i18n="settings.preview">Preview</h3>
@@ -165,9 +222,35 @@
                   <span class="unit">%</span>
                 </span>
               </label>
+              <label class="setting-row">
+                <span data-i18n="settings.pdfBackground">PDF background</span>
+                <select id="setting-pdf-bg">
+                  <option value="theme" data-i18n="settings.pdfBgTheme">Follow theme</option>
+                  <option value="dark" data-i18n="settings.pdfBgDark">Dark gray</option>
+                  <option value="black" data-i18n="settings.pdfBgBlack">Black</option>
+                  <option value="light" data-i18n="settings.pdfBgLight">Light gray</option>
+                  <option value="white" data-i18n="settings.pdfBgWhite">White</option>
+                </select>
+              </label>
             </section>
             <section class="settings-section">
               <h3 data-i18n="settings.build">Language and build</h3>
+              <label class="setting-row">
+                <span data-i18n="settings.autoBuild">Build automatically on save</span>
+                <input id="setting-auto-build" type="checkbox" />
+              </label>
+              <label class="setting-row">
+                <span data-i18n="settings.buildTimeout">Build timeout (seconds)</span>
+                <input id="setting-build-timeout" type="number" min="10" max="3600" step="10" />
+              </label>
+              <label class="setting-row">
+                <span data-i18n="settings.autoShowLog">Show log while building</span>
+                <select id="setting-auto-show-log">
+                  <option value="always" data-i18n="settings.logAlways">Always</option>
+                  <option value="problems" data-i18n="settings.logProblems">Errors and warnings</option>
+                  <option value="never" data-i18n="settings.logNever">Never</option>
+                </select>
+              </label>
               <p class="settings-note" data-i18n-html="settings.buildNoteHtml">Build profiles are picked by file extension: <code>.typ</code> &rarr; Typst, <code>.tex</code> &rarr; LaTeX. A project <code>koine.toml</code> overrides the built-in command.</p>
             </section>
             <section class="settings-section">
@@ -181,6 +264,11 @@
             <button id="settings-done" class="suggested" data-i18n="settings.done">Done</button>
           </footer>
         </div>
+      </div>
+
+      <div id="presentation" hidden>
+        <canvas id="present-canvas"></canvas>
+        <div id="present-hud"></div>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>
