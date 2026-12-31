@@ -7,24 +7,115 @@
   </head>
   <body>
     <div id="app">
-      <header id="toolbar">
-        <strong class="brand">Koine</strong>
-        <button id="open">打开</button>
-        <button id="save">保存</button>
-        <button id="build">构建并预览</button>
-        <span id="path"></span>
+      <header id="headerbar">
+        <div class="hb-left">
+          <button id="toggle-sidebar" class="flat icon-btn active" title="切换侧栏 (F2)" aria-label="切换侧栏">
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+              <rect x="1.5" y="2.5" width="13" height="11" rx="2" fill="none" stroke="currentColor" />
+              <line x1="6" y1="2.5" x2="6" y2="13.5" stroke="currentColor" />
+            </svg>
+          </button>
+          <button id="open" class="flat hb-btn">打开…</button>
+          <button id="save" class="flat hb-btn" title="保存 (Ctrl+S)" disabled>保存</button>
+        </div>
+        <div class="hb-center">
+          <div id="doc-title">Koine</div>
+          <div id="doc-path"></div>
+        </div>
+        <div class="hb-right">
+          <div class="segmented" id="view-modes">
+            <button data-mode="edit" title="仅编辑">编辑</button>
+            <button data-mode="split" class="active" title="编辑与预览">分栏</button>
+            <button data-mode="preview" title="仅预览">预览</button>
+          </div>
+          <button id="build" class="suggested" title="构建并预览 (Ctrl+B)" disabled>构建</button>
+        </div>
       </header>
-      <main id="split">
-        <section id="left">
+
+      <div id="shortcutsbar">
+        <div class="sb-left">
+          <button class="flat icon-btn fmt" data-fmt="heading" title="章节标题" disabled>H</button>
+          <button class="flat icon-btn fmt" data-fmt="bold" title="粗体" disabled><b>B</b></button>
+          <button class="flat icon-btn fmt" data-fmt="italic" title="斜体" disabled><i>I</i></button>
+          <button class="flat icon-btn fmt" data-fmt="code" title="行内代码" disabled>&lt;&gt;</button>
+          <button class="flat icon-btn fmt" data-fmt="math" title="数学公式" disabled>∑</button>
+          <button class="flat icon-btn fmt" data-fmt="list" title="列表项" disabled>•</button>
+          <span class="sb-sep"></span>
+          <button class="flat icon-btn" id="insert-link" title="链接" disabled>↗</button>
+        </div>
+        <div class="sb-right">
+          <span class="hint">Ctrl+S 保存 · Ctrl+B 构建 · F2 侧栏</span>
+        </div>
+      </div>
+
+      <main id="workspace" data-mode="split">
+        <aside id="sidebar">
+          <div class="sidebar-tabs">
+            <button data-tab="outline" class="active">结构</button>
+            <button data-tab="log">日志<span id="log-badge" class="badge" hidden></span></button>
+            <button data-tab="stats">统计</button>
+          </div>
+          <div id="tab-outline" class="sidebar-page">
+            <ul id="outline-list" class="outline-list"></ul>
+            <div id="outline-empty" class="empty">打开文档后显示章节结构</div>
+          </div>
+          <div id="tab-log" class="sidebar-page" hidden>
+            <ul id="log-list" class="log-list"></ul>
+            <div id="log-empty" class="empty">尚无构建日志</div>
+            <details id="log-raw-wrap" hidden>
+              <summary>原始输出</summary>
+              <pre id="log-raw"></pre>
+            </details>
+          </div>
+          <div id="tab-stats" class="sidebar-page" hidden>
+            <div class="stats-grid">
+              <div><span class="stat-value" id="stat-lines">0</span><span class="stat-label">行</span></div>
+              <div><span class="stat-value" id="stat-words">0</span><span class="stat-label">词</span></div>
+              <div><span class="stat-value" id="stat-chars">0</span><span class="stat-label">字符</span></div>
+            </div>
+            <p class="stats-note">统计随编辑实时更新。</p>
+          </div>
+        </aside>
+
+        <section id="editor-pane" class="is-empty">
           <div id="editor"></div>
-          <pre id="log" hidden></pre>
+          <div id="welcome">
+            <div class="welcome-logo">K</div>
+            <h1>Koine</h1>
+            <p>左源码，右 PDF。支持 Typst 与 LaTeX 的原型。</p>
+            <button id="welcome-open" class="suggested">打开文件…</button>
+            <p class="welcome-hint">也可以启动时传入路径：<code>koine samples/typst/hello.typ</code></p>
+          </div>
         </section>
-        <section id="right">
-          <div id="pdf-pane"><div id="pdf-pages"></div></div>
+
+        <section id="preview-pane">
+          <div id="preview-toolbar">
+            <button id="page-prev" class="flat icon-btn" title="上一页" disabled>‹</button>
+            <input id="page-input" type="number" min="1" value="1" title="页码" disabled />
+            <span id="page-total">/ 0</span>
+            <button id="page-next" class="flat icon-btn" title="下一页" disabled>›</button>
+            <span class="spacer"></span>
+            <button id="zoom-out" class="flat icon-btn" title="缩小" disabled>−</button>
+            <span id="zoom-label">125%</span>
+            <button id="zoom-in" class="flat icon-btn" title="放大" disabled>+</button>
+            <button id="fit-width" class="flat icon-btn text-btn" title="适应宽度" disabled>适应宽度</button>
+            <button id="reload-pdf" class="flat icon-btn" title="重新加载 PDF" disabled>↻</button>
+          </div>
+          <div id="pdf-pane">
+            <div id="pdf-pages">
+              <canvas id="pdf-canvas" hidden></canvas>
+            </div>
+            <div id="pdf-empty">构建后在此预览 PDF</div>
+          </div>
         </section>
       </main>
+
       <footer id="statusbar">
-        <span id="status">打开一个文件开始</span>
+        <span id="status">就绪</span>
+        <span class="spacer"></span>
+        <span id="build-state"></span>
+        <span id="cursor-pos">行 1，列 1</span>
+        <span id="doc-stats-mini"></span>
       </footer>
     </div>
     <script type="module" src="/src/main.ts"></script>

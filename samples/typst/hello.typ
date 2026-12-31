@@ -12,3 +12,9 @@
 - 通过 `koine.toml` 覆盖构建命令
 
 $ integral_0^1 x^2 dif x = 1/3 $
+
+#pagebreak()
+
+== 第二页
+
+PDF 工具栏支持翻页、缩放与适应宽度。
