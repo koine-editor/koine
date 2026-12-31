@@ -547,17 +547,13 @@ input:focus-visible {
 }
 
 .welcome-logo {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 56px;
-  height: 56px;
-  margin-bottom: 4px;
-  border-radius: 15px;
-  background: var(--accent);
-  color: var(--accent-fg);
-  font-size: 30px;
-  font-weight: 700;
+  display: block;
+  width: 72px;
+  height: 72px;
+  margin-bottom: 6px;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
 }
 
 #welcome h1 {
