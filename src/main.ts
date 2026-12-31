@@ -375,8 +375,12 @@ function setViewMode(mode: string) {
 
 function toggleSidebar() {
   sidebarVisible = !sidebarVisible;
-  sidebar.hidden = !sidebarVisible;
+  sidebar.classList.toggle("collapsed", !sidebarVisible);
+  sidebar.setAttribute("aria-hidden", String(!sidebarVisible));
+  if (sidebarVisible) sidebar.removeAttribute("inert");
+  else sidebar.setAttribute("inert", "");
   toggleSidebarBtn.classList.toggle("active", sidebarVisible);
+  toggleSidebarBtn.setAttribute("aria-expanded", String(sidebarVisible));
 }
 
 function switchTab(tab: Tab) {
