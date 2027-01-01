@@ -167,7 +167,7 @@
   "settings.title": "\u8bbe\u7f6e",
   "settings.uiFont": "\u754c\u9762\u5b57\u4f53",
   "settings.uiStyle": "\u754c\u9762\u98ce\u683c",
-  "settings.uiStyleDefault": "\u9ed8\u8ba4",
+  "settings.uiStyleDefault": "Carbon\uff08\u9ed8\u8ba4\uff09",
   "settings.uiStyleImport": "\u5bfc\u5165 CSS\u2026",
   "settings.uiStyleRemove": "\u79fb\u9664",
   "settings.wrap": "\u81ea\u52a8\u6362\u884c",
@@ -337,5 +337,8 @@
   "update.method.exe": "\u9000\u51fa\u540e\u66ff\u6362\u4fbf\u643a\u53ef\u6267\u884c\u6587\u4ef6\u5e76\u91cd\u542f",
   "update.method.exeinstall": "\u8fd0\u884c\u5b89\u88c5\u7a0b\u5e8f\u5e76\u91cd\u542f",
   "update.method.macapp": "\u9000\u51fa\u540e\u66ff\u6362\u5e94\u7528\u5305\u5e76\u91cd\u542f",
-  "status.updateRestart": "\u6b63\u5728\u91cd\u542f\u4ee5\u5b89\u88c5\u66f4\u65b0\u2026"
+  "status.updateRestart": "\u6b63\u5728\u91cd\u542f\u4ee5\u5b89\u88c5\u66f4\u65b0\u2026",
+  "credits.group.theme": "\u754c\u9762\u4e3b\u9898\u8d44\u6e90",
+  "credits.purpose.plex": "Carbon \u4e3b\u9898\u7684\u754c\u9762\u5b57\u4f53",
+  "credits.purpose.carbonIcons": "Carbon \u4e3b\u9898\u7684\u56fe\u6807\u96c6"
 }

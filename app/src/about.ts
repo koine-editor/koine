@@ -196,6 +196,23 @@ export const CREDIT_GROUPS: CreditGroup[] = [
     ],
   },
   {
+    titleKey: "credits.group.theme",
+    items: [
+      {
+        name: "IBM Plex Sans SC / Mono",
+        url: "https://github.com/IBM/plex",
+        license: "SIL OFL 1.1",
+        purposeKey: "credits.purpose.plex",
+      },
+      {
+        name: "Carbon Design System icons",
+        url: "https://github.com/carbon-design-system/carbon",
+        license: "Apache-2.0",
+        purposeKey: "credits.purpose.carbonIcons",
+      },
+    ],
+  },
+  {
     titleKey: "credits.group.tools",
     items: [
       {

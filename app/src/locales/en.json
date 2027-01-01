@@ -167,7 +167,7 @@
   "settings.title": "Settings",
   "settings.uiFont": "Interface font",
   "settings.uiStyle": "Interface style",
-  "settings.uiStyleDefault": "Default",
+  "settings.uiStyleDefault": "Carbon (default)",
   "settings.uiStyleImport": "Import CSS...",
   "settings.uiStyleRemove": "Remove",
   "settings.wrap": "Line wrap",
@@ -337,5 +337,8 @@
   "update.method.exe": "Replace the portable executable after exit, then restart",
   "update.method.exeinstall": "Run the installer and restart",
   "update.method.macapp": "Replace the application bundle after exit, then restart",
-  "status.updateRestart": "Restarting to install the update..."
+  "status.updateRestart": "Restarting to install the update...",
+  "credits.group.theme": "Interface theme assets",
+  "credits.purpose.plex": "Interface fonts in the Carbon theme",
+  "credits.purpose.carbonIcons": "Icon set in the Carbon theme"
 }

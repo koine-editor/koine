@@ -23,7 +23,7 @@ This is a runnable prototype. Language support comes entirely from `.knx` Lua pl
 - Edit / Split / Preview view modes; `F2` toggles sidebar, `F3` opens symbols
 - Draggable splitters: sidebar|editor, editor|preview, workspace|build panel (keyboard arrows when focused, double-click reset, persisted)
 - Settings (gear icon): sidebar navigation, search across pages, grouped cards
-  - Appearance: theme, UI language, UI font, accent color (presets + custom picker with automatic foreground contrast), UI zoom (50-300%, `Ctrl+=` / `Ctrl+-` / `Ctrl+0`), interface style (import CSS)
+  - Appearance: theme, UI language, UI font, accent color (presets + custom picker with automatic foreground contrast), UI zoom (50-300%, `Ctrl+=` / `Ctrl+-` / `Ctrl+0`), interface style (bundled Carbon default with IBM Plex Sans SC/Mono, plus import CSS)
   - Interface style CSS: Settings -> Interface style -> Import CSS...; files are copied to `~/.config/koine/themes/ui/<id>.css` (macOS `~/Library/Application Support/koine/themes/ui/`, Windows `%APPDATA%\koine\themes\ui\`); relative `url()` assets are inlined as data URIs at import; editing files in that directory hot-reloads without restart
   - Editor: font, size, line height, tab size, wrap, line numbers, current-line highlight
   - Preview: default PDF zoom, PDF background

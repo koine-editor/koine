@@ -1,5 +1,6 @@
 import "./styles.css";
 import "./themes/latex-code.css";
+import "./themes/carbon.css";
 import { basicSetup } from "codemirror";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
@@ -436,8 +437,6 @@ const PDF_BACKGROUNDS: Record<PdfBg, string | null> = {
   white: "#eeeeea",
 };
 
-const DEFAULT_UI_FONT =
-  'system-ui, -apple-system, "Segoe UI", "Noto Sans CJK SC", sans-serif';
 
 const DEFAULT_SETTINGS: Settings = {
   theme: "system",
@@ -869,6 +868,7 @@ function applyVisualSettings() {
   const resolved = resolvedTheme();
   root.dataset.theme = resolved;
   root.dataset.documentStyle = "latex-code";
+  root.dataset.uiStyle = settings.uiStyle || "carbon";
   root.style.setProperty("--sidebar-width", `${settings.sidebarWidth}px`);
   root.style.setProperty("--build-panel-height", `${settings.buildPanelHeight}px`);
   applySplit();
@@ -878,11 +878,18 @@ function applyVisualSettings() {
   } else {
     root.style.removeProperty("--editor-font");
   }
-  root.style.setProperty("--ui-font", settings.uiFontFamily.trim() || DEFAULT_UI_FONT);
+  if (settings.uiFontFamily.trim()) {
+    root.style.setProperty("--ui-font", settings.uiFontFamily.trim());
+  } else {
+    root.style.removeProperty("--ui-font");
+  }
   root.style.setProperty("--editor-line-height", String(settings.lineHeight));
   if (isHexAccent(settings.accent)) {
     root.style.setProperty("--accent", settings.accent);
     root.style.setProperty("--accent-fg", accentForeground(settings.accent));
+  } else if (settings.accent === "blue") {
+    root.style.removeProperty("--accent");
+    root.style.removeProperty("--accent-fg");
   } else {
     const accent = ACCENTS[settings.accent] ?? ACCENTS.blue;
     root.style.setProperty("--accent", resolved === "dark" ? accent.dark : accent.light);
@@ -995,6 +1002,7 @@ async function applyUiStyle(force = false) {
     appliedUiStyleId = "";
     uiStyleLoadToken += 1;
     userUiStyleEl.textContent = "";
+    document.documentElement.dataset.uiStyle = "carbon";
     return;
   }
   const token = ++uiStyleLoadToken;
@@ -1002,11 +1010,13 @@ async function applyUiStyle(force = false) {
     const css = await invoke<string>("ui_theme_read", { id });
     if (token !== uiStyleLoadToken) return;
     userUiStyleEl.textContent = css;
+    document.documentElement.dataset.uiStyle = id;
     appliedUiStyleId = id;
   } catch {
     if (token !== uiStyleLoadToken) return;
     appliedUiStyleId = null;
     userUiStyleEl.textContent = "";
+    document.documentElement.dataset.uiStyle = "carbon";
     if (settings.uiStyle === id) {
       settings.uiStyle = "";
       persistSettings();
