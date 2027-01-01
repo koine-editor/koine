@@ -869,6 +869,7 @@ function applyVisualSettings() {
   root.dataset.theme = resolved;
   root.dataset.documentStyle = "latex-code";
   root.dataset.uiStyle = settings.uiStyle || "carbon";
+  syncThemeIcons();
   root.style.setProperty("--sidebar-width", `${settings.sidebarWidth}px`);
   root.style.setProperty("--build-panel-height", `${settings.buildPanelHeight}px`);
   applySplit();
@@ -991,6 +992,18 @@ interface UiThemeInfo {
 let uiThemes: UiThemeInfo[] = [];
 let appliedUiStyleId: string | null = null;
 let uiStyleLoadToken = 0;
+
+function syncThemeIcons() {
+  const computed = getComputedStyle(document.documentElement);
+  document.querySelectorAll<HTMLElement>("[data-icon]").forEach((el) => {
+    const name = el.dataset.icon ?? "";
+    const value = name ? computed.getPropertyValue(`--icon-${name}`).trim() : "";
+    const hasIcon = value.length > 0;
+    el.classList.toggle("has-theme-icon", hasIcon);
+    if (hasIcon) el.style.setProperty("--ui-icon", `var(--icon-${name})`);
+    else el.style.removeProperty("--ui-icon");
+  });
+}
 const userUiStyleEl = document.createElement("style");
 userUiStyleEl.id = "koine-user-ui-style";
 document.head.appendChild(userUiStyleEl);
@@ -1003,6 +1016,7 @@ async function applyUiStyle(force = false) {
     uiStyleLoadToken += 1;
     userUiStyleEl.textContent = "";
     document.documentElement.dataset.uiStyle = "carbon";
+    syncThemeIcons();
     return;
   }
   const token = ++uiStyleLoadToken;
@@ -1012,11 +1026,13 @@ async function applyUiStyle(force = false) {
     userUiStyleEl.textContent = css;
     document.documentElement.dataset.uiStyle = id;
     appliedUiStyleId = id;
+    syncThemeIcons();
   } catch {
     if (token !== uiStyleLoadToken) return;
     appliedUiStyleId = null;
     userUiStyleEl.textContent = "";
     document.documentElement.dataset.uiStyle = "carbon";
+    syncThemeIcons();
     if (settings.uiStyle === id) {
       settings.uiStyle = "";
       persistSettings();
