@@ -15,6 +15,7 @@ This is a runnable prototype. Language support comes entirely from `.knx` Lua pl
 - Format toolbar: heading, bold, italic, code, math, list, link; insertion behavior comes from plugin `language` hooks
 - PDF preview toolbar: page navigation, page input, zoom, fit width, reload, forward SyncTeX search (`Ctrl+click` on a PDF page for inverse search); shown only for plugins declaring the `synctex` capability
 - Build diagnostics: streaming output, cancellable process groups, timeout, LaTeX `.log` diagnostics (errors/warnings/badbox) with click-to-jump and raw log toggle
+- Built-in updates: Settings -> About -> Software Update checks the official GitHub releases (stable / unstable channel), verifies the downloaded package against the manifest SHA-256 and installs it for the current packaging (AppImage replace, deb/rpm via system installer, portable/installer on Windows, .app bundle on macOS, or a source update command for development builds); release manifest schema 2 can be generated with `tools/make-update-manifest.py`
 - Continuous mode: plugins can set `watch = true` (for example Typst `typst watch`); the watch process streams output, dirty documents auto-save after a short debounce so the watcher rebuilds, stops on document switch/cancel, and a generic artifact watcher refreshes the preview automatically when the output file changes
 - Multi-document tabs with a Setzer-style document switcher dropdown, root document selection (`Set one Document as Root` / magic `% !TEX root = ...`), and recent files in the Open menu
 - Stats tab and status bar: line/word/character counts, cursor position, build state
@@ -91,6 +92,44 @@ During development the app discovers plugins from `KOINE_PLUGINS_DIR`, `plugins/
 ### Choosing a language
 
 By default Koine matches the file extension against enabled language plugins (`.typ` -> Typst, `.tex` -> TeX, `.roff` -> Roff, `.bib` -> BibTeX, `.adoc` -> AsciiDoc, ... as declared by `extensions` in each manifest). The language dropdown at the right of the toolbar lists installed language plugins and remembers manual choices per file; pick "Follow extension" to return to automatic mode. Without a matching plugin it shows "No plugin". An explicit choice wins over project `koine.toml`; in automatic mode `koine.toml` wins over the plugin. A file path can also be passed on launch.
+
+## Updates
+
+Settings -> About -> Software Update checks the latest release of this repository and shows the current version, latest version, installation type, update method and release notes. Stable releases use tag releases without the prerelease flag; unstable releases use prereleases. Each eligible release serves a `latest.json` asset:
+
+```json
+{
+  "schema": 2,
+  "channels": {
+    "stable": {
+      "version": "0.2.0",
+      "release_url": "https://github.com/koine-editor/koine/releases/tag/v0.2.0",
+      "notes": "Release notes...",
+      "packages": {
+        "appimage-x86_64": {
+          "url": "https://github.com/koine-editor/koine/releases/download/v0.2.0/Koine_0.2.0_amd64.AppImage",
+          "sha256": "<64 hex characters>",
+          "file": "Koine_0.2.0_amd64.AppImage"
+        }
+      }
+    },
+    "unstable": null
+  }
+}
+```
+
+Package keys are `deb`, `rpm`, `appimage`, `exe`, `exeinstall` or `macapp`, optionally suffixed with `-<arch>`; the host falls back to the plain kind key. Package URLs must start with `https://github.com/koine-editor/koine/releases/download/`. Downloads are capped at 256 MiB, checked against SHA-256, and applied after the app exits (the app restarts automatically). Development builds show the source update command instead of installing.
+
+Generate a manifest for a release:
+
+```sh
+python3 tools/make-update-manifest.py --version 0.2.0 --channel stable \
+  --package appimage:x86_64=dist/Koine_0.2.0_amd64.AppImage \
+  --package deb:x86_64=dist/koine_0.2.0_amd64.deb \
+  --notes-file release-notes.md --output latest.json
+```
+
+For local testing, development builds accept `KOINE_UPDATE_INDEX_URL`, `KOINE_UPDATE_PREFIX`, `KOINE_UPDATE_RELEASE_PAGE` and `KOINE_PACKAGE_KIND` environment overrides.
 
 ## Settings and i18n
 

@@ -68,6 +68,30 @@ interface CompletionItem {
   detail: string | null;
 }
 
+interface AppUpdateStatus {
+  currentVersion: string;
+  latestVersion: string;
+  packageKind: string;
+  available: boolean;
+  canInstall: boolean;
+  installBlocker: string | null;
+  releaseUrl: string;
+  notes: string;
+  assetName: string | null;
+  installCommand: string;
+}
+
+interface AppUpdateInstallResult {
+  message: string;
+  restartRequired: boolean;
+}
+
+interface AppUpdateProgress {
+  phase: string;
+  downloaded: number;
+  total: number | null;
+}
+
 interface DocTab {
   path: string;
   state: EditorState;
@@ -281,10 +305,39 @@ const settingsScroll = $<HTMLDivElement>("#settings-scroll");
 const aboutHome = $<HTMLDivElement>("#about-home");
 const aboutCredits = $<HTMLDivElement>("#about-credits");
 const aboutLicense = $<HTMLDivElement>("#about-license");
+const aboutUpdate = $<HTMLDivElement>("#about-update");
 const aboutCreditsList = $<HTMLDivElement>("#about-credits-list");
 const aboutLicenseText = $<HTMLPreElement>("#about-license-text");
 const aboutVersion = $<HTMLSpanElement>("#about-version");
 const aboutError = $<HTMLParagraphElement>("#about-error");
+const updateCurrent = $<HTMLSpanElement>("#update-current");
+const updateLatest = $<HTMLSpanElement>("#update-latest");
+const updateKind = $<HTMLSpanElement>("#update-kind");
+const updateMethod = $<HTMLSpanElement>("#update-method");
+const updateAvailable = $<HTMLDivElement>("#update-available");
+const updateAvailableTitle = $<HTMLDivElement>("#update-available-title");
+const updateNotes = $<HTMLPreElement>("#update-notes");
+const updateBlocker = $<HTMLParagraphElement>("#update-blocker");
+const updateDevCommand = $<HTMLPreElement>("#update-dev-command");
+const updateMessage = $<HTMLParagraphElement>("#update-message");
+const updateError = $<HTMLParagraphElement>("#update-error");
+const updateProgress = $<HTMLDivElement>("#update-progress");
+const updateProgressTrack = $<HTMLDivElement>("#update-progress-track");
+const updateProgressBar = $<HTMLSpanElement>("#update-progress-bar");
+const updateProgressLabel = $<HTMLSpanElement>("#update-progress-label");
+const updateProgressSize = $<HTMLSpanElement>("#update-progress-size");
+const updateCheckBtn = $<HTMLButtonElement>("#update-check");
+const updateInstallBtn = $<HTMLButtonElement>("#update-install");
+const updateCancelBtn = $<HTMLButtonElement>("#update-cancel");
+const updateReleaseBtn = $<HTMLButtonElement>("#update-release");
+
+let appUpdateStatus: AppUpdateStatus | null = null;
+let appUpdateChecking = false;
+let appUpdateInstalling = false;
+let appUpdateCanceling = false;
+let appUpdateProgress: AppUpdateProgress | null = null;
+let appUpdateMessage = "";
+let appUpdateError = "";
 const settingsPages = Array.from(
   document.querySelectorAll<HTMLDivElement>(".settings-page"),
 );
@@ -297,6 +350,7 @@ const settingPdfBg = $<HTMLSelectElement>("#setting-pdf-bg");
 const settingAutoBuild = $<HTMLInputElement>("#setting-auto-build");
 const settingBuildTimeout = $<HTMLInputElement>("#setting-build-timeout");
 const settingAutoShowLog = $<HTMLSelectElement>("#setting-auto-show-log");
+const settingUpdateChannel = $<HTMLSelectElement>("#setting-update-channel");
 const pluginImportBtn = $<HTMLButtonElement>("#plugin-import");
 const pluginOpenFolderBtn = $<HTMLButtonElement>("#plugin-open-folder");
 const pluginCheckUpdatesBtn = $<HTMLButtonElement>("#plugin-check-updates");
@@ -343,6 +397,7 @@ interface Settings {
   autoShowLog: AutoShowLog;
   autoBuildOnSave: boolean;
   buildTimeout: number;
+  updateChannel: "stable" | "unstable";
   sidebarWidth: number;
   splitRatio: number;
   buildPanelHeight: number;
@@ -415,6 +470,7 @@ const DEFAULT_SETTINGS: Settings = {
   autoShowLog: "always",
   autoBuildOnSave: false,
   buildTimeout: 180,
+  updateChannel: "stable",
   sidebarWidth: 248,
   splitRatio: 0.5,
   buildPanelHeight: 180,
@@ -502,6 +558,7 @@ function loadSettings(): Settings {
           ? parsed.autoBuildOnSave
           : DEFAULT_SETTINGS.autoBuildOnSave,
       buildTimeout: clampNumber(parsed.buildTimeout, 10, 3600, DEFAULT_SETTINGS.buildTimeout),
+      updateChannel: parsed.updateChannel === "unstable" ? "unstable" : "stable",
       sidebarWidth: clampNumber(parsed.sidebarWidth, 160, 520, DEFAULT_SETTINGS.sidebarWidth),
       splitRatio: clampFloat(parsed.splitRatio, 0.2, 0.8, DEFAULT_SETTINGS.splitRatio),
       buildPanelHeight: clampNumber(
@@ -1932,15 +1989,185 @@ async function openAboutLink(url: string) {
   }
 }
 
-function showAboutView(view: "home" | "credits" | "license") {
+function showAboutView(view: "home" | "update" | "credits" | "license") {
   aboutHome.hidden = view !== "home";
+  aboutUpdate.hidden = view !== "update";
   aboutCredits.hidden = view !== "credits";
   aboutLicense.hidden = view !== "license";
   if (view === "home") {
     aboutError.hidden = true;
     aboutError.textContent = "";
   }
+  if (view === "update") {
+    renderUpdatePane();
+    if (!appUpdateInstalling) void checkAppUpdate();
+  }
   settingsScroll.scrollTop = 0;
+}
+
+function formatBytes(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) return "0 B";
+  const units = ["B", "KB", "MB", "GB"];
+  const level = Math.min(units.length - 1, Math.floor(Math.log(value) / Math.log(1024)));
+  const amount = value / 1024 ** level;
+  return `${amount >= 10 || level === 0 ? amount.toFixed(0) : amount.toFixed(1)} ${units[level]}`;
+}
+
+function renderUpdatePane() {
+  const status = appUpdateStatus;
+  const current = status?.currentVersion || aboutVersion.textContent || "";
+  updateCurrent.textContent = current || "\u2014";
+  updateLatest.textContent = status?.latestVersion || "\u2014";
+  updateKind.textContent = status ? t(`update.kind.${status.packageKind}`) : "\u2014";
+  updateMethod.textContent = status
+    ? status.packageKind === "dev"
+      ? t("update.method.dev")
+      : t(`update.method.${status.packageKind}`)
+    : "\u2014";
+  const showAvailable = !!status?.available;
+  updateAvailable.hidden = !showAvailable;
+  if (status && showAvailable) {
+    updateAvailableTitle.textContent = t("update.available", { version: status.latestVersion });
+    const notes = status.notes.trim();
+    updateNotes.textContent = notes;
+    updateNotes.hidden = !notes;
+  }
+  let blocker = "";
+  let devCommand = "";
+  if (status && !appUpdateChecking) {
+    if (!status.available) {
+      blocker = t("update.upToDate");
+    } else if (!status.canInstall) {
+      if (status.installBlocker === "dev-build") {
+        blocker = t("update.blockerDev");
+        devCommand = status.installCommand;
+      } else if (status.installBlocker === "move-to-applications") {
+        blocker = t("update.blockerMove");
+      } else {
+        blocker = t("update.blockerMissing");
+      }
+    }
+  }
+  updateBlocker.hidden = !blocker;
+  updateBlocker.textContent = blocker;
+  updateDevCommand.hidden = !devCommand;
+  updateDevCommand.textContent = devCommand;
+  updateMessage.hidden = !appUpdateMessage;
+  updateMessage.textContent = appUpdateMessage;
+  updateError.hidden = !appUpdateError;
+  updateError.textContent = appUpdateError;
+
+  updateCheckBtn.textContent = appUpdateChecking
+    ? t("update.checking")
+    : status
+      ? t("update.checkAgain")
+      : t("update.check");
+  updateCheckBtn.disabled = appUpdateChecking || appUpdateInstalling;
+  updateInstallBtn.hidden = !(status?.available && status.canInstall);
+  updateInstallBtn.disabled = appUpdateInstalling;
+  updateInstallBtn.textContent = appUpdateInstalling
+    ? t("update.downloading")
+    : t("update.install");
+  updateCancelBtn.hidden = !(
+    appUpdateInstalling && appUpdateProgress?.phase !== "installing"
+  );
+  updateCancelBtn.disabled = appUpdateCanceling;
+  updateCancelBtn.textContent = appUpdateCanceling
+    ? t("update.canceling")
+    : t("update.cancel");
+  updateReleaseBtn.hidden = !status?.releaseUrl;
+
+  updateProgress.hidden = !appUpdateInstalling;
+  if (appUpdateInstalling) {
+    const progress = appUpdateProgress;
+    const percent =
+      progress?.total && progress.total > 0
+        ? Math.min(100, Math.max(0, Math.round((progress.downloaded / progress.total) * 100)))
+        : null;
+    updateProgressTrack.classList.toggle("indeterminate", percent === null);
+    updateProgressBar.style.width =
+      progress?.phase === "installing" ? "100%" : percent !== null ? `${percent}%` : "";
+    updateProgressLabel.textContent =
+      progress?.phase === "installing"
+        ? t("update.installing")
+        : percent !== null
+          ? t("update.downloadingPercent", { percent })
+          : progress
+            ? t("update.downloading")
+            : t("update.preparing");
+    updateProgressSize.textContent =
+      progress && progress.phase !== "installing" && percent !== null && progress.total
+        ? `${formatBytes(progress.downloaded)} / ${formatBytes(progress.total)}`
+        : "";
+  }
+}
+
+async function checkAppUpdate() {
+  if (appUpdateChecking || appUpdateInstalling) return;
+  appUpdateChecking = true;
+  appUpdateError = "";
+  appUpdateMessage = "";
+  renderUpdatePane();
+  try {
+    appUpdateStatus = await invoke<AppUpdateStatus>("update_check", {
+      channel: settings.updateChannel,
+    });
+  } catch (e) {
+    appUpdateStatus = null;
+    appUpdateError = t("update.failed", { error: String(e) });
+  } finally {
+    appUpdateChecking = false;
+    renderUpdatePane();
+  }
+}
+
+async function installAppUpdate() {
+  if (!appUpdateStatus?.canInstall || appUpdateInstalling) return;
+  for (const tab of docTabs) {
+    if (tab.dirty && !(await saveTab(tab.path))) return;
+  }
+  appUpdateInstalling = true;
+  appUpdateCanceling = false;
+  appUpdateProgress = null;
+  appUpdateError = "";
+  appUpdateMessage = "";
+  renderUpdatePane();
+  try {
+    const result = await invoke<AppUpdateInstallResult>("update_install", {
+      channel: settings.updateChannel,
+    });
+    appUpdateInstalling = false;
+    appUpdateMessage = t("update.installed");
+    renderUpdatePane();
+    if (result.restartRequired) {
+      setStatus(t("status.updateRestart"));
+      window.setTimeout(() => {
+        void invoke("app_quit").catch(() => {});
+      }, 350);
+    }
+  } catch (e) {
+    const wasCanceling = appUpdateCanceling;
+    appUpdateInstalling = false;
+    appUpdateCanceling = false;
+    appUpdateProgress = null;
+    if (wasCanceling) appUpdateMessage = t("update.canceled");
+    else appUpdateError = t("update.failed", { error: String(e) });
+    renderUpdatePane();
+  }
+}
+
+async function cancelAppUpdate() {
+  if (!appUpdateInstalling || appUpdateCanceling) return;
+  appUpdateCanceling = true;
+  appUpdateError = "";
+  renderUpdatePane();
+  try {
+    await invoke("update_cancel");
+  } catch (e) {
+    appUpdateCanceling = false;
+    appUpdateError = t("update.failed", { error: String(e) });
+    renderUpdatePane();
+  }
 }
 
 function updateSettingsPageView() {
@@ -2046,6 +2273,7 @@ function syncSettingsControls() {
   settingAutoBuild.checked = settings.autoBuildOnSave;
   settingBuildTimeout.value = String(settings.buildTimeout);
   settingAutoShowLog.value = settings.autoShowLog;
+  settingUpdateChannel.value = settings.updateChannel;
   uiStyleRemoveBtn.hidden =
     !settings.uiStyle || !uiThemes.some((theme) => theme.id === settings.uiStyle);
   updatePaletteSelection();
@@ -2105,6 +2333,10 @@ function updateSettingsFromControls() {
       : "always"
   ) as AutoShowLog;
   settings.autoBuildOnSave = settingAutoBuild.checked;
+  const nextUpdateChannel: "stable" | "unstable" =
+    settingUpdateChannel.value === "unstable" ? "unstable" : "stable";
+  const updateChannelChanged = nextUpdateChannel !== settings.updateChannel;
+  settings.updateChannel = nextUpdateChannel;
   settings.buildTimeout = clampNumber(
     settingBuildTimeout.value,
     10,
@@ -2115,6 +2347,11 @@ function updateSettingsFromControls() {
   applyVisualSettings();
   if (localeChanged) applyLocale();
   syncSettingsControls();
+  if (updateChannelChanged) {
+    appUpdateStatus = null;
+    appUpdateError = "";
+    if (!aboutUpdate.hidden) void checkAppUpdate();
+  }
 }
 
 function applyLocale() {
@@ -2133,6 +2370,7 @@ function applyLocale() {
   renderDocTabList();
   renderRecentMenu();
   renderAboutCredits();
+  renderUpdatePane();
   refreshSelects();
   if (buildSummaryState) {
     buildSummary.textContent = t(buildSummaryState.key, buildSummaryState.vars);
@@ -3702,6 +3940,25 @@ document.addEventListener("pointerdown", (event) => {
   const target = event.target as HTMLElement | null;
   if (!target?.closest("#profile-wrap")) closeProfileMenu();
 });
+$("#about-open-update").addEventListener("click", () => showAboutView("update"));
+$("#about-update-back").addEventListener("click", () => showAboutView("home"));
+updateCheckBtn.addEventListener("click", () => void checkAppUpdate());
+updateInstallBtn.addEventListener("click", () => void installAppUpdate());
+updateCancelBtn.addEventListener("click", () => void cancelAppUpdate());
+updateReleaseBtn.addEventListener("click", async () => {
+  if (!appUpdateStatus?.releaseUrl) return;
+  try {
+    await invoke("open_url", { url: appUpdateStatus.releaseUrl });
+  } catch (e) {
+    appUpdateError = t("about.openFailed", { error: String(e) });
+    renderUpdatePane();
+  }
+});
+void listen<AppUpdateProgress>("update-progress", (event) => {
+  if (!appUpdateInstalling) return;
+  appUpdateProgress = event.payload;
+  renderUpdatePane();
+});
 $("#about-open-source").addEventListener("click", () =>
   void openAboutLink("https://github.com/koine-editor/koine"),
 );
@@ -3742,6 +3999,7 @@ for (const control of [
   settingAutoBuild,
   settingBuildTimeout,
   settingAutoShowLog,
+  settingUpdateChannel,
 ]) {
   control.addEventListener("change", updateSettingsFromControls);
 }
@@ -3860,7 +4118,10 @@ void refreshUiThemes();
 
 void invoke<string>("app_version")
   .then((version) => {
-    if (version) aboutVersion.textContent = version;
+    if (version) {
+      aboutVersion.textContent = version;
+      updateCurrent.textContent = version;
+    }
   })
   .catch(() => {});
 

@@ -415,6 +415,13 @@
                     <p class="about-tagline" data-i18n="about.tagline">A UNIX-philosophy modular editor for TeX, Typst, Roff and other document formats.</p>
                   </div>
                   <div class="settings-card about-links">
+                    <button type="button" class="about-link-row" id="about-open-update">
+                      <span class="about-link-text">
+                        <strong data-i18n="about.update">Software Update</strong>
+                        <span data-i18n="about.updateHint">Check for updates and install new versions</span>
+                      </span>
+                      <span class="about-link-mark" aria-hidden="true">&#8250;</span>
+                    </button>
                     <button type="button" class="about-link-row" id="about-open-source">
                       <span class="about-link-text">
                         <strong data-i18n="about.source">Source code</strong>
@@ -446,6 +453,63 @@
                   </div>
                   <p id="about-error" class="about-error" hidden></p>
                   <p class="settings-note" data-i18n="about.footerNote">Koine is free software. Language support is installed separately as plugins.</p>
+                </div>
+                <div id="about-update" class="about-view" hidden>
+                  <div class="about-subhead">
+                    <button type="button" class="about-back" id="about-update-back" data-i18n="about.back">Back</button>
+                    <h3 data-i18n="about.update">Software Update</h3>
+                  </div>
+                  <div class="settings-card about-update-table">
+                    <div class="update-row">
+                      <span data-i18n="update.currentVersion">Current version</span>
+                      <span id="update-current">0.1.0</span>
+                    </div>
+                    <div class="update-row">
+                      <span data-i18n="update.latestVersion">Latest version</span>
+                      <span id="update-latest">&mdash;</span>
+                    </div>
+                    <div class="update-row">
+                      <span data-i18n="update.installType">Installation type</span>
+                      <span id="update-kind">&mdash;</span>
+                    </div>
+                    <div class="update-row">
+                      <span data-i18n="update.method">Update method</span>
+                      <span id="update-method" class="update-method">&mdash;</span>
+                    </div>
+                  </div>
+                  <div id="update-available" class="settings-card update-available" hidden>
+                    <div id="update-available-title" class="update-available-title"></div>
+                    <pre id="update-notes" class="update-notes" hidden></pre>
+                  </div>
+                  <p id="update-blocker" class="settings-note" hidden></p>
+                  <pre id="update-dev-command" class="update-command" hidden></pre>
+                  <p id="update-message" class="update-message" hidden></p>
+                  <p id="update-error" class="about-error" hidden></p>
+                  <div id="update-progress" class="update-progress" hidden>
+                    <div id="update-progress-track" class="update-progress-track" role="progressbar">
+                      <span id="update-progress-bar"></span>
+                    </div>
+                    <div class="update-progress-head">
+                      <span id="update-progress-label"></span>
+                      <span id="update-progress-size"></span>
+                    </div>
+                  </div>
+                  <div class="about-update-actions">
+                    <button type="button" id="update-check" class="small-btn" data-i18n="update.check">Check for updates</button>
+                    <button type="button" id="update-install" class="suggested" data-i18n="update.install" hidden>Download and install</button>
+                    <button type="button" id="update-cancel" class="small-btn" data-i18n="update.cancel" hidden>Cancel download</button>
+                    <button type="button" id="update-release" class="small-btn" data-i18n="update.releasePage" hidden>Open release page</button>
+                  </div>
+                  <div class="settings-card">
+                    <label class="setting-row">
+                      <span data-i18n="update.channel">Release channel</span>
+                      <select id="setting-update-channel">
+                        <option value="stable" data-i18n="update.channelStable">Stable</option>
+                        <option value="unstable" data-i18n="update.channelUnstable">Unstable</option>
+                      </select>
+                    </label>
+                  </div>
+                  <p class="settings-note" data-i18n="update.note">Updates are downloaded from the official GitHub releases, verified against the manifest SHA-256, and installed after Koine exits.</p>
                 </div>
                 <div id="about-credits" class="about-view" hidden>
                   <div class="about-subhead">

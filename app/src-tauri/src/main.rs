@@ -7,6 +7,7 @@ mod plugin_lua;
 mod plugin_package;
 mod plugins;
 mod ui_themes;
+mod update;
 
 #[cfg(target_os = "linux")]
 mod gtk4_dialogs;
@@ -653,6 +654,11 @@ fn app_version() -> String {
 }
 
 #[tauri::command]
+fn app_quit(app: tauri::AppHandle) {
+    app.exit(0);
+}
+
+#[tauri::command]
 fn open_url(url: String) -> Result<(), String> {
     let trimmed = url.trim();
     if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
@@ -916,7 +922,11 @@ fn main() {
             cancel_build,
             initial_file,
             app_version,
+            app_quit,
             open_url,
+            update::update_check,
+            update::update_install,
+            update::update_cancel,
             native_titlebar_height,
             native_dialog::dialog_native,
             set_ui_zoom,
