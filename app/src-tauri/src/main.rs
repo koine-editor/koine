@@ -937,6 +937,7 @@ fn main() {
             ui_themes::ui_theme_read,
             ui_themes::ui_theme_import,
             ui_themes::ui_theme_remove,
+            ui_themes::ui_themes_open_folder,
             plugins::plugins_list,
             plugins::plugin_import,
             plugins::plugin_export,

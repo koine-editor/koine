@@ -297,6 +297,7 @@ const settingZoom = $<HTMLInputElement>("#setting-zoom");
 const settingUiStyle = $<HTMLSelectElement>("#setting-ui-style");
 const accentSwatches = $<HTMLDivElement>("#accent-swatches");
 const uiStyleImportBtn = $<HTMLButtonElement>("#ui-style-import");
+const uiStyleFolderBtn = $<HTMLButtonElement>("#ui-style-folder");
 const uiStyleRemoveBtn = $<HTMLButtonElement>("#ui-style-remove");
 const settingsSearch = $<HTMLInputElement>("#settings-search");
 const settingsNav = $<HTMLElement>("#settings-nav");
@@ -507,7 +508,8 @@ function loadSettings(): Settings {
           : DEFAULT_SETTINGS.accent,
       zoom: clampNumber(parsed.zoom, 50, 300, DEFAULT_SETTINGS.zoom),
       uiStyle:
-        typeof parsed.uiStyle === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(parsed.uiStyle)
+        typeof parsed.uiStyle === "string" &&
+        /^[a-z0-9][a-z0-9._-]{0,63}$/.test(parsed.uiStyle)
           ? parsed.uiStyle
           : DEFAULT_SETTINGS.uiStyle,
       lineWrap:
@@ -1081,7 +1083,7 @@ async function importUiStyle() {
       request: {
         mode: "open",
         title: t("settings.uiStyleImport"),
-        filters: [{ name: "CSS", extensions: ["css"] }],
+        filters: [{ name: "Koine theme package", extensions: ["kns"] }],
         multiple: false,
       },
     });
@@ -1092,6 +1094,14 @@ async function importUiStyle() {
     persistSettings();
     await refreshUiThemes(true);
     setStatus(t("status.uiStyleImported", { name: info.name }));
+  } catch (e) {
+    setStatus(t("status.uiStyleFailed", { error: String(e) }));
+  }
+}
+
+async function openUiStyleFolder() {
+  try {
+    await invoke("ui_themes_open_folder");
   } catch (e) {
     setStatus(t("status.uiStyleFailed", { error: String(e) }));
   }
@@ -3928,6 +3938,7 @@ settingUiStyle.addEventListener("change", () => {
   syncSettingsControls();
 });
 uiStyleImportBtn.addEventListener("click", () => void importUiStyle());
+uiStyleFolderBtn.addEventListener("click", () => void openUiStyleFolder());
 uiStyleRemoveBtn.addEventListener("click", () => void removeUiStyle());
 for (const control of [
   settingTheme,
