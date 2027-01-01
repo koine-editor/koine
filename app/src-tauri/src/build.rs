@@ -421,7 +421,7 @@ pub(crate) fn build_sync(
     if success && !cancelled && !timed_out {
         let extra_timeout = timeout;
         for preview in profile.previews.iter().filter(|preview| preview.cmd.is_some()) {
-            match run_preview_extra(&app, &ctx, preview, extra_timeout, &cancel) {
+            match run_preview_extra(&app, &ctx, &profile, preview, extra_timeout, &cancel) {
                 Ok((true, text)) => {
                     if !text.trim().is_empty() {
                         log_text.push_str(&text);

@@ -248,7 +248,7 @@ fn watch_rebuild_start(
                         break;
                     }
                     if let Err(error) =
-                        run_preview_extra(&app_handle, &ctx_owned, preview, timeout, &cancel)
+                        run_preview_extra(&app_handle, &ctx_owned, &profile_owned, preview, timeout, &cancel)
                     {
                         let _ = app_handle.emit(
                             "build-line",

@@ -8,8 +8,7 @@ use tauri::Emitter;
 
 use crate::build::{
     child_path, ensure_out_for_argv, expand, kill_group, load_profile, source_ctx, spawn_reader,
-    terminate_group, BuildEvent, Ctx, PreviewOutput, Profile,
-};
+    terminate_group, BuildEvent, Ctx, PreviewOutput, Profile, apply_env_prepend};
 use crate::plugin_lua::PreviewSpec;
 
 pub(crate) fn normalize_profile(profile: &mut Profile) {
@@ -64,6 +63,7 @@ pub(crate) fn resolved_previews(
 pub(crate) fn run_preview_extra(
     app: &tauri::AppHandle,
     ctx: &Ctx,
+    profile: &Profile,
     preview: &PreviewSpec,
     timeout: Duration,
     cancel: &AtomicBool,
@@ -77,9 +77,9 @@ pub(crate) fn run_preview_extra(
         return Err("empty preview command".into());
     }
     let mut command = Command::new(&argv[0]);
+    command.args(&argv[1..]).current_dir(&ctx.dir);
+    apply_env_prepend(&mut command, profile, ctx);
     command
-        .args(&argv[1..])
-        .current_dir(&ctx.dir)
         .env("PATH", child_path())
         .stdin(Stdio::null())
         .stderr(Stdio::piped());
