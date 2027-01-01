@@ -1,70 +1,141 @@
-# Koine
+<p align="center">
+  <img src="docs/images/koine-icon.svg" width="92" alt="Koine icon">
+</p>
 
-BSD-2-Clause. A UNIX-philosophy modular editor for LaTeX, Typst, Roff and other document formats: source on the left, PDF on the right, and language support delivered by plugins.
+<h1 align="center">Koine</h1>
 
-This is a runnable prototype. Language support comes entirely from `.knx` Lua plugins; the official Typst / TeX / Roff / BibTeX / AsciiDoc plugins live in the separate repository [koine-editor/koine-plugins](https://github.com/koine-editor/koine-plugins). Release builds ship with no bundled plugins.
+<p align="center">
+  A modular editor for document source and typeset pages, built on UNIX and KISS ideas.
+</p>
 
-## Features
+<p align="center">
+  <strong>English</strong> ·
+  <a href="README.zh-CN.md">Chinese (Simplified)</a> ·
+  <a href="https://github.com/koine-editor/koine/releases">Releases</a> ·
+  <a href="https://github.com/koine-editor/koine-plugins">Plugins</a> ·
+  <a href="https://github.com/koine-editor/koine-themes">Themes</a>
+</p>
 
-- Tauri 2 + Rust backend; Vite + TypeScript WebView frontend
-- Layout inspired by Setzer and TeXShop (design only, no code reused): header, format toolbar, left outline/symbols/stats sidebar, right PDF preview
-- CodeMirror 6 editor on the left, continuous multi-page PDF.js preview on the right (pages stacked top to bottom with scroll-tracked current page)
-- Default editor theme "LaTeX Code": CSS-variable document theme styled after the LaTeX code block (warm paper background, ink syntax colors) with the bundled CMU Typewriter font; editor colors are themeable via document CSS instead of a built-in palette picker
-- Syntax highlighting: Typst (Lezer parser with completion/folding/indent), TeX/LaTeX (`stex` legacy mode), Roff (legacy `troff` mode), BibTeX and AsciiDoc (custom stream modes)
-- Plugin-supplied completion definitions (`completion = "completions.toml"` in the manifest) feed the CodeMirror completion popup
-- Outline extraction driven by plugin manifest rules (`=` for Typst, `\section` for TeX, `.SH` for Roff, `@entry` for BibTeX, `=` for AsciiDoc, ...), click to jump
-- Format toolbar: heading, bold, italic, code, math, list, link; insertion behavior comes from plugin `language` hooks
-- PDF preview toolbar: page navigation, page input, zoom, fit width, reload, forward SyncTeX search (`Ctrl+click` on a PDF page for inverse search); shown only for plugins declaring the `synctex` capability
-- Build diagnostics: streaming output, cancellable process groups, timeout, LaTeX `.log` diagnostics (errors/warnings/badbox) with click-to-jump and raw log toggle
-- Built-in updates: Settings -> About -> Software Update checks the official GitHub releases (stable / unstable channel), verifies the downloaded package against the manifest SHA-256 and installs it for the current packaging (AppImage replace, deb/rpm via system installer, portable/installer on Windows, .app bundle on macOS, or a source update command for development builds); release manifest schema 2 can be generated with `tools/make-update-manifest.py`
-- Continuous mode: plugins can set `watch = true` (for example Typst `typst watch`); the watch process streams output, dirty documents auto-save after a short debounce so the watcher rebuilds, stops on document switch/cancel, and a generic artifact watcher refreshes the preview automatically when the output file changes
-- Multi-document tabs with a Setzer-style document switcher dropdown, root document selection (`Set one Document as Root` / magic `% !TEX root = ...`), and recent files in the Open menu
-- Stats tab and status bar: line/word/character counts, cursor position, build state
-- Edit / Split / Preview view modes; `F2` toggles sidebar, `F3` opens symbols
-- Draggable splitters: sidebar|editor, editor|preview, workspace|build panel (keyboard arrows when focused, double-click reset, persisted)
-- Settings (gear icon): sidebar navigation, search across pages, grouped cards
-  - Appearance: theme, UI language, UI font, accent color (presets + custom picker with automatic foreground contrast), UI zoom (50-300%, `Ctrl+=` / `Ctrl+-` / `Ctrl+0`), interface style (bundled Carbon default with IBM Plex Sans SC/Mono, plus import CSS)
-  - Interface style CSS: Settings -> Interface style -> Import CSS...; files are copied to `~/.config/koine/themes/ui/<id>.css` (macOS `~/Library/Application Support/koine/themes/ui/`, Windows `%APPDATA%\koine\themes\ui\`); relative `url()` assets are inlined as data URIs at import; editing files in that directory hot-reloads without restart
-  - Editor: font, size, line height, tab size, wrap, line numbers, current-line highlight
-  - Preview: default PDF zoom, PDF background
-  - Build: auto build on save, build timeout, when to show the build panel (always / problems only / never)
-  - Plugins: Installed / Updates / Trust tabs
-  - Settings persist in `localStorage`
-- Plugin system: one Lua plugin per language (`plugin.toml` + `main.lua`, optional `completions.toml` and `icon.svg`); per-plugin Lua state, capability-assembled API (`build`, `settings.own`, `language`), 20M instruction budget and 64 MiB memory cap; no plugins bundled by default
-- Plugin icons: manifests can declare `icon = "icon.svg"` (`.svg` / `.png` / `.jpg` / `.webp`, max 512 KiB); shown in plugin cards, settings header, the language dropdown and the language chip
-- Per-plugin settings: manifest `[[settings]]` (`text`, `toggle`, `select`, `range`, `number` with `help`, `placeholder`, `secret`, `multiline`, range and unit); the host renders the form in Settings -> Plugins -> Settings and stores values in `~/.config/koine/plugin-settings/<id>.toml`; changes apply live
-- Plugin manager: `.knx` ZIP import/export, enable/disable, uninstall; Ed25519 payload-digest signatures, TOFU trust store `~/.config/koine/trusted-keys.toml` (rename/forget), signer continuity; `[update]` update source + `latest.json` with parallel update checks and update-all
-- Build lifecycle: plugin `koine.build.define` returns command, artifact, log, stdout and timeout; project-level `koine.toml` still works as an override
-- Symbols sidebar (F3): bordered 7-column grid, collapsible sections, search, recent symbols; 340+ symbols across Greek, arrows, math, delimiters, accents, text symbols and templates; insertion uses plugin hooks to emit native syntax (TeX commands, Typst `#sym.*` names / math functions, groff `\[uXXXX]` escapes, AsciiDoc character references)
-- Platform window chrome: Linux/Windows frameless self-drawn titlebar and caption buttons (Linux also has 8-edge resize handles); macOS uses native overlay titlebar with traffic lights and adjusts insets for them; fullscreen insets handled automatically
-- Native file dialogs: Linux spawns the separate GTK4 helper `koine-gtk4-dialogs` and falls back to XDG Desktop Portal; macOS/Windows use native dialogs via `rfd`
-- Self-drawn dropdowns (all selects in settings): keyboard operable, accent highlight
-- Presentation mode: preview toolbar or `F5` full-screen PDF slideshow; `Left/Right/Space/PgUp/PgDn/Home/End/Click` navigate, `B` blanks, `Esc` exits and restores page
-- Internationalization: UI strings live in `src/locales/*.json`; source files are ASCII-only (Chinese stored as `\uXXXX` escapes)
-- Open / Save (`Ctrl/Cmd+S`), Build and preview (`Ctrl/Cmd+B`)
-- Custom status-bar language dropdown lists installed language plugins (explicit choice overrides `koine.toml`; follow-extension lets project config win)
+<p align="center">
+  <img alt="License" src="https://img.shields.io/badge/license-BSD--2--Clause-2e3440?style=flat-square">
+  <img alt="Platforms" src="https://img.shields.io/badge/platforms-Linux%20%7C%20Windows%20%7C%20macOS-5e6272?style=flat-square">
+  <img alt="Status" src="https://img.shields.io/badge/status-prototype-eda870?style=flat-square">
+  <a href="https://github.com/koine-editor/koine-plugins">
+    <img alt="Plugins" src="https://img.shields.io/badge/plugins-koine--plugins-6f42c1?style=flat-square">
+  </a>
+  <a href="https://github.com/koine-editor/koine-themes">
+    <img alt="Themes" src="https://img.shields.io/badge/themes-koine--themes-0f9d9a?style=flat-square">
+  </a>
+</p>
 
-## Layout
+<p align="center">
+  <img src="docs/images/koine-editor.png" width="960" alt="Koine editing a Typst document with the live PDF preview beside it">
+</p>
 
-```
-koine/
-├── app/                 # Tauri desktop app
-│   ├── index.html       # frontend entry
-│   ├── src/             # TypeScript / CSS frontend
-│   ├── public/          # static assets (SVG icon)
-│   ├── src-tauri/       # Rust backend
-│   ├── package.json
-│   └── vite.config.ts
-├── samples/             # example documents
-├── tools/               # openwindow.sh (dev helper)
-└── README.md
-```
+## Get Koine
 
-The official plugin repository is separate: https://github.com/koine-editor/koine-plugins (`plugins/`, `tools/pack-plugin.py`, `tools/make-latest.py`, `compatibility.json`, `latest.json`, `docs/plugins.md`).
+Koine is currently a runnable prototype. Release packages will be published on
+[GitHub Releases](https://github.com/koine-editor/koine/releases) as builds
+become available; until then, build it from source below.
 
-## Running
+## What Koine is
 
-Requires Rust, Node.js, and on Linux WebKitGTK 4.1 development packages (GTK4 development packages are used to build the dialog helper `app/src-tauri/src/bin/koine-gtk4-dialogs.rs`, built next to the main binary; if missing, the app falls back to XDG Portal).
+Koine is a free and open-source modular editor for LaTeX, Typst, Roff, BibTeX,
+AsciiDoc and other document formats. It is built with Tauri 2, a Rust backend
+and a TypeScript WebView frontend, and released under the
+[BSD 2-Clause](LICENSE) license.
+
+The window keeps document source on the left and the typeset page on the right.
+Language support is not built into the core: each format is described by a
+small Lua plugin, installed as a `.knx` package. The application ships with no
+language plugins by default, and the official Typst, TeX, Roff, BibTeX and
+AsciiDoc plugins live in the separate
+[koine-plugins](https://github.com/koine-editor/koine-plugins) repository.
+
+Koine follows UNIX and KISS ideas: keep the core small, compose clear pieces,
+and let plugins and CSS theme packages describe formats and appearances instead
+of growing special cases in the editor.
+
+## Interface
+
+<p align="center">
+  <img src="docs/images/koine-settings.png" width="900" alt="Appearance settings with the interface style selector, .kns theme package import and the open theme folder button">
+</p>
+
+<p align="center">
+  <sub>Appearance settings: switch interface styles, import a <code>.kns</code> theme package, or open the theme folder.</sub>
+</p>
+
+| Interface themes | Language plugins |
+|:---:|:---:|
+| <img src="docs/images/koine-adwaita.png" width="460" alt="Koine with the Adwaita interface theme"> | <img src="docs/images/koine-plugins.png" width="460" alt="Plugin manager showing Typst, TeX, Roff, BibTeX and AsciiDoc plugins"> |
+| Adwaita interface theme | Plugin manager |
+
+## Distinctive capabilities
+
+- **Source and page together.** A CodeMirror 6 editor on the left and a
+  continuous multi-page PDF.js preview on the right, with page tracking, zoom,
+  fit width, reload and a full-screen presentation mode (`F5`).
+- **Formats delivered by plugins.** Typst, TeX/LaTeX, Roff, BibTeX and AsciiDoc
+  support comes from `.knx` Lua plugins with syntax highlighting, outline
+  rules, completions, format hooks and build commands.
+- **Continuous mode and SyncTeX.** Plugins can declare a `watch = true`
+  command; dirty documents auto-save so the watcher rebuilds and the preview
+  refreshes when the artifact changes. Forward and inverse SyncTeX are gated by
+  a plugin capability.
+- **Writing tools.** Outline, a 340+ symbol grid with search and recent
+  symbols, format toolbar, plugin-supplied completions, and structured build
+  diagnostics with click-to-jump.
+- **Multiple documents.** Document tabs, a Setzer-style switcher, explicit root
+  selection or magic `% !TEX root = ...`, recent files and per-file language
+  overrides.
+- **Interface and document themes.** Appearance is split into two independent
+  axes. Interface themes style the shell, dialogs, icons and fonts; document
+  themes style the source editor. Interface themes are imported as `.kns`
+  packages in Settings -> Appearance -> Interface style; a package declares its
+  kind in `manifest.toml` and is rejected by the wrong import location. The
+  bundled defaults are the Carbon interface theme and the LaTeX Code document
+  theme.
+- **Native platform integration.** Self-drawn frameless window chrome on Linux
+  and Windows, native overlay titlebar on macOS, native file dialogs, and
+  keyboard-operable self-drawn dropdowns.
+- **Built-in updates.** The updater checks GitHub releases on stable or
+  unstable channels, verifies SHA-256, and installs AppImage, deb/rpm, Windows
+  portable/installer or macOS `.app` packages.
+- **Bilingual interface.** English and Simplified Chinese UI strings live in
+  `app/src/locales/*.json`; source files stay ASCII-only.
+
+## Themes and plugins
+
+**Themes** are `.kns` ZIP packages with a root `manifest.toml` that declares
+exactly one kind: `interface`, `document` or `language`. Interface themes
+replace the application shell; document themes replace the source editor's
+colors, syntax palette, gutter and typography. Official themes include Carbon
+(default interface), Adwaita, macOS, Windows 11 and LaTeX Code (document). See
+[koine-themes](https://github.com/koine-editor/koine-themes) and the
+[`.kns` package specification](https://github.com/koine-editor/koine-themes/blob/main/docs/theme-package.md).
+
+**Plugins** are `.knx` packages containing `plugin.toml` and a sandboxed
+`main.lua`. Manifests declare capabilities (`build`, `settings.own`,
+`language`, `synctex`), per-plugin settings, outline rules, completions, icons
+and an optional update manifest. Packages can be signed with Ed25519 and are
+verified against a trust-on-first-use key store. See
+[koine-plugins](https://github.com/koine-editor/koine-plugins) and the
+[plugin documentation](https://github.com/koine-editor/koine-plugins/blob/main/docs/plugins.md).
+
+## The Koine ecosystem
+
+| Repository | Contents |
+|---|---|
+| [koine](https://github.com/koine-editor/koine) | Desktop application: Tauri 2 shell, Rust backend and TypeScript UI |
+| [koine-plugins](https://github.com/koine-editor/koine-plugins) | Official Typst, TeX, Roff, BibTeX and AsciiDoc plugins |
+| [koine-themes](https://github.com/koine-editor/koine-themes) | Official interface and document themes, and the `.kns` specification |
+
+## Build from source
+
+Requirements: Rust, Node.js, and on Linux WebKitGTK 4.1 development packages
+(GTK4 is used for the native dialog helper). Windows uses WebView2 and macOS
+uses the system WebView.
 
 ```sh
 cd app
@@ -72,90 +143,55 @@ npm install
 npm run tauri dev
 ```
 
-On this machine (the host lacks `pkg-config`/WebKit headers) run inside the `tauri-dev` container:
+The development launcher at the repository root wraps the local Podman
+`tauri-dev` setup and can open a visible, detached or headless window:
 
 ```sh
-podman start tauri-dev
-podman exec -w "$PWD/app" tauri-dev bash -lc 'npm run tauri dev'
+tools/openwindow.sh                     # foreground visible window
+tools/openwindow.sh -d                  # detached; --stop closes it
+tools/openwindow.sh --headless          # Xvfb :99 inside the container
+tools/openwindow.sh --no-build -- samples/typst/hello.typ
 ```
 
-or use the dev launcher from the repository root:
+During development, Koine discovers plugins from `KOINE_PLUGINS_DIR`,
+`plugins/`, or a sibling checkout `../koine-plugins/plugins`. Release builds
+ship with no plugins and no third-party themes; import packages from Settings.
 
-```sh
-tools/openwindow.sh              # foreground visible window
-tools/openwindow.sh -d           # detached; --stop closes it
-tools/openwindow.sh --headless   # Xvfb :99 inside the container
-tools/openwindow.sh -d --no-build -- samples/typst/hello.typ
-```
-
-During development the app discovers plugins from `KOINE_PLUGINS_DIR`, `plugins/`, or a sibling checkout `../koine-plugins/plugins` (clone https://github.com/koine-editor/koine-plugins next to this repository). Release builds ship without plugins; import `.knx` packages from Settings -> Plugins. Plugin format, tools and API docs: https://github.com/koine-editor/koine-plugins/blob/main/docs/plugins.md
-
-### Choosing a language
-
-By default Koine matches the file extension against enabled language plugins (`.typ` -> Typst, `.tex` -> TeX, `.roff` -> Roff, `.bib` -> BibTeX, `.adoc` -> AsciiDoc, ... as declared by `extensions` in each manifest). The language dropdown at the right of the toolbar lists installed language plugins and remembers manual choices per file; pick "Follow extension" to return to automatic mode. Without a matching plugin it shows "No plugin". An explicit choice wins over project `koine.toml`; in automatic mode `koine.toml` wins over the plugin. A file path can also be passed on launch.
-
-## Updates
-
-Settings -> About -> Software Update checks the latest release of this repository and shows the current version, latest version, installation type, update method and release notes. Stable releases use tag releases without the prerelease flag; unstable releases use prereleases. Each eligible release serves a `latest.json` asset:
-
-```json
-{
-  "schema": 2,
-  "channels": {
-    "stable": {
-      "version": "0.2.0",
-      "release_url": "https://github.com/koine-editor/koine/releases/tag/v0.2.0",
-      "notes": "Release notes...",
-      "packages": {
-        "appimage-x86_64": {
-          "url": "https://github.com/koine-editor/koine/releases/download/v0.2.0/Koine_0.2.0_amd64.AppImage",
-          "sha256": "<64 hex characters>",
-          "file": "Koine_0.2.0_amd64.AppImage"
-        }
-      }
-    },
-    "unstable": null
-  }
-}
-```
-
-Package keys are `deb`, `rpm`, `appimage`, `exe`, `exeinstall` or `macapp`, optionally suffixed with `-<arch>`; the host falls back to the plain kind key. Package URLs must start with `https://github.com/koine-editor/koine/releases/download/`. Downloads are capped at 256 MiB, checked against SHA-256, and applied after the app exits (the app restarts automatically). Development builds show the source update command instead of installing.
-
-Generate a manifest for a release:
-
-```sh
-python3 tools/make-update-manifest.py --version 0.2.0 --channel stable \
-  --package appimage:x86_64=dist/Koine_0.2.0_amd64.AppImage \
-  --package deb:x86_64=dist/koine_0.2.0_amd64.deb \
-  --notes-file release-notes.md --output latest.json
-```
-
-For local testing, development builds accept `KOINE_UPDATE_INDEX_URL`, `KOINE_UPDATE_PREFIX`, `KOINE_UPDATE_RELEASE_PAGE` and `KOINE_PACKAGE_KIND` environment overrides.
-
-## Settings and i18n
-
-Click the gear icon to open settings. UI strings are in `app/src/locales/zh-CN.json` and `app/src/locales/en.json`; add keys to both files and use `t("key")` or `data-i18n="key"`. All source files are ASCII-only.
-
-## Build configuration
-
-Builds come from language plugins: `main.lua` registers `koine.build.define(function(ctx) ... end)` returning command, artifact, log file, stdout and timeout; settings are read with `koine.settings.get(key)` (for example TeX renderer and command, Roff macro package, Typst continuous mode). A project-level `koine.toml` (in the file's directory or any parent) still overrides the build (precedence: manually chosen language plugin > `koine.toml` > extension-matched plugin):
+Builds come from language plugins. A project-level `koine.toml` in the file's
+directory or any parent can override the build (precedence: manually chosen
+language plugin > `koine.toml` > extension-matched plugin):
 
 ```toml
 id = "my-doc"
 cmd = ["typst", "compile", "--root", "{dir}", "{file}", "{out}/{stem}.pdf"]
 artifact = "{out}/{stem}.pdf"
-# optional: log file (parsed into structured diagnostics)
 # log = "{out}/{stem}.log"
-# optional: redirect stdout to a file (for example groff)
 # stdout = "{out}/{stem}.pdf"
-# optional: build timeout in seconds (the settings page timeout takes precedence)
 # timeout_secs = 180
-# optional: persistent watch command (continuous mode)
 # watch = true
 ```
 
-Placeholders: `{file}` absolute path, `{name}` file name, `{stem}` stem, `{dir}` directory, `{out}` output directory (`<dir>/.koine`).
+Placeholders: `{file}` absolute path, `{name}` file name, `{stem}` stem,
+`{dir}` directory, `{out}` output directory (`<dir>/.koine`).
+
+## Updates
+
+Release manifests use schema 2 and are generated with
+`tools/make-update-manifest.py`; each release serves a `latest.json` asset with
+stable and unstable channels. Downloads are capped at 256 MiB, checked against
+SHA-256, and applied after the app exits. Development builds show the source
+update command instead of installing. For local testing, development builds
+accept `KOINE_UPDATE_INDEX_URL`, `KOINE_UPDATE_PREFIX`,
+`KOINE_UPDATE_RELEASE_PAGE` and `KOINE_PACKAGE_KIND` environment overrides.
+
+## Contributing
+
+Issues and pull requests are welcome. Please keep source files and comments
+ASCII-only, add UI strings to both locale files with `t("key")` or
+`data-i18n="key"`, and verify changes in the running application.
 
 ## License
 
-BSD-2-Clause, see `LICENSE`.
+Koine is released under the [BSD 2-Clause License](LICENSE). Third-party
+components, fonts, icons and other assets keep their own licenses; the
+in-application About page lists the bundled credits.
