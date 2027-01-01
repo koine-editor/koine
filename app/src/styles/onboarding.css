@@ -1,0 +1,474 @@
+/* First-run onboarding */
+
+.onboarding {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: flex;
+  background: #0d0d0d;
+  color: var(--fg);
+  font-family: var(--ui-font);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.ob-window {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-columns: 256px minmax(0, 1fr);
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.ob-rail {
+  background: var(--pane);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  padding: 28px 22px 22px;
+  min-height: 0;
+  overflow: auto;
+}
+
+.ob-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 2px 2px 28px;
+}
+
+.ob-brand-logo {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+}
+
+.ob-brand-name {
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.ob-brand-sub {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-top: 3px;
+}
+
+.ob-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 6px;
+}
+
+.ob-step-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 10px 11px 10px;
+  margin-left: -12px;
+  border-left: 2px solid transparent;
+  color: var(--muted);
+}
+
+.ob-step-num {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+  border: 1px solid var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--ob-mono, ui-monospace);
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.ob-step-label {
+  font-size: 13px;
+}
+
+.ob-step-desc {
+  font-size: 11px;
+  color: var(--muted);
+  opacity: 0.72;
+  margin-top: 1px;
+}
+
+.ob-step-row.done .ob-step-num {
+  color: #42be65;
+}
+
+.ob-step-row.active {
+  color: var(--fg);
+  background: var(--bg);
+  border-left-color: var(--accent);
+}
+
+.ob-step-row.active .ob-step-num {
+  border-color: var(--accent);
+  color: var(--accent-fg);
+  background: var(--accent);
+  font-weight: 600;
+}
+
+.ob-step-row.active .ob-step-label {
+  font-weight: 600;
+}
+
+.ob-step-row.active .ob-step-desc {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.ob-rail-foot {
+  margin-top: auto;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.65;
+}
+
+.ob-rail-foot p {
+  margin: 0;
+}
+
+.ob-mono {
+  display: block;
+  margin-top: 10px;
+  font-family: "Koine IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.ob-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.ob-topbar {
+  height: 46px;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 34px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.ob-crumb {
+  font-family: "Koine IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  font-size: 10.5px;
+}
+
+.ob-text-btn {
+  color: var(--muted);
+  padding: 4px 2px;
+  font-size: 11.5px;
+}
+
+.ob-text-btn:hover {
+  color: var(--fg);
+}
+
+.ob-screen {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 24px 42px 16px;
+  display: flex;
+  flex-direction: column;
+}
+
+.ob-heading {
+  max-width: 880px;
+}
+
+.ob-kicker {
+  font-family: "Koine IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  color: var(--accent);
+  text-transform: uppercase;
+  margin-bottom: 9px;
+}
+
+.ob-heading h1 {
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.2px;
+  line-height: 1.22;
+  margin: 0 0 7px;
+}
+
+.ob-lede {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.65;
+  max-width: 720px;
+}
+
+.ob-flex {
+  flex: 1 1 auto;
+  min-height: 16px;
+}
+
+.ob-foot {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ob-foot-info {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.ob-foot-info strong {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.ob-btn {
+  height: 36px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 12.5px;
+  white-space: nowrap;
+  flex: 0 0 auto;
+  border-radius: var(--radius, 0);
+}
+
+.ob-btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+  font-weight: 600;
+}
+
+.ob-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.ob-btn:disabled {
+  opacity: 0.42;
+}
+
+.ob-btn-secondary {
+  border-color: var(--muted);
+  color: var(--fg);
+  background: transparent;
+}
+
+.ob-btn-secondary:hover {
+  background: var(--hover);
+}
+
+.ob-btn-ghost {
+  color: var(--muted);
+  padding: 0 8px;
+}
+
+.ob-btn-ghost:hover {
+  color: var(--fg);
+}
+
+.ob-arrow {
+  font-size: 13px;
+}
+
+.ob-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 26px;
+  max-width: 440px;
+}
+
+.ob-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 12px 14px;
+  background: var(--pane);
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 0);
+}
+
+.ob-field-label {
+  font-size: 13px;
+  color: var(--fg);
+}
+
+.ob-field .custom-select-button {
+  min-width: 180px;
+}
+
+.ob-select {
+  min-width: 180px;
+  max-width: 240px;
+  height: var(--control-height);
+  padding: 0 8px;
+  font: inherit;
+  font-size: 1rem;
+  color: var(--fg);
+  background: var(--pane);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.ob-select:hover {
+  border-color: var(--muted);
+}
+
+.ob-state-box {
+  margin-top: 24px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  background: var(--pane);
+  color: var(--muted);
+  max-width: 720px;
+  border-radius: var(--radius, 0);
+}
+
+.ob-state-box p {
+  margin: 0 0 12px;
+}
+
+.ob-state-error {
+  border-color: var(--warn);
+  color: var(--fg);
+}
+
+.ob-lang-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 24px;
+  max-width: 920px;
+}
+
+.ob-lang-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  width: 100%;
+  padding: 15px 15px 14px;
+  background: var(--pane);
+  border: 1px solid var(--border);
+  position: relative;
+  text-align: left;
+  color: var(--fg);
+  border-radius: var(--radius, 0);
+}
+
+.ob-lang-card:hover {
+  border-color: var(--muted);
+}
+
+.ob-lang-card.selected {
+  border-color: var(--accent);
+  background: var(--hover);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.ob-lang-icon {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 auto;
+  border-radius: var(--radius);
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+}
+
+.ob-lang-icon img {
+  width: 42px;
+  height: 42px;
+  display: block;
+}
+
+.ob-lang-copy {
+  min-width: 0;
+  flex: 1;
+  padding-right: 22px;
+  display: flex;
+  flex-direction: column;
+}
+
+.ob-lang-name {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ob-installed {
+  font-size: 10px;
+  font-weight: 400;
+  font-family: "Koine IBM Plex Mono", ui-monospace, monospace;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  padding: 0 5px;
+}
+
+.ob-lang-ext {
+  display: block;
+  font-family: "Koine IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10.5px;
+  color: var(--muted);
+  margin-top: 3px;
+}
+
+.ob-lang-desc {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 5px;
+  line-height: 1.55;
+}
+
+.ob-check-mark {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: transparent;
+}
+
+.ob-lang-card.selected .ob-check-mark {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+}
+

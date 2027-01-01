@@ -36,7 +36,7 @@
   color: var(--fg);
   background: transparent;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius);
 }
 
 .doc-tab-button:hover,
@@ -56,7 +56,7 @@
   font-weight: 600;
   color: var(--accent);
   background: var(--hover);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 
 .doc-tab-caret {
@@ -78,7 +78,7 @@
   padding: 4px;
   background: var(--pane);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
 
@@ -86,7 +86,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
 }
 
 .doc-tab-row:hover,
@@ -117,7 +117,7 @@
   font-weight: 600;
   color: var(--accent);
   background: var(--pane);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 
 .doc-tab-close {
@@ -129,7 +129,7 @@
   color: var(--muted);
   background: transparent;
   border: none;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
 }
 
 .doc-tab-close:hover {
@@ -150,7 +150,7 @@
   color: var(--fg);
   background: transparent;
   border: none;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
 }
 
 .doc-tab-action:hover {

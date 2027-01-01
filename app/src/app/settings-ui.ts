@@ -11,7 +11,7 @@ import { Presenter } from "../present";
 import { editorThemeExtensions } from "../editor-themes";
 import { SYMBOL_CATEGORIES, findSymbol, type SymbolItem } from "../symbols";
 import { enhanceSelects, refreshSelects, resetSelect } from "../selects";
-import { applyTranslations, setLocale, t, type Locale } from "../i18n";
+import { applyTranslations, resolveLocale, setLocale, t, type LocaleSetting } from "../i18n";
 import { ABOUT_LICENSE, CREDIT_GROUPS } from "../about";
 import { completionResult, syntaxExtension, type PluginSyntax } from "../syntax";
 import { $, aboutUpdate, buildSummary, settingAutoBuild, settingAutoShowLog, settingBuildTimeout, settingCursorWidth, settingFontFamily, settingFontSize, settingHighlightLine, settingLineHeight, settingLineWrap, settingLocale, settingPdfBg, settingPdfZoom, settingShowLineNumbers, settingStartup, settingTabSize, settingTheme, settingUiFont, settingUiFontSize, settingUiStyle, settingUpdateChannel, settingsBackdrop, settingsCloseBtn, settingsEmpty, settingsNav, settingsPageTitle, settingsPages, settingsSearch, uiStyleRemoveBtn } from "./dom";
@@ -34,6 +34,7 @@ export const SETTINGS_PAGE_TITLES: Record<string, string> = {
   preview: "settings.preview",
   build: "settings.groupBuild",
   plugins: "settings.plugins",
+  developer: "settings.developer",
   about: "settings.about",
 };
 
@@ -178,7 +179,10 @@ export function updateSettingsFromControls() {
     settingTheme.value === "light" || settingTheme.value === "dark"
       ? settingTheme.value
       : "system";
-  const nextLocale: Locale = settingLocale.value === "en" ? "en" : "zh-CN";
+  const nextLocale: LocaleSetting =
+    settingLocale.value === "system" || settingLocale.value === "en"
+      ? settingLocale.value
+      : "zh-CN";
   const localeChanged = nextLocale !== settings.locale;
   settings.locale = nextLocale;
   settings.startup = settingStartup.value === "last" ? "last" : "none";
@@ -231,7 +235,7 @@ export function updateSettingsFromControls() {
 }
 
 export function applyLocale() {
-  setLocale(settings.locale);
+  setLocale(resolveLocale(settings.locale));
   applyTranslations();
   updateTitle();
   renderProfileOptions();

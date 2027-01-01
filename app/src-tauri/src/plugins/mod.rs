@@ -1,5 +1,6 @@
 use crate::paths;
 use crate::plugin_lua::{BuildCtx, BuildSpec, PluginRuntime};
+use crate::plugin_lua_ext::PanelDescriptor;
 use crate::plugin_package::{
     check_api, collect_plugin_files, load_completions, load_icon, load_syntax, load_toml_file,
     parse_manifest_text,
@@ -11,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 const UPDATE_MANIFEST_LIMIT: u64 = 1024 * 1024;
@@ -68,6 +69,7 @@ pub struct PluginInfo {
     pub capabilities: Vec<String>,
     pub hooks: PluginHooks,
     pub outline: Vec<crate::plugin_package::OutlineRule>,
+    pub related: Vec<crate::plugin_package::RelatedRule>,
     pub settings: Vec<SettingView>,
     pub completion: Vec<CompletionItem>,
     pub icon: Option<String>,
@@ -115,7 +117,8 @@ struct PluginEntry {
     trusted: bool,
     loaded: bool,
     load_error: Option<String>,
-    runtime: Option<PluginRuntime>,
+    runtime: Option<Arc<Mutex<PluginRuntime>>>,
+    panels: Vec<PanelDescriptor>,
     has_build: bool,
     has_format: bool,
     has_symbol: bool,
@@ -253,6 +256,7 @@ fn placeholder_entry(dir: &Path, source: &'static str, error: String) -> PluginE
         },
         settings: Vec::new(),
         outline: Vec::new(),
+        related: Vec::new(),
         update: None,
         syntax: None,
     };
@@ -267,6 +271,7 @@ fn placeholder_entry(dir: &Path, source: &'static str, error: String) -> PluginE
         loaded: false,
         load_error: Some(error),
         runtime: None,
+        panels: Vec::new(),
         has_build: false,
         has_format: false,
         has_symbol: false,
@@ -347,6 +352,7 @@ fn load_entry(
         loaded: false,
         load_error: None,
         runtime: None,
+        panels: Vec::new(),
         has_build: false,
         has_format: false,
         has_symbol: false,
@@ -361,7 +367,8 @@ fn load_entry(
                 entry.has_build = runtime.has_build();
                 entry.has_format = runtime.has_format();
                 entry.has_symbol = runtime.has_symbol();
-                entry.runtime = Some(runtime);
+                entry.panels = runtime.panels();
+                entry.runtime = Some(Arc::new(Mutex::new(runtime)));
                 entry.loaded = true;
             }
             Err(error) => {
@@ -404,6 +411,11 @@ fn reload() {
     if let Ok(mut guard) = registry().lock() {
         guard.entries = entries;
     }
+}
+
+pub fn reload_now() -> Vec<PluginInfo> {
+    reload();
+    plugins_list()
 }
 
 fn info_from_entry(entry: &PluginEntry) -> PluginInfo {
@@ -457,6 +469,7 @@ fn info_from_entry(entry: &PluginEntry) -> PluginInfo {
             symbol: entry.has_symbol,
         },
         outline: entry.manifest.outline.clone(),
+        related: entry.manifest.related.clone(),
         settings,
         completion: entry.completions.clone(),
         icon: entry.icon.clone(),
@@ -511,12 +524,16 @@ fn save_trust(store: &TrustStore) -> Result<(), String> {
 }
 
 
+mod catalog;
 mod commands;
+mod panel;
 mod updates;
 mod watch;
 #[cfg(test)]
 mod tests;
 
+pub use catalog::*;
 pub use commands::*;
+pub use panel::*;
 pub use updates::*;
 pub use watch::watch;

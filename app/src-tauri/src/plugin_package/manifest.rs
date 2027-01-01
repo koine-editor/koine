@@ -4,7 +4,18 @@ use super::{
     check_api, validate_relative_path, validate_update_url, ManifestFile, SettingValue,
 };
 
-const CAPABILITIES: &[&str] = &["build", "settings.own", "language", "synctex"];
+const CAPABILITIES: &[&str] = &[
+    "build",
+    "settings.own",
+    "language",
+    "synctex",
+    "network.http",
+    "document.read",
+    "document.write",
+    "ui.panel",
+    "ui.notify",
+    "data.own",
+];
 
 pub fn validate_manifest(manifest: &ManifestFile) -> Result<(), String> {
     let meta = &manifest.plugin;
@@ -33,7 +44,7 @@ pub fn validate_manifest(manifest: &ManifestFile) -> Result<(), String> {
     for capability in &meta.capabilities {
         if !CAPABILITIES.contains(&capability.as_str()) {
             return Err(format!(
-                "plugin '{id}': unknown capability '{capability}' (known: build, settings.own, language, synctex)"
+                "plugin '{id}': unknown capability '{capability}' (known: build, settings.own, language, synctex, network.http, document.read, document.write, ui.panel, ui.notify, data.own)"
             ));
         }
     }
@@ -137,6 +148,31 @@ pub fn validate_manifest(manifest: &ManifestFile) -> Result<(), String> {
     for rule in &manifest.outline {
         regex::Regex::new(&rule.pattern)
             .map_err(|e| format!("plugin '{id}': invalid outline pattern: {e}"))?;
+    }
+    if manifest.related.len() > 64 {
+        return Err(format!("plugin '{id}': has too many related-file rules"));
+    }
+    for rule in &manifest.related {
+        regex::Regex::new(&rule.pattern)
+            .map_err(|e| format!("plugin '{id}': invalid related-file pattern: {e}"))?;
+        if rule.target_group == 0 {
+            return Err(format!("plugin '{id}': related-file target_group must be at least 1"));
+        }
+        if rule.prefix_group == Some(0) {
+            return Err(format!("plugin '{id}': related-file prefix_group must be at least 1"));
+        }
+        if let Some(extension) = &rule.extension {
+            if extension.is_empty()
+                || extension.len() > 16
+                || !extension
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+            {
+                return Err(format!(
+                    "plugin '{id}': related-file extension '{extension}' is invalid"
+                ));
+            }
+        }
     }
     if let Some(completion) = &meta.completion {
         if !validate_relative_path(completion) {

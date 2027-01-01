@@ -13,7 +13,7 @@
   color: var(--fg);
   background: var(--pane);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius);
   cursor: pointer;
 }
 
@@ -28,7 +28,7 @@
   color: var(--fg);
   background: var(--pane);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius);
   word-break: break-word;
 }
 
@@ -49,7 +49,7 @@
   font-size: 0.9615rem;
   color: var(--muted);
   border: 1px dashed var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
 }
 
 .plugin-card {
@@ -59,7 +59,7 @@
   padding: 12px 14px;
   background: var(--editor-bg);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
 }
 
 .plugin-head {
@@ -97,7 +97,7 @@
   line-height: 16px;
   color: var(--muted);
   background: var(--hover);
-  border-radius: 9px;
+  border-radius: var(--radius);
   white-space: nowrap;
 }
 
@@ -144,7 +144,7 @@
   margin: 0;
   appearance: none;
   -webkit-appearance: none;
-  border-radius: 9px;
+  border-radius: var(--radius-pill);
   background: var(--border);
   cursor: pointer;
   transition: background-color 150ms ease;
@@ -228,7 +228,7 @@
   padding: 4px 10px;
   font-size: 0.9231rem;
   color: var(--muted);
-  border-radius: 6px;
+  border-radius: var(--radius);
 }
 
 .plugin-tab.active {
@@ -244,7 +244,7 @@
   text-align: center;
   color: var(--accent-fg);
   background: var(--accent);
-  border-radius: 8px;
+  border-radius: var(--radius);
 }
 
 .plugin-tab-page {
@@ -264,7 +264,7 @@
   font-weight: 600;
   color: var(--fg);
   background: var(--hover);
-  border-radius: 8px;
+  border-radius: var(--radius);
 }
 
 .plugin-card-head {
@@ -336,7 +336,7 @@
   padding: 2px 14px;
   background: var(--editor-bg);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
 }
 
 .plugin-settings-form .setting-row {
@@ -385,7 +385,7 @@
   padding: 10px 12px;
   background: var(--editor-bg);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
 }
 
 .plugin-update-head {

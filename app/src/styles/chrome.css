@@ -34,7 +34,7 @@
   padding: 4px;
   background: var(--pane);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
 
@@ -44,7 +44,7 @@
   font-size: 1rem;
   color: var(--fg);
   border: none;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
 }
 
 .header-popup button:hover {

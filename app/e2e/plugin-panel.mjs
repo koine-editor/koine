@@ -1,0 +1,104 @@
+export async function testPluginPanel(client, waitFor) {
+  const evaluate = (expression) => client.evaluate(expression);
+  const click = (selector) => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+
+  await waitFor(
+    client,
+    "rightmost plugin panel visible",
+    `document.querySelector("#plugin-sidebar")?.hidden === false
+      && document.querySelector("#toggle-plugins")?.hidden === false
+      && document.querySelector("#plugin-sidebar .plugin-panel-tab")?.textContent === "Demo AI"
+      && document.querySelector("#plugin-panel-content")?.textContent?.includes("Panel ready")
+      && document.querySelectorAll("#plugin-sidebar .plugin-panel-tab").length === 2`,
+  );
+  const layout = await evaluate(`(() => {
+    const preview = document.querySelector("#preview-pane").getBoundingClientRect();
+    const plugin = document.querySelector("#plugin-sidebar").getBoundingClientRect();
+    return { previewRight: preview.right, pluginLeft: plugin.left, pluginRight: plugin.right, width: innerWidth };
+  })()`);
+  if (layout.pluginLeft < layout.previewRight - 1 || layout.pluginRight > layout.width + 1) {
+    throw new Error(`plugin panel is not to the right of preview: ${JSON.stringify(layout)}`);
+  }
+  await evaluate(`Array.from(document.querySelectorAll(".plugin-panel-tab")).find((tab) => tab.textContent === "Tools").click()`);
+  await waitFor(
+    client,
+    "shared feature plugin panel",
+    `document.querySelector("#plugin-panel-content")?.textContent?.includes("Feature plugin panel shared in the same sidebar") === true
+      && document.querySelector(".plugin-panel-fields")?.textContent?.includes("demo.demo") === true
+      && document.querySelector(".plugin-panel-list")?.textContent?.includes("notes.txt") === true
+      && document.querySelector(".plugin-panel-heading")?.textContent === "Options"`,
+  );
+  await evaluate(`Array.from(document.querySelectorAll(".plugin-panel-tab")).find((tab) => tab.textContent === "Demo AI").click()`);
+  await waitFor(
+    client,
+    "chat panel active again",
+    `document.querySelector("#plugin-panel-content")?.textContent?.includes("Panel ready") === true
+      && document.querySelector("#plugin-panel-content .plugin-panel-chip")?.textContent === "Preset"
+      && document.querySelector("#plugin-panel-content .plugin-panel-input-hint") !== null`,
+  );
+  await evaluate(`(() => {
+    const input = document.querySelector(".plugin-panel-input");
+    input.value = "Hello";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  })()`);
+  await click(".plugin-panel-send");
+  await waitFor(
+    client,
+    "plugin panel chat reply",
+    `document.querySelector("#plugin-panel-content")?.textContent?.includes("Echo: Hello") === true
+      && document.querySelector("#plugin-panel-content .plugin-panel-markdown strong")?.textContent === "Hello"
+      && document.querySelector("#plugin-panel-content .plugin-panel-message.user")?.textContent?.includes("Hello") === true
+      && document.querySelector("#plugin-panel-content .plugin-panel-copy") !== null`,
+  );
+  await evaluate(`Array.from(document.querySelectorAll(".plugin-panel-chip")).find((btn) => btn.textContent === "Preset").click()`);
+  await waitFor(
+    client,
+    "plugin panel preset reply",
+    `document.querySelector("#plugin-panel-content")?.textContent?.includes("Preset reply") === true`,
+  );
+  await evaluate(`(() => {
+    const input = document.querySelector(".plugin-panel-input");
+    input.value = "change something";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  })()`);
+  await click(".plugin-panel-send");
+  await waitFor(
+    client,
+    "plugin panel diff block",
+    `document.querySelector("#plugin-panel-content .plugin-panel-diff")?.textContent?.includes("old") === true
+      && Array.from(document.querySelectorAll(".plugin-panel-button")).some((btn) => btn.textContent === "Apply changes")`,
+  );
+  await evaluate(`Array.from(document.querySelectorAll(".plugin-panel-button")).find((btn) => btn.textContent === "Apply changes").click()`);
+  await waitFor(
+    client,
+    "plugin panel change applied",
+    `document.querySelector("#plugin-panel-content")?.textContent?.includes("Applied.") === true
+      && !document.querySelector("#plugin-panel-content .plugin-panel-diff")`,
+  );
+  await click("#plugin-panel-close");
+  await waitFor(client, "plugin panel closed", `document.querySelector("#plugin-sidebar")?.hidden === true && document.querySelector("#plugin-resizer")?.hidden === true`);
+  await click("#toggle-plugins");
+  await waitFor(client, "plugin panel reopened", `document.querySelector("#plugin-sidebar")?.hidden === false`);
+  await click("#plugin-panel-close");
+  await waitFor(client, "plugin panel closed again", `document.querySelector("#plugin-sidebar")?.hidden === true`);
+  await evaluate(`window.__KOINE_E2E_EMIT__("plugin-open-settings", { pluginId: "demo" })`);
+  await waitFor(
+    client,
+    "plugin settings panel opened in Settings",
+    `document.querySelector("#settings-backdrop")?.hidden === false
+      && document.querySelector('.settings-page[data-page="plugins"]')?.hidden === false
+      && document.querySelector("#plugin-settings-view")?.hidden === false`,
+  );
+  const radii = await evaluate(`(() => ({
+    dialog: getComputedStyle(document.querySelector("#settings-dialog")).borderRadius,
+    tab: getComputedStyle(document.querySelector(".plugin-tab.active")).borderRadius,
+    form: getComputedStyle(document.querySelector(".plugin-settings-form")).borderRadius,
+    mark: getComputedStyle(document.querySelector(".plugin-mark")).borderRadius,
+  }))()`);
+  if (Object.values(radii).some((value) => value !== "0px")) {
+    throw new Error(`settings surfaces keep hardcoded rounded corners: ${JSON.stringify(radii)}`);
+  }
+  await evaluate(`document.querySelector('#settings-nav button[data-page="appearance"]').click()`);
+  await click("#settings-done");
+  await waitFor(client, "settings closed after plugin settings", `document.querySelector("#settings-backdrop")?.hidden === true`);
+}

@@ -103,7 +103,7 @@
   color: var(--warn);
   background: var(--pane);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
 }
 
 .about-subhead {
@@ -125,7 +125,7 @@
   color: var(--fg);
   background: var(--pane);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius);
   cursor: pointer;
 }
 
@@ -159,7 +159,7 @@
   overflow: hidden;
   background: var(--editor-bg);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
 }
 
 .about-credit-item {
@@ -281,7 +281,7 @@
   color: var(--fg);
   background: var(--pane);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
   user-select: text;
 }
 
@@ -316,7 +316,7 @@
   height: 8px;
   overflow: hidden;
   background: var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
 }
 
 .update-progress-track > span {

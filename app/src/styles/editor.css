@@ -67,7 +67,7 @@
 #welcome code {
   padding: 1px 5px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--shortcuts);
   font-size: 0.8462rem;
 }
@@ -104,7 +104,7 @@
   color: var(--fg);
   background: var(--pane);
   border: 1px solid var(--border);
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
 }
 
 #page-total {
@@ -190,7 +190,7 @@
   height: 24px;
   padding: 0 9px;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--muted);
   font: inherit;
@@ -290,7 +290,7 @@
 .chip {
   margin-right: 8px;
   padding: 2px 9px;
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: var(--hover);
   color: var(--muted);
   font-size: 0.8462rem;

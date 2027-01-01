@@ -4,6 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { build, cdp, findChrome, freePort, serve, waitFor } from "./harness.mjs";
+import { testOnboarding } from "./onboarding.mjs";
+import { testDeveloper } from "./developer.mjs";
+import { testPluginPanel } from "./plugin-panel.mjs";
 
 async function main() {
   build();
@@ -36,8 +39,36 @@ async function main() {
       "demo document",
       `document.querySelector(".cm-content")?.textContent?.includes("@alpha 42") === true`,
     );
+    await testOnboarding(client, waitFor);
+    await testDeveloper(client, waitFor);
+    await testPluginPanel(client, waitFor);
     const title = await client.evaluate(`document.title`);
     if (!title.includes("demo.demo")) throw new Error(`unexpected title: ${title}`);
+    await client.evaluate(`document.querySelector('.sidebar-tabs button[data-tab="files"]').click()`);
+    await waitFor(
+      client,
+      "related files list",
+      `(() => {
+        const rows = Array.from(document.querySelectorAll(".files-item"));
+        return rows.length === 2
+          && rows[0].textContent === "demo.demo"
+          && rows[0].classList.contains("active")
+          && rows[1].textContent === "extra.demo";
+      })()`,
+    );
+    await client.evaluate(`document.querySelectorAll(".files-item")[1].click()`);
+    await waitFor(
+      client,
+      "related file opened",
+      `document.title.includes("extra.demo")
+        && document.querySelectorAll(".files-item").length === 1
+        && document.querySelector(".files-item")?.textContent === "extra.demo"`,
+    );
+    await client.evaluate(`document.querySelector("#doc-tab-button").click()`);
+    await waitFor(client, "doc switcher open", `document.querySelector("#doc-tab-popup")?.hidden === false`);
+    await client.evaluate(`Array.from(document.querySelectorAll(".doc-tab-open")).find((btn) => btn.textContent.includes("demo.demo"))?.click()`);
+    await waitFor(client, "doc switched back", `document.title.includes("demo.demo") && document.querySelector("#doc-tab-popup")?.hidden === true`);
+    await client.evaluate(`document.querySelector('.sidebar-tabs button[data-tab="outline"]').click()`);
     const zoomLock = await client.evaluate(`(() => {
       const wheel = new WheelEvent("wheel", { deltaY: -120, ctrlKey: true, cancelable: true, bubbles: true });
       window.dispatchEvent(wheel);
@@ -524,7 +555,7 @@ async function main() {
     await client.evaluate(`document.querySelector('#view-modes button[data-mode="split"]').click()`);
     await waitFor(client, "split mode restored", `document.querySelector("#workspace").dataset.mode === "split"`);
     if (client.errors.length) throw new Error(`browser errors: ${client.errors.join(" | ")}`);
-    console.log("e2e: ok (open document, plugin syntax, completion, settings, explicit trust, HTML and terminal previews)");
+    console.log("e2e: ok (onboarding, developer bridge, rightmost plugin panel, open document, plugin syntax, completion, settings, custom accent, explicit trust, HTML and terminal previews)");
   } finally {
     client?.close();
     chrome.kill("SIGKILL");

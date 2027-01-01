@@ -141,7 +141,7 @@ body.build-collapse-armed .collapse-guide {
   padding: 5px 12px;
   font-size: 0.9231rem;
   color: var(--muted);
-  border-radius: 6px 6px 0 0;
+  border-radius: var(--radius) var(--radius) 0 0;
 }
 
 .sidebar-tabs button.active {
@@ -159,7 +159,7 @@ body.build-collapse-armed .collapse-guide {
   min-width: 16px;
   height: 16px;
   padding: 0 4px;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--danger);
   color: #fff;
   font-size: 0.7692rem;
@@ -196,7 +196,7 @@ body.build-collapse-armed .collapse-guide {
   padding: 4px 8px;
   text-align: left;
   font-size: 0.9615rem;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -204,6 +204,49 @@ body.build-collapse-armed .collapse-guide {
 
 .outline-item:hover {
   background: var(--hover);
+}
+
+.files-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.files-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 8px;
+  text-align: left;
+  font-size: 0.9615rem;
+  color: var(--fg);
+  border-radius: var(--radius-sm);
+}
+
+.files-item:hover {
+  background: var(--hover);
+}
+
+.files-item.active {
+  background: var(--hover);
+  font-weight: 600;
+}
+
+.files-item-icon {
+  display: inline-flex;
+  color: var(--muted);
+  flex: none;
+}
+
+.files-item-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .empty {
@@ -226,7 +269,7 @@ body.build-collapse-armed .collapse-guide {
   line-height: 1.45;
   background: var(--pane);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius);
   word-break: break-word;
 }
 
@@ -267,7 +310,7 @@ body.build-collapse-armed .collapse-guide {
   color: var(--fg);
   background: var(--pane);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius);
 }
 
 .stats-grid {

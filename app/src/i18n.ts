@@ -2,6 +2,7 @@ import zh from "./locales/zh-CN.json";
 import en from "./locales/en.json";
 
 export type Locale = "zh-CN" | "en";
+export type LocaleSetting = "system" | Locale;
 
 export const LOCALES: { id: Locale; labelKey: string }[] = [
   { id: "zh-CN", labelKey: "settings.langZh" },
@@ -17,6 +18,10 @@ let currentLocale: Locale = "zh-CN";
 
 export function detectLocale(): Locale {
   return navigator.language.toLowerCase().startsWith("zh") ? "zh-CN" : "en";
+}
+
+export function resolveLocale(setting: LocaleSetting): Locale {
+  return setting === "system" ? detectLocale() : setting;
 }
 
 export function setLocale(locale: Locale) {

@@ -3,13 +3,20 @@
 mod build;
 mod build_preview;
 mod build_run;
+mod dev_bridge;
 mod log_parser;
 mod native_dialog;
 mod paths;
+mod plugin_diff;
+mod plugin_host;
 mod plugin_lua;
+mod plugin_lua_build;
+mod plugin_lua_ext;
+mod plugin_lua_net;
 mod plugin_package;
 mod plugins;
 mod synctex;
+mod tools;
 mod ui_themes;
 mod update;
 mod watch;
@@ -192,8 +199,11 @@ fn build_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
 
 fn main() {
     tauri::Builder::default()
+        .manage(dev_bridge::DevBridge::default())
         .setup(|app| {
+            plugin_host::set_app(app.handle().clone());
             plugins::init();
+            dev_bridge::start_if_enabled(app.handle().clone());
             build_main_window(&app.handle())?;
             plugins::watch(app.handle().clone());
             ui_themes::watch(app.handle().clone());
@@ -211,6 +221,12 @@ fn main() {
             app_version,
             app_quit,
             open_url,
+            dev_bridge::dev_bridge_status,
+            dev_bridge::dev_bridge_set_developer_mode,
+            dev_bridge::dev_bridge_enable,
+            dev_bridge::dev_bridge_disable,
+            dev_bridge::dev_bridge_revoke,
+            dev_bridge::dev_bridge_respond,
             update::update_check,
             update::update_install,
             update::update_cancel,
@@ -239,8 +255,14 @@ fn main() {
             plugins::plugin_set_setting,
             plugins::plugin_check_update,
             plugins::plugin_update,
+            plugins::plugin_catalog,
+            plugins::plugin_catalog_install,
+            tools::probe_tools,
             plugins::plugin_format,
-            plugins::plugin_symbol
+            plugins::plugin_symbol,
+            plugins::plugin_panels_list,
+            plugins::plugin_panel_render,
+            plugins::plugin_panel_command
         ])
         .run(tauri::generate_context!())
         .expect("error while running Koine");

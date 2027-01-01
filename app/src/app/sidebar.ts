@@ -32,6 +32,7 @@ import { view } from "./editor";
 import { applySplit } from "./layout";
 import { activePlugin } from "./profile";
 import { build } from "./build";
+import { renderFiles } from "./files-panel";
 
 export function setDocumentOpen(open: boolean) {
   saveBtn.disabled = !open;
@@ -66,7 +67,7 @@ export function switchTab(tab: Tab) {
   document
     .querySelectorAll<HTMLButtonElement>(".sidebar-tabs button[data-tab]")
     .forEach((btn) => btn.classList.toggle("active", btn.dataset.tab === tab));
-  for (const t of ["outline", "symbols", "stats"] as const) {
+  for (const t of ["files", "outline", "symbols", "stats"] as const) {
     $(`#tab-${t}`).hidden = t !== tab;
   }
   toggleSymbolsBtn.classList.toggle("active", state.sidebarVisible && tab === "symbols");
@@ -98,6 +99,7 @@ export function scheduleAnalysis() {
 export function runAnalysis() {
   const text = view.state.doc.toString();
   renderOutline(parseOutline(text, activePlugin(state.currentPath)?.outline ?? []));
+  renderFiles(text);
   const stats = computeStats(text);
   statLines.textContent = String(stats.lines);
   statWords.textContent = String(stats.words);

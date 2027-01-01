@@ -15,7 +15,7 @@ import { applyTranslations, setLocale, t, type Locale } from "../i18n";
 import { ABOUT_LICENSE, CREDIT_GROUPS } from "../about";
 import { completionResult, syntaxExtension, type PluginSyntax } from "../syntax";
 import { $, accentSwatches, editorPane, previewPane, settingFontSize, settingUiFontSize, sidebar, workspace } from "./dom";
-import { ACCENTS, DEFAULT_SETTINGS, PDF_BACKGROUNDS, accentForeground, clampFloat, clampNumber, isHexAccent, isPresetAccent, persistSettings, settings } from "./settings";
+import { DEFAULT_SETTINGS, PDF_BACKGROUNDS, accentForeground, clampFloat, clampNumber, isHexAccent, normalizeAccent, persistSettings, settings } from "./settings";
 import { state } from "./state";
 import { setStatus } from "./ui";
 import { applyEditorExtensions, resolvedTheme } from "./editor";
@@ -209,13 +209,9 @@ export function applyVisualSettings() {
   if (isHexAccent(settings.accent)) {
     root.style.setProperty("--accent", settings.accent);
     root.style.setProperty("--accent-fg", accentForeground(settings.accent));
-  } else if (settings.accent === "blue") {
+  } else {
     root.style.removeProperty("--accent");
     root.style.removeProperty("--accent-fg");
-  } else {
-    const accent = ACCENTS[settings.accent] ?? ACCENTS.blue;
-    root.style.setProperty("--accent", resolved === "dark" ? accent.dark : accent.light);
-    root.style.setProperty("--accent-fg", "#ffffff");
   }
   root.dataset.lineNumbers = settings.showLineNumbers ? "on" : "off";
   root.dataset.highlightLine = settings.highlightCurrentLine ? "on" : "off";
@@ -226,39 +222,25 @@ export function applyVisualSettings() {
   void viewer.applyDefaultZoom(settings.pdfZoom);
 }
 
-export const ACCENT_LABEL_KEYS: Record<string, string> = {
-  blue: "settings.accentBlue",
-  green: "settings.accentGreen",
-  purple: "settings.accentPurple",
-  orange: "settings.accentOrange",
-  red: "settings.accentRed",
-};
+const DEFAULT_ACCENTS: Record<string, string> = { light: "#2b6cb0", dark: "#4a8fd4" };
 
-export function presetAccentColor(key: string): string {
-  const accent = ACCENTS[key] ?? ACCENTS.blue;
-  return resolvedTheme() === "dark" ? accent.dark : accent.light;
+function defaultAccentColor(): string {
+  return resolvedTheme() === "dark" ? DEFAULT_ACCENTS.dark : DEFAULT_ACCENTS.light;
 }
 
 export function updateAccentSelection() {
-  accentSwatches
-    .querySelectorAll<HTMLButtonElement>("button.accent-swatch")
-    .forEach((btn) => {
-      const selected = btn.dataset.accent === settings.accent;
-      btn.classList.toggle("selected", selected);
-      btn.setAttribute("aria-pressed", String(selected));
-    });
-  const customWrap = accentSwatches.querySelector<HTMLElement>(".accent-swatch-custom");
-  const customInput = accentSwatches.querySelector<HTMLInputElement>("#setting-accent-custom");
-  if (customWrap && customInput) {
-    const customSelected = isHexAccent(settings.accent);
-    customWrap.classList.toggle("selected", customSelected);
-    customInput.value = customSelected ? settings.accent : presetAccentColor("blue");
-  }
+  const colorInput = accentSwatches.querySelector<HTMLInputElement>("#setting-accent-custom");
+  const hexInput = accentSwatches.querySelector<HTMLInputElement>("#setting-accent-hex");
+  const resetBtn = accentSwatches.querySelector<HTMLButtonElement>("#setting-accent-reset");
+  const value = isHexAccent(settings.accent) ? settings.accent : defaultAccentColor();
+  if (colorInput) colorInput.value = value;
+  if (hexInput && document.activeElement !== hexInput) hexInput.value = value;
+  if (resetBtn) resetBtn.disabled = !isHexAccent(settings.accent);
 }
 
 export function selectAccent(value: string) {
-  if (!isPresetAccent(value) && !isHexAccent(value)) return;
-  const normalized = isHexAccent(value) ? value.toLowerCase() : value;
+  const normalized = normalizeAccent(value);
+  if (!isHexAccent(normalized)) return;
   if (settings.accent === normalized) return;
   settings.accent = normalized;
   persistSettings();
@@ -268,28 +250,56 @@ export function selectAccent(value: string) {
 
 export function renderAccentSwatches() {
   accentSwatches.replaceChildren();
-  Object.keys(ACCENTS).forEach((key) => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "accent-swatch";
-    btn.dataset.accent = key;
-    const label = t(ACCENT_LABEL_KEYS[key] ?? "settings.accent");
-    btn.title = label;
-    btn.setAttribute("aria-label", label);
-    btn.style.background = presetAccentColor(key);
-    btn.addEventListener("click", () => selectAccent(key));
-    accentSwatches.appendChild(btn);
+  const colorLabel = document.createElement("label");
+  colorLabel.className = "accent-color-label";
+  const colorTitle = t("settings.accentCustom");
+  colorLabel.title = colorTitle;
+  const colorInput = document.createElement("input");
+  colorInput.type = "color";
+  colorInput.id = "setting-accent-custom";
+  colorInput.setAttribute("aria-label", colorTitle);
+  colorInput.addEventListener("input", () => {
+    selectAccent(colorInput.value);
+    const hexInput = accentSwatches.querySelector<HTMLInputElement>("#setting-accent-hex");
+    if (hexInput) hexInput.value = colorInput.value;
   });
-  const wrap = document.createElement("label");
-  wrap.className = "accent-swatch-custom";
-  const label = t("settings.accentCustom");
-  wrap.title = label;
-  const input = document.createElement("input");
-  input.type = "color";
-  input.id = "setting-accent-custom";
-  input.setAttribute("aria-label", label);
-  input.addEventListener("input", () => selectAccent(input.value));
-  wrap.appendChild(input);
-  accentSwatches.appendChild(wrap);
+  colorLabel.appendChild(colorInput);
+  accentSwatches.appendChild(colorLabel);
+
+  const hexInput = document.createElement("input");
+  hexInput.type = "text";
+  hexInput.id = "setting-accent-hex";
+  hexInput.className = "text-input accent-hex-input";
+  hexInput.maxLength = 7;
+  hexInput.spellcheck = false;
+  hexInput.placeholder = "#2b6cb0";
+  hexInput.setAttribute("aria-label", colorTitle);
+  const commitHex = () => {
+    const next = normalizeAccent(hexInput.value);
+    if (isHexAccent(next)) selectAccent(next);
+    else updateAccentSelection();
+  };
+  hexInput.addEventListener("change", commitHex);
+  hexInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      commitHex();
+      hexInput.blur();
+    }
+  });
+  accentSwatches.appendChild(hexInput);
+
+  const resetBtn = document.createElement("button");
+  resetBtn.type = "button";
+  resetBtn.id = "setting-accent-reset";
+  resetBtn.className = "small-btn";
+  resetBtn.textContent = t("settings.accentReset");
+  resetBtn.addEventListener("click", () => {
+    settings.accent = "";
+    persistSettings();
+    applyVisualSettings();
+    updateAccentSelection();
+  });
+  accentSwatches.appendChild(resetBtn);
   updateAccentSelection();
 }

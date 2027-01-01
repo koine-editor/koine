@@ -38,7 +38,7 @@ fn http_agent() -> ureq::Agent {
     ureq::Agent::new_with_config(config)
 }
 
-fn http_read(url: &str, limit: u64) -> Result<Vec<u8>, String> {
+pub(super) fn http_read(url: &str, limit: u64) -> Result<Vec<u8>, String> {
     validate_update_url(url)?;
     let mut response = http_agent()
         .get(url)

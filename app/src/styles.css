@@ -8,3 +8,7 @@
 @import "./styles/plugins.css";
 @import "./styles/documents.css";
 @import "./styles/about.css";
+@import "./styles/onboarding.css";
+@import "./styles/onboarding-guides.css";
+@import "./styles/developer.css";
+@import "./styles/plugin-panel.css";

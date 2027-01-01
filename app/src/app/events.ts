@@ -29,13 +29,18 @@ import { refreshTrustedKeys, renderPluginPage } from "./plugins-render";
 import { checkPluginUpdates, importPluginPackage, openPluginFolder, refreshPlugins, updateAllPlugins } from "./plugins-actions";
 import { cancelAppUpdate, checkAppUpdate, installAppUpdate, openAboutLink, renderUpdatePane, showAboutView } from "./about";
 import { applyLocale, closeSettings, openSettings, setSettingsPage, syncSettingsControls, updateSettingsFromControls, updateSettingsPageView } from "./settings-ui";
-import { closeDocTabPopup, closeOpenPopup, newFile, openDocTabPopup, openFile, openPath, renderDocTabList, renderRecentMenu, renderRootChoices, save, updateTitle } from "./docs";
+import { closeDocTabPopup, closeOpenPopup, newFile, openDocTabPopup, openFile, openPath, renderDocTabList, renderRecentMenu, renderRootChoices, save, switchDoc, updateTitle } from "./docs";
 import { chooseProfile, closeProfileMenu, openProfileMenu, profileOptions, updateProfileChip } from "./profile";
 import { hideBuildPanel, setDocumentOpen, setViewMode, showBuildPanel, switchTab, toggleRawOutput, toggleSidebar, toggleSymbols, updateCursorPos } from "./sidebar";
 import { build, cancelBuild, forwardSync, inverseSync, stopWatch } from "./build";
 import { applyFormat } from "./format";
 import { initWindow } from "./window";
 import { handleArtifactChanged, reloadActivePreview } from "./previews";
+import { initOnboarding, maybeStartOnboarding, openOnboarding } from "./onboarding";
+import { setFilesOpenHandler } from "./files-panel";
+import { initDevBridge } from "./dev-bridge";
+import { initDeveloperSettings } from "./developer";
+import { initPluginPanel, togglePluginPanel } from "./plugin-panel";
 
 export function initApp(): void {
   applyVisualSettings();
@@ -383,6 +388,10 @@ export function initApp(): void {
   $("#about-open-plugins").addEventListener("click", () =>
     void openAboutLink("https://github.com/koine-editor/koine-plugins"),
   );
+  $("#about-open-onboarding").addEventListener("click", () => {
+    closeSettings();
+    void openOnboarding(true);
+  });
   $("#about-open-credits").addEventListener("click", () => showAboutView("credits"));
   $("#about-open-license").addEventListener("click", () => showAboutView("license"));
   $("#about-credits-back").addEventListener("click", () => showAboutView("home"));
@@ -524,7 +533,22 @@ export function initApp(): void {
     } else if (e.key === "F3") {
       e.preventDefault();
       toggleSymbols();
+    } else if (e.key === "F4") {
+      e.preventDefault();
+      togglePluginPanel();
     }
+  });
+  document.addEventListener("koine-open-plugin-settings", (event) => {
+    const pluginId = (event as CustomEvent<{ pluginId?: string }>).detail?.pluginId;
+    openSettings();
+    setSettingsPage("plugins");
+    if (pluginId) {
+      state.pluginSettingsId = pluginId;
+      renderPluginPage();
+    }
+  });
+  void listen<{ pluginId: string }>("plugin-settings-changed", () => {
+    void refreshPlugins(false, false);
   });
   updateTitle();
   updateProfileChip();
@@ -532,7 +556,12 @@ export function initApp(): void {
   setDocumentOpen(false);
   switchTab("outline");
   enhanceSelects();
+  initDeveloperSettings();
+  initPluginPanel();
+  void initDevBridge();
   applyLocale();
+  setFilesOpenHandler((path) => void switchDoc(path));
+  initOnboarding();
   renderRecentMenu();
   void refreshUiThemes();
   void invoke<string>("app_version")
@@ -552,5 +581,6 @@ export function initApp(): void {
     } catch (e) {
       setStatus(t("status.initFailed", { error: String(e) }));
     }
+    await maybeStartOnboarding();
   })();
 }

@@ -19,7 +19,7 @@
   overflow: hidden;
   background: var(--pane);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   box-shadow: 0 12px 44px rgba(0, 0, 0, 0.38);
 }
 
@@ -41,7 +41,7 @@
   color: var(--fg);
   background: var(--editor-bg);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius);
 }
 
 .settings-nav {
@@ -57,7 +57,7 @@
   font-size: 1rem;
   color: var(--fg);
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius);
 }
 
 .settings-nav button:hover {
@@ -106,7 +106,7 @@
   overflow: hidden;
   background: var(--editor-bg);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
 }
 
 .settings-section-title {
@@ -154,7 +154,7 @@
   color: var(--fg);
   background: var(--pane);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius);
   padding: 4px 8px;
 }
 
@@ -179,7 +179,7 @@
   margin: 0;
   appearance: none;
   -webkit-appearance: none;
-  border-radius: 11px;
+  border-radius: var(--radius-pill);
   background: var(--border);
   cursor: pointer;
   transition: background-color 150ms ease;
@@ -217,7 +217,7 @@
 .settings-note code {
   padding: 0 4px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--shortcuts);
   font-size: 0.8462rem;
 }
@@ -254,7 +254,7 @@
   overflow: hidden;
   text-align: left;
   border: 2px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: var(--editor-bg);
   cursor: pointer;
   transition: border-color 140ms ease, transform 90ms ease;
@@ -282,7 +282,7 @@
 
 .palette-line {
   height: 4px;
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   opacity: 0.9;
 }
 
@@ -340,7 +340,7 @@
   color: var(--fg);
   background: var(--pane);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius);
   cursor: pointer;
 }
 
@@ -377,7 +377,7 @@
   padding: 4px;
   background: var(--pane);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
 
@@ -389,7 +389,7 @@
   color: var(--fg);
   background: transparent;
   border: none;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   white-space: nowrap;
 }
@@ -420,45 +420,32 @@
   gap: 8px;
 }
 
-.accent-swatch {
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 50%;
-  cursor: pointer;
-}
-
-.accent-swatch.selected {
-  outline: 2px solid var(--fg);
-  outline-offset: 2px;
-}
-
-.accent-swatch-custom {
-  position: relative;
+.accent-color-label {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
-  border: 1px dashed var(--border);
-  border-radius: 50%;
-  overflow: hidden;
+  width: 34px;
+  height: var(--control-height);
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--pane);
   cursor: pointer;
 }
 
-.accent-swatch-custom.selected {
-  outline: 2px solid var(--fg);
-  outline-offset: 2px;
-}
-
-.accent-swatch-custom input[type="color"] {
-  width: 34px;
-  height: 34px;
+.accent-color-label input[type="color"] {
+  width: 100%;
+  height: 100%;
   padding: 0;
   border: 0;
   background: transparent;
   cursor: pointer;
+}
+
+.accent-hex-input {
+  width: 92px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  text-transform: lowercase;
 }
 
 .setting-control .small-btn {
@@ -471,7 +458,7 @@
   color: var(--fg);
   background: var(--pane);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius);
   cursor: pointer;
 }
 
@@ -523,7 +510,7 @@
   padding: 4px;
   background: var(--pane);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
 }
 
@@ -535,7 +522,7 @@
   text-align: left;
   font-size: 0.9231rem;
   color: var(--fg);
-  border-radius: 6px;
+  border-radius: var(--radius);
 }
 
 .profile-option:hover,

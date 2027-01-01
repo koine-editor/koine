@@ -1,4 +1,5 @@
-use crate::plugin_package::{ManifestFile, SettingValue, HOST_API};
+use crate::plugin_lua_ext::{install as install_ext, PanelDef, PanelDescriptor};
+use crate::plugin_package::{ManifestFile, SettingDecl, SettingValue, HOST_API};
 use mlua::{Function, HookTriggers, Lua, LuaOptions, LuaSerdeExt as _, StdLib, Table, Value, VmState};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -64,11 +65,13 @@ struct HookTable {
 
 pub struct PluginRuntime {
     lua: Lua,
+    plugin_id: String,
     settings: Arc<Mutex<BTreeMap<String, SettingValue>>>,
     remaining: Arc<AtomicI64>,
     build_fn: Option<Function>,
     format_fn: Option<Function>,
     symbol_fn: Option<Function>,
+    panels: Vec<PanelDef>,
 }
 
 fn setting_to_lua(lua: &Lua, value: &SettingValue) -> mlua::Result<Value> {
@@ -198,6 +201,95 @@ impl PluginRuntime {
             settings_table
                 .set("all", all)
                 .map_err(|e| e.to_string())?;
+            let schema: BTreeMap<String, SettingDecl> = manifest
+                .settings
+                .iter()
+                .map(|decl| (decl.key.clone(), decl.clone()))
+                .collect();
+            let set_id = manifest.plugin.id.clone();
+            let handle_set = settings.clone();
+            let set = lua
+                .create_function(move |_, (key, value): (String, Value)| {
+                    let decl = schema
+                        .get(&key)
+                        .ok_or_else(|| mlua::Error::RuntimeError(format!("unknown setting '{key}'")))?;
+                    let parsed = match value {
+                        Value::Boolean(b) => SettingValue::Bool(b),
+                        Value::Integer(i) => SettingValue::Int(i),
+                        Value::Number(f) => SettingValue::Float(f),
+                        Value::String(text) => SettingValue::Str(text.to_string_lossy().to_string()),
+                        _ => {
+                            return Err(mlua::Error::RuntimeError(format!(
+                                "setting '{key}' has an unsupported value"
+                            )))
+                        }
+                    };
+                    let type_ok = match decl.kind.as_str() {
+                        "text" | "select" => matches!(parsed, SettingValue::Str(_)),
+                        "number" | "range" => {
+                            matches!(parsed, SettingValue::Int(_) | SettingValue::Float(_))
+                        }
+                        "toggle" => matches!(parsed, SettingValue::Bool(_)),
+                        _ => false,
+                    };
+                    if !type_ok {
+                        return Err(mlua::Error::RuntimeError(format!(
+                            "setting '{key}' expects a {} value",
+                            decl.kind
+                        )));
+                    }
+                    if decl.kind == "select" {
+                        if let SettingValue::Str(text) = &parsed {
+                            if !decl.options.contains(text) {
+                                return Err(mlua::Error::RuntimeError(format!(
+                                    "setting '{key}' is not one of its options"
+                                )));
+                            }
+                        }
+                    }
+                    if matches!(decl.kind.as_str(), "number" | "range") {
+                        let numeric = match &parsed {
+                            SettingValue::Int(value) => *value as f64,
+                            SettingValue::Float(value) => *value,
+                            _ => 0.0,
+                        };
+                        if let Some(min) = decl.min {
+                            if numeric < min {
+                                return Err(mlua::Error::RuntimeError(format!(
+                                    "setting '{key}' must be at least {min}"
+                                )));
+                            }
+                        }
+                        if let Some(max) = decl.max {
+                            if numeric > max {
+                                return Err(mlua::Error::RuntimeError(format!(
+                                    "setting '{key}' must be at most {max}"
+                                )));
+                            }
+                        }
+                    }
+                    let mut map = handle_set.lock().map_err(|_| {
+                        mlua::Error::RuntimeError("plugin settings lock poisoned".into())
+                    })?;
+                    map.insert(key.clone(), parsed);
+                    let path = crate::paths::plugin_settings_dir()
+                        .and_then(|dir| {
+                            std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+                            Ok(dir.join(format!("{set_id}.toml")))
+                        })
+                        .map_err(mlua::Error::RuntimeError)?;
+                    crate::plugin_package::save_toml_file(&path, &*map)
+                        .map_err(mlua::Error::RuntimeError)?;
+                    crate::plugin_host::emit(
+                        "plugin-settings-changed",
+                        serde_json::json!({ "pluginId": set_id, "key": key }),
+                    );
+                    Ok(true)
+                })
+                .map_err(|e| e.to_string())?;
+            settings_table
+                .set("set", set)
+                .map_err(|e| e.to_string())?;
             koine
                 .set("settings", settings_table)
                 .map_err(|e| e.to_string())?;
@@ -244,6 +336,14 @@ impl PluginRuntime {
                 .map_err(|e| e.to_string())?;
         }
 
+        let panel_holder = Arc::new(Mutex::new(Vec::new()));
+        install_ext(
+            &lua,
+            &koine,
+            manifest,
+            &manifest.plugin.id,
+            panel_holder.clone(),
+        )?;
         globals.set("koine", koine).map_err(|e| e.to_string())?;
 
         let entry_path = plugin_dir.join(&manifest.plugin.entry);
@@ -277,13 +377,20 @@ impl PluginRuntime {
             }
         };
 
+        let panels = std::mem::take(
+            &mut *panel_holder
+                .lock()
+                .map_err(|_| "panel lock poisoned".to_string())?,
+        );
         Ok(Self {
             lua,
+            plugin_id: manifest.plugin.id.clone(),
             settings,
             remaining,
             build_fn,
             format_fn: hooks.format,
             symbol_fn: hooks.symbol,
+            panels,
         })
     }
 
@@ -371,218 +478,78 @@ impl PluginRuntime {
             _ => Err("symbol hook must return a string or nil".into()),
         }
     }
-}
 
-fn lua_string(value: Value, key: &str) -> Result<Option<String>, String> {
-    match value {
-        Value::Nil => Ok(None),
-        Value::String(s) => Ok(Some(s.to_string_lossy().to_string())),
-        _ => Err(format!("build hook field '{key}' must be a string")),
+    pub fn panels(&self) -> Vec<PanelDescriptor> {
+        self.panels
+            .iter()
+            .map(|panel| PanelDescriptor {
+                id: panel.id.clone(),
+                title: panel.title.clone(),
+            })
+            .collect()
     }
-}
 
-fn parse_build_spec(value: Value) -> Result<BuildSpec, String> {
-    let table = match value {
-        Value::Table(table) => table,
-        Value::Nil => return Err("build hook returned nil instead of a table".into()),
-        _ => return Err("build hook must return a table".into()),
-    };
-    let cmd_value: Value = table.get("cmd").map_err(|e| e.to_string())?;
-    let cmd = match cmd_value {
-        Value::String(s) => shell_split(&s.to_string_lossy())?,
-        Value::Table(list) => {
-            let mut out = Vec::new();
-            for item in list.sequence_values::<Value>() {
-                match item.map_err(|e| e.to_string())? {
-                    Value::String(s) => out.push(s.to_string_lossy().to_string()),
-                    _ => return Err("build hook cmd array must contain only strings".into()),
-                }
-            }
-            out
+    pub fn render_panel(&self, panel_id: &str) -> Result<serde_json::Value, String> {
+        let panel = self
+            .panels
+            .iter()
+            .find(|panel| panel.id == panel_id)
+            .ok_or_else(|| format!("plugin '{}' has no panel '{panel_id}'", self.plugin_id))?;
+        reset_budget(&self.remaining);
+        let value: Value = panel
+            .render
+            .call(())
+            .map_err(|e| format!("panel '{panel_id}' render failed: {e}"))?;
+        if matches!(value, Value::Nil) {
+            return Ok(serde_json::json!([]));
         }
-        _ => return Err("build hook must return cmd as a string or array of strings".into()),
-    };
-    if cmd.is_empty() || cmd[0].trim().is_empty() {
-        return Err("build hook returned an empty command".into());
+        let json: serde_json::Value = self
+            .lua
+            .from_value(value)
+            .map_err(|e| format!("panel '{panel_id}' returned invalid blocks: {e}"))?;
+        Ok(json)
     }
-    let artifact = lua_string(table.get("artifact").map_err(|e| e.to_string())?, "artifact")?;
-    let previews = parse_previews(table.get("previews").map_err(|e| e.to_string())?)?;
-    let cleanup = parse_cleanup(table.get("cleanup").map_err(|e| e.to_string())?)?;
-    let log = lua_string(table.get("log").map_err(|e| e.to_string())?, "log")?;
-    let stdout = lua_string(table.get("stdout").map_err(|e| e.to_string())?, "stdout")?;
-    let log_format = lua_string(
-        table.get("log_format").map_err(|e| e.to_string())?,
-        "log_format",
-    )?;
-    let timeout_secs = match table.get::<Value>("timeout_secs").map_err(|e| e.to_string())? {
-        Value::Nil => None,
-        Value::Integer(i) if i > 0 => Some(i as u64),
-        Value::Number(f) if f > 0.0 => Some(f as u64),
-        _ => return Err("build hook field 'timeout_secs' must be a positive number".into()),
-    };
-    let watch = match table.get::<Value>("watch").map_err(|e| e.to_string())? {
-        Value::Nil => false,
-        Value::Boolean(value) => value,
-        _ => return Err("build hook field 'watch' must be a boolean".into()),
-    };
-    let watch_rebuild = match table.get::<Value>("watch_rebuild").map_err(|e| e.to_string())? {
-        Value::Nil => false,
-        Value::Boolean(value) => value,
-        _ => return Err("build hook field 'watch_rebuild' must be a boolean".into()),
-    };
-    let rerun = match table.get::<Value>("rerun").map_err(|e| e.to_string())? {
-        Value::Nil => false,
-        Value::Boolean(value) => value,
-        _ => return Err("build hook field 'rerun' must be a boolean".into()),
-    };
-    Ok(BuildSpec {
-        cmd,
-        artifact,
-        log,
-        stdout,
-        timeout_secs,
-        log_format,
-        watch: watch || watch_rebuild,
-        watch_rebuild,
-        previews,
-        cleanup,
-        rerun,
-    })
-}
 
-fn parse_cleanup(value: Value) -> Result<Vec<String>, String> {
-    let mut out = Vec::new();
-    match value {
-        Value::Nil => {}
-        Value::String(s) => out.push(s.to_string_lossy().to_string()),
-        Value::Table(list) => {
-            for item in list.sequence_values::<Value>() {
-                match item.map_err(|e| e.to_string())? {
-                    Value::String(s) => out.push(s.to_string_lossy().to_string()),
-                    _ => return Err("build hook cleanup array must contain only strings".into()),
-                }
-            }
-        }
-        _ => return Err("build hook field 'cleanup' must be a string or array of strings".into()),
-    }
-    out.retain(|item| !item.trim().is_empty());
-    if out.len() > 64 {
-        return Err("build hook returned too many cleanup paths".into());
-    }
-    Ok(out)
-}
-
-fn parse_previews(value: Value) -> Result<Vec<PreviewSpec>, String> {
-    let table = match value {
-        Value::Nil => return Ok(Vec::new()),
-        Value::Table(table) => table,
-        _ => return Err("build hook field 'previews' must be an array of tables".into()),
-    };
-    let mut out = Vec::new();
-    for item in table.sequence_values::<Value>() {
-        let preview = match item.map_err(|e| e.to_string())? {
-            Value::Table(table) => table,
-            _ => return Err("build hook field 'previews' must contain tables".into()),
+    pub fn call_panel_command(
+        &self,
+        panel_id: &str,
+        command: &str,
+        args: &serde_json::Value,
+    ) -> Result<serde_json::Value, String> {
+        let panel = self
+            .panels
+            .iter()
+            .find(|panel| panel.id == panel_id)
+            .ok_or_else(|| format!("plugin '{}' has no panel '{panel_id}'", self.plugin_id))?;
+        let func = panel
+            .commands
+            .get(command)
+            .ok_or_else(|| format!("panel '{panel_id}' has no command '{command}'"))?;
+        reset_budget(&self.remaining);
+        let argument = if args.is_null() {
+            Value::Nil
+        } else {
+            self.lua
+                .to_value(args)
+                .map_err(|e| format!("panel command argument error: {e}"))?
         };
-        let kind = lua_string(preview.get("kind").map_err(|e| e.to_string())?, "kind")?
-            .ok_or_else(|| "preview entry is missing 'kind'".to_string())?;
-        if !matches!(kind.as_str(), "pdf" | "html" | "text" | "terminal") {
-            return Err(format!(
-                "unknown preview kind '{kind}' (expected pdf, html, text or terminal)"
-            ));
+        let value: Value = func
+            .call(argument)
+            .map_err(|e| format!("panel command '{command}' failed: {e}"))?;
+        if matches!(value, Value::Nil) {
+            return Ok(serde_json::Value::Null);
         }
-        let artifact = lua_string(
-            preview.get("artifact").map_err(|e| e.to_string())?,
-            "artifact",
-        )?
-        .filter(|value| !value.trim().is_empty())
-        .ok_or_else(|| format!("preview '{kind}' is missing 'artifact'"))?;
-        let cmd = match preview.get::<Value>("cmd").map_err(|e| e.to_string())? {
-            Value::Nil => None,
-            Value::String(s) => Some(shell_split(&s.to_string_lossy())?),
-            Value::Table(list) => {
-                let mut args = Vec::new();
-                for item in list.sequence_values::<Value>() {
-                    match item.map_err(|e| e.to_string())? {
-                        Value::String(s) => args.push(s.to_string_lossy().to_string()),
-                        _ => return Err("preview cmd array must contain only strings".into()),
-                    }
-                }
-                if args.is_empty() || args[0].trim().is_empty() {
-                    return Err("preview cmd cannot be empty".into());
-                }
-                Some(args)
-            }
-            _ => return Err("preview cmd must be a string or array of strings".into()),
-        };
-        let stdout = lua_string(
-            preview.get("stdout").map_err(|e| e.to_string())?,
-            "stdout",
-        )?;
-        out.push(PreviewSpec {
-            kind,
-            artifact,
-            cmd,
-            stdout,
-        });
-        if out.len() > 16 {
-            return Err("build hook returned too many previews".into());
-        }
+        let json: serde_json::Value = self
+            .lua
+            .from_value(value)
+            .map_err(|e| format!("panel command '{command}' returned invalid value: {e}"))?;
+        Ok(json)
     }
-    Ok(out)
 }
 
-pub fn shell_split(input: &str) -> Result<Vec<String>, String> {
-    let mut args = Vec::new();
-    let mut current = String::new();
-    let mut has_token = false;
-    let mut quote: Option<char> = None;
-    let mut chars = input.chars().peekable();
-    while let Some(ch) = chars.next() {
-        match quote {
-            Some(q) => {
-                if ch == q {
-                    quote = None;
-                } else if ch == '\\' && q == '"' {
-                    if let Some(next) = chars.next() {
-                        current.push(next);
-                    }
-                } else {
-                    current.push(ch);
-                }
-            }
-            None => {
-                if ch.is_whitespace() {
-                    if has_token {
-                        args.push(std::mem::take(&mut current));
-                        has_token = false;
-                    }
-                } else if ch == '\'' || ch == '"' {
-                    quote = Some(ch);
-                    has_token = true;
-                } else if ch == '\\' {
-                    if let Some(next) = chars.next() {
-                        current.push(next);
-                        has_token = true;
-                    }
-                } else {
-                    current.push(ch);
-                    has_token = true;
-                }
-            }
-        }
-    }
-    if quote.is_some() {
-        return Err("unterminated quote in command".into());
-    }
-    if has_token {
-        args.push(current);
-    }
-    if args.is_empty() {
-        return Err("command is empty".into());
-    }
-    Ok(args)
-}
+use crate::plugin_lua_build::parse_build_spec;
+#[cfg(test)]
+use crate::plugin_lua_build::shell_split;
 
 #[cfg(test)]
 #[path = "plugin_lua_tests.rs"]

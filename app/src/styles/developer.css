@@ -1,0 +1,205 @@
+/* Developer bridge settings and confirmation dialog */
+
+.dev-bridge-status-text {
+  display: grid;
+  justify-items: end;
+  gap: 3px;
+  text-align: right;
+}
+
+.dev-bridge-status-text strong {
+  font-size: 0.9231rem;
+}
+
+.dev-bridge-status-text span {
+  color: var(--muted);
+  font-size: 0.8462rem;
+}
+
+.dev-bridge-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.dev-bridge-hint {
+  display: grid;
+  justify-items: end;
+  gap: 5px;
+  text-align: right;
+  color: var(--muted);
+  font-size: 0.8462rem;
+}
+
+.dev-bridge-cli {
+  padding: 3px 7px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--fg);
+  font-family: "Koine IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.8rem;
+  user-select: text;
+}
+
+.dev-bridge-page-note {
+  margin: 12px 2px 0;
+  color: var(--muted);
+  font-size: 0.8462rem;
+  line-height: 1.6;
+}
+
+.dev-bridge-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.dev-bridge-dialog {
+  width: min(560px, calc(100vw - 32px));
+  padding: 22px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--pane);
+  color: var(--fg);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.4);
+}
+
+.dev-bridge-dialog header,
+.dev-bridge-form footer {
+  display: flex;
+  align-items: center;
+}
+
+.dev-bridge-dialog header {
+  justify-content: space-between;
+}
+
+.dev-bridge-dialog header h2 {
+  margin: 3px 0 0;
+  font-size: 1.15rem;
+}
+
+.dev-bridge-kicker {
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.dev-bridge-close {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.4667rem;
+}
+
+.dev-bridge-warning {
+  min-height: 52px;
+  margin: 20px 0;
+  color: var(--fg);
+  font-size: 1rem;
+  line-height: 1.55;
+}
+
+.dev-bridge-pad {
+  display: grid;
+  grid-template-columns: repeat(3, 64px);
+  grid-template-rows: repeat(3, 64px);
+  justify-content: center;
+  gap: 10px;
+  margin: 20px auto;
+}
+
+.dev-bridge-key {
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--bg);
+  color: var(--fg);
+  font: 700 20px/1 var(--ui-font);
+}
+
+.dev-bridge-key:hover {
+  background: var(--hover);
+}
+
+.dev-bridge-key:nth-child(1) { grid-column: 2; grid-row: 1; }
+.dev-bridge-key:nth-child(2) { grid-column: 3; grid-row: 2; }
+.dev-bridge-key:nth-child(3) { grid-column: 3; grid-row: 3; }
+.dev-bridge-key:nth-child(4) { grid-column: 1; grid-row: 3; }
+.dev-bridge-key:nth-child(5) { grid-column: 1; grid-row: 2; }
+
+.dev-bridge-key:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.dev-bridge-instruction,
+.dev-bridge-note {
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.dev-bridge-instruction {
+  text-align: center;
+}
+
+.dev-bridge-progress {
+  display: flex;
+  justify-content: center;
+  gap: 7px;
+  margin-top: 18px;
+}
+
+.dev-bridge-progress span {
+  width: 26px;
+  height: 3px;
+  border-radius: var(--radius-sm);
+  background: var(--border);
+}
+
+.dev-bridge-progress .is-on {
+  background: var(--accent);
+}
+
+.dev-bridge-form {
+  display: grid;
+  gap: 14px;
+  margin-top: 18px;
+}
+
+.dev-bridge-form label {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.dev-bridge-form input,
+.dev-bridge-form textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+}
+
+.dev-bridge-form footer {
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.dev-bridge-error {
+  margin: 0;
+  color: var(--danger);
+}

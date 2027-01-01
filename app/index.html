@@ -107,9 +107,14 @@
       <main id="workspace" data-mode="split">
         <aside id="sidebar">
           <div class="sidebar-tabs">
+            <button data-tab="files"><span data-i18n="sidebar.files">Files</span></button>
             <button data-tab="outline" class="active"><span data-i18n="sidebar.outline">Outline</span></button>
             <button data-tab="symbols"><span data-i18n="sidebar.symbols">Symbols</span></button>
             <button data-tab="stats"><span data-i18n="sidebar.stats">Stats</span></button>
+          </div>
+          <div id="tab-files" class="sidebar-page" hidden>
+            <ul id="files-list" class="files-list"></ul>
+            <div id="files-empty" class="empty" data-i18n="files.emptyNoFile">Open a document to see related files</div>
           </div>
           <div id="tab-outline" class="sidebar-page">
             <ul id="outline-list" class="outline-list"></ul>
@@ -211,6 +216,7 @@
               <button type="button" data-page="preview" data-i18n="settings.preview">Preview</button>
               <button type="button" data-page="build" data-i18n="settings.groupBuild">Build</button>
               <button type="button" data-page="plugins" data-i18n="settings.plugins">Plugins</button>
+              <button type="button" data-page="developer" id="settings-nav-developer" hidden data-i18n="settings.developer">Developer</button>
               <button type="button" data-page="about" data-i18n="settings.about">About</button>
             </nav>
           </aside>
@@ -233,8 +239,9 @@
                   <label class="setting-row">
                     <span data-i18n="settings.language">Interface language</span>
                     <select id="setting-locale">
-                      <option value="zh-CN" data-i18n="settings.langZh">Simplified Chinese</option>
+                      <option value="system" data-i18n="settings.langSystem">Follow system</option>
                       <option value="en" data-i18n="settings.langEn">English</option>
+                      <option value="zh-CN" data-i18n="settings.langZh">Simplified Chinese</option>
                     </select>
                   </label>
                   <label class="setting-row">
@@ -453,6 +460,13 @@
                       </span>
                       <span class="about-link-mark" aria-hidden="true">&#8599;</span>
                     </button>
+                    <button type="button" class="about-link-row" id="about-open-onboarding">
+                      <span class="about-link-text">
+                        <strong data-i18n="about.onboarding">Setup guide</strong>
+                        <span data-i18n="about.onboardingHint">Choose languages and check dependencies again</span>
+                      </span>
+                      <span class="about-link-mark" aria-hidden="true">&#8250;</span>
+                    </button>
                     <button type="button" class="about-link-row" id="about-open-credits">
                       <span class="about-link-text">
                         <strong data-i18n="about.credits">Third-party acknowledgements</strong>
@@ -559,6 +573,7 @@
         </div>
       </div>
 
+      <div id="onboarding" class="onboarding" hidden></div>
       <div id="presentation" hidden tabindex="-1">
         <canvas id="present-canvas"></canvas>
         <div id="present-end" data-i18n="present.ended">End of presentation. Press Esc or click to exit.</div>

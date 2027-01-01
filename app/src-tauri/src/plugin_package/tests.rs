@@ -31,6 +31,30 @@ mod tests {
     }
 
     #[test]
+    fn validates_related_file_rules() {
+        let text = format!(
+            "{}[[related]]\npattern = '\\\\(?:input|include)\\s*\\{{([^}}]+)\\}}'\nextension = \"tex\"\n",
+            sample_manifest("v1.0")
+        );
+        let manifest = parse_manifest_text(&text).unwrap();
+        assert_eq!(manifest.related.len(), 1);
+        assert_eq!(manifest.related[0].target_group, 1);
+        assert_eq!(manifest.related[0].extension.as_deref(), Some("tex"));
+        let bad = format!("{}[[related]]\npattern = '('\n", sample_manifest("v1.0"));
+        assert!(parse_manifest_text(&bad).is_err());
+        let bad_group = format!(
+            "{}[[related]]\npattern = '(x)'\ntarget_group = 0\n",
+            sample_manifest("v1.0")
+        );
+        assert!(parse_manifest_text(&bad_group).is_err());
+        let bad_ext = format!(
+            "{}[[related]]\npattern = '(x)'\nextension = \"../tex\"\n",
+            sample_manifest("v1.0")
+        );
+        assert!(parse_manifest_text(&bad_ext).is_err());
+    }
+
+    #[test]
     fn signed_package_roundtrip_and_tamper_detection() {
         let signing = ed25519_dalek::SigningKey::from_bytes(&[7u8; 32]);
         let public = signing.verifying_key().to_bytes();
@@ -133,7 +157,9 @@ mod tests {
             let manifest_text = fs::read_to_string(dir.join(MANIFEST_FILE)).unwrap();
             let manifest = parse_manifest_text(&manifest_text).unwrap();
             let syntax = load_syntax(&dir, &manifest).unwrap();
-            assert!(!syntax.rules.is_empty(), "{} should define syntax rules", dir.display());
+            if manifest.plugin.capabilities.iter().any(|cap| cap == "language") {
+                assert!(!syntax.rules.is_empty(), "{} should define syntax rules", dir.display());
+            }
             assert!(load_completions(&dir, &manifest).is_ok());
             assert!(load_icon(&dir, &manifest).is_ok());
         }

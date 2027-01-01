@@ -345,7 +345,10 @@ pub fn plugin_set_setting(
     let path = settings_path(&id)?;
     save_toml_file(&path, &next)?;
     if let Some(runtime) = &entry.runtime {
-        runtime.set_settings(next.clone());
+        runtime
+            .lock()
+            .map_err(|_| "plugin runtime lock poisoned".to_string())?
+            .set_settings(next.clone());
     }
     entry.settings = next;
     Ok(info_from_entry(entry))
@@ -390,8 +393,12 @@ pub fn build_spec(plugin_id: &str, ctx: &BuildCtx) -> Result<BuildSpec, String> 
     }
     let runtime = entry
         .runtime
-        .as_ref()
+        .clone()
         .ok_or_else(|| format!("plugin '{plugin_id}' is not loaded"))?;
+    drop(guard);
+    let runtime = runtime
+        .lock()
+        .map_err(|_| "plugin runtime lock poisoned".to_string())?;
     if !runtime.has_build() {
         return Err(format!(
             "plugin '{plugin_id}' does not register a build hook"
@@ -421,9 +428,13 @@ pub fn plugin_format(
     else {
         return Ok(None);
     };
-    let Some(runtime) = entry.runtime.as_ref() else {
+    let Some(runtime) = entry.runtime.clone() else {
         return Ok(None);
     };
+    drop(guard);
+    let runtime = runtime
+        .lock()
+        .map_err(|_| "plugin runtime lock poisoned".to_string())?;
     if !runtime.has_format() {
         return Ok(None);
     }
@@ -450,9 +461,13 @@ pub fn plugin_symbol(
     else {
         return Ok(None);
     };
-    let Some(runtime) = entry.runtime.as_ref() else {
+    let Some(runtime) = entry.runtime.clone() else {
         return Ok(None);
     };
+    drop(guard);
+    let runtime = runtime
+        .lock()
+        .map_err(|_| "plugin runtime lock poisoned".to_string())?;
     if !runtime.has_symbol() {
         return Ok(None);
     }

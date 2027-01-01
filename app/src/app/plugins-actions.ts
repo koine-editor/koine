@@ -23,8 +23,9 @@ import { refreshTrustedKeys, renderPluginPage, renderPluginUpdates, replacePlugi
 import { save } from "./docs";
 import { renderProfileOptions, updateProfileChip } from "./profile";
 import { renderSymbols } from "./sidebar";
+import { refreshPluginPanels } from "./plugin-panel";
 
-export async function refreshPlugins(render = true) {
+export async function refreshPlugins(render = true, panels = true) {
   try {
     state.plugins = await invoke<PluginInfo[]>("plugins_list");
   } catch {
@@ -34,6 +35,7 @@ export async function refreshPlugins(render = true) {
   updateProfileChip();
   if (state.currentPath) applyEditorLanguage();
   renderSymbols();
+  if (panels) await refreshPluginPanels();
   if (render && !settingsBackdrop.hidden) {
     if (state.settingsPage === "plugins") await refreshTrustedKeys();
     renderPluginPage();

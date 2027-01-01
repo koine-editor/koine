@@ -1,7 +1,7 @@
 import type { EditorState } from "@codemirror/state";
 import type { LogEntry } from "../analysis";
 import type { OutlineRule } from "../analysis";
-import type { Locale } from "../i18n";
+import type { LocaleSetting } from "../i18n";
 import type { PluginSyntax } from "../syntax";
 
 export interface PreviewOutput {
@@ -75,7 +75,7 @@ export interface BuildLineEvent {
   stream: string;
   line: string;
 }
-export type Tab = "outline" | "symbols" | "stats";
+export type Tab = "files" | "outline" | "symbols" | "stats";
 export interface PluginHooks {
   build: boolean;
   format: boolean;
@@ -97,6 +97,13 @@ export interface PluginSetting {
   default: string | number | boolean | null;
   value: string | number | boolean;
 }
+export interface RelatedRule {
+  pattern: string;
+  target_group?: number;
+  prefix_group?: number | null;
+  extension?: string | null;
+}
+
 export interface PluginInfo {
   id: string;
   name: string;
@@ -118,6 +125,7 @@ export interface PluginInfo {
   capabilities: string[];
   hooks: PluginHooks;
   outline: OutlineRule[];
+  related: RelatedRule[];
   settings: PluginSetting[];
   completion: CompletionItem[];
   icon: string | null;
@@ -141,6 +149,38 @@ export interface UpdateInfo {
   size: number | null;
   api: string | null;
 }
+
+export interface CatalogTool {
+  id: string;
+  label: string;
+  commands: string[];
+  description: unknown;
+  guides: unknown;
+}
+
+export interface CatalogPlugin {
+  id: string;
+  name: string;
+  version: string;
+  api: string | null;
+  description: unknown;
+  extensions: string[];
+  icon: string | null;
+  tools: CatalogTool[];
+  docs: string | null;
+  url: string;
+  sha256: string;
+  file: string;
+  size: number | null;
+  keyId: string | null;
+}
+
+export interface ToolProbe {
+  command: string;
+  found: boolean;
+  version: string;
+}
+
 export interface ExportReport {
   signature: "kept" | "dropped" | "none";
   path: string;
@@ -156,7 +196,7 @@ export type AutoShowLog = "always" | "problems" | "never";
 export type PdfBg = "theme" | "dark" | "black" | "light" | "white";
 export interface Settings {
   theme: ThemeSetting;
-  locale: Locale;
+  locale: LocaleSetting;
   startup: StartupAction;
   uiFontFamily: string;
   fontFamily: string;
@@ -179,7 +219,18 @@ export interface Settings {
   sidebarWidth: number;
   splitRatio: number;
   buildPanelHeight: number;
+  pluginPanelWidth: number;
+  pluginPanelVisible: boolean;
+  pluginPanelActive: string;
 }
+export interface PluginPanelInfo {
+  pluginId: string;
+  pluginName: string;
+  panelId: string;
+  title: string;
+  icon: string | null;
+}
+
 export interface UiThemeInfo {
   id: string;
   name: string;

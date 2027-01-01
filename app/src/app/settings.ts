@@ -1,18 +1,13 @@
 import type { PdfBg, Settings } from "./types";
 
-export const ACCENTS: Record<string, { light: string; dark: string }> = {
-  blue: { light: "#2b6cb0", dark: "#4a8fd4" },
-  green: { light: "#2f7d4f", dark: "#57b37e" },
-  purple: { light: "#6b46c1", dark: "#a78bfa" },
-  orange: { light: "#b45309", dark: "#e09a4a" },
-  red: { light: "#b83232", dark: "#e06c5e" },
-};
 export const HEX_ACCENT_RE = /^#[0-9a-fA-F]{6}$/;
 export function isHexAccent(value: string): boolean {
   return HEX_ACCENT_RE.test(value);
 }
-export function isPresetAccent(value: string): boolean {
-  return Object.prototype.hasOwnProperty.call(ACCENTS, value);
+export function normalizeAccent(value: unknown): string {
+  if (typeof value !== "string") return "";
+  const trimmed = value.trim();
+  return isHexAccent(trimmed) ? trimmed.toLowerCase() : "";
 }
 export function accentForeground(hex: string): string {
   const channel = (offset: number) => parseInt(hex.slice(offset, offset + 2), 16) / 255;
@@ -30,7 +25,7 @@ export const PDF_BACKGROUNDS: Record<PdfBg, string | null> = {
 };
 export const DEFAULT_SETTINGS: Settings = {
   theme: "system",
-  locale: "zh-CN",
+  locale: "system",
   startup: "none",
   uiFontFamily: "",
   fontFamily: "",
@@ -38,7 +33,7 @@ export const DEFAULT_SETTINGS: Settings = {
   uiFontSize: 13,
   cursorWidth: 2,
   lineHeight: 1.65,
-  accent: "blue",
+  accent: "",
   uiStyle: "",
   lineWrap: false,
   showLineNumbers: true,
@@ -53,6 +48,9 @@ export const DEFAULT_SETTINGS: Settings = {
   sidebarWidth: 248,
   splitRatio: 0.5,
   buildPanelHeight: 180,
+  pluginPanelWidth: 320,
+  pluginPanelVisible: true,
+  pluginPanelActive: "",
 };
 export const SETTINGS_KEY = "koine.settings";
 export function clampNumber(value: unknown, min: number, max: number, fallback: number): number {
@@ -76,7 +74,7 @@ export function loadSettings(): Settings {
           ? parsed.theme
           : DEFAULT_SETTINGS.theme,
       locale:
-        parsed.locale === "en" || parsed.locale === "zh-CN"
+        parsed.locale === "system" || parsed.locale === "en" || parsed.locale === "zh-CN"
           ? parsed.locale
           : DEFAULT_SETTINGS.locale,
       startup: parsed.startup === "last" ? "last" : "none",
@@ -92,11 +90,7 @@ export function loadSettings(): Settings {
       uiFontSize: clampNumber(parsed.uiFontSize, 10, 20, DEFAULT_SETTINGS.uiFontSize),
       cursorWidth: clampNumber(parsed.cursorWidth, 1, 4, DEFAULT_SETTINGS.cursorWidth),
       lineHeight: clampFloat(parsed.lineHeight, 1.2, 2.2, DEFAULT_SETTINGS.lineHeight),
-      accent:
-        typeof parsed.accent === "string" &&
-        (isPresetAccent(parsed.accent) || isHexAccent(parsed.accent))
-          ? parsed.accent
-          : DEFAULT_SETTINGS.accent,
+      accent: normalizeAccent(parsed.accent),
       uiStyle:
         typeof parsed.uiStyle === "string" &&
         /^[a-z0-9][a-z0-9._-]{0,63}$/.test(parsed.uiStyle)
@@ -142,6 +136,18 @@ export function loadSettings(): Settings {
         600,
         DEFAULT_SETTINGS.buildPanelHeight,
       ),
+      pluginPanelWidth: clampNumber(
+        parsed.pluginPanelWidth,
+        220,
+        640,
+        DEFAULT_SETTINGS.pluginPanelWidth,
+      ),
+      pluginPanelVisible:
+        typeof parsed.pluginPanelVisible === "boolean"
+          ? parsed.pluginPanelVisible
+          : DEFAULT_SETTINGS.pluginPanelVisible,
+      pluginPanelActive:
+        typeof parsed.pluginPanelActive === "string" ? parsed.pluginPanelActive : "",
     };
   } catch {
     return { ...DEFAULT_SETTINGS };

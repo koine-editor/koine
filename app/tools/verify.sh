@@ -34,6 +34,7 @@ python3 "$plugins_repo/tools/check-plugins.py"
 bash "$plugins_repo/tools/check.sh"
 npm run typecheck
 bash tools/test-frontend.sh
+node tools/test-koine-dev.mjs
 npm run build
 
 if [ "$mode" = full ]; then

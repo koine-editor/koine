@@ -10,7 +10,7 @@ import {
   openEnvironments,
   syntaxExtension,
 } from "../src/syntax";
-import { accentForeground, clampFloat, clampNumber, isHexAccent, settings } from "../src/app/settings";
+import { accentForeground, clampFloat, clampNumber, isHexAccent, normalizeAccent, settings } from "../src/app/settings";
 import { startupFile } from "../src/app/storage";
 import { shouldCollapseResize } from "../src/app/resize";
 
@@ -117,6 +117,13 @@ assert.equal(clampNumber(999, 10, 100, 50), 100);
 assert.equal(clampFloat(1.234, 1.2, 2.2, 1.6), 1.23);
 assert.equal(isHexAccent("#0062ff"), true);
 assert.equal(isHexAccent("blue"), false);
+assert.equal(normalizeAccent("#AABBCC"), "#aabbcc");
+assert.equal(normalizeAccent(" #0062ff "), "#0062ff");
+assert.equal(normalizeAccent("blue"), "");
+assert.equal(normalizeAccent("red"), "");
+assert.equal(normalizeAccent("#12345"), "");
+assert.equal(normalizeAccent(undefined), "");
+assert.equal(settings.accent, "");
 assert.equal(accentForeground("#ffffff"), "#111111");
 assert.equal(accentForeground("#000000"), "#ffffff");
 assert.equal(settings.fontSize, 14);

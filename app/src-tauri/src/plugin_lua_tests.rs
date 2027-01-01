@@ -1,8 +1,12 @@
+use std::sync::{Arc, Mutex};
+use std::thread;
 use super::*;
 use crate::plugin_package::{parse_manifest_text, SettingValue};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
+
+static AI_TEST_LOCK: Mutex<()> = Mutex::new(());
 
 #[test]
 fn splits_shell_commands() {
@@ -105,4 +109,146 @@ fn official_tex_build_writes_pdf_beside_source_and_cleans_temp_files() {
     let runtime = PluginRuntime::load(&manifest, &root, keep).unwrap();
     let spec = runtime.call_build(&ctx).unwrap();
     assert!(spec.cleanup.is_empty());
+}
+
+
+#[test]
+fn official_ai_plugin_loads_and_renders_panel() {
+    let _guard = AI_TEST_LOCK.lock().unwrap();
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../koine-plugins/plugins/ai");
+    if !root.is_dir() {
+        return;
+    }
+    let manifest =
+        crate::plugin_package::parse_manifest_text(&fs::read_to_string(root.join("plugin.toml")).unwrap()).unwrap();
+    let settings = manifest
+        .settings
+        .iter()
+        .map(|decl| (decl.key.clone(), decl.default_value()))
+        .collect();
+    let data_root = std::env::temp_dir().join(format!("koine-ai-data-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&data_root);
+    fs::create_dir_all(&data_root).unwrap();
+    crate::plugin_host::set_data_root(Some(data_root.clone()));
+    let runtime = PluginRuntime::load(&manifest, &root, settings).unwrap();
+    let panels = runtime.panels();
+    assert_eq!(panels.len(), 1);
+    assert_eq!(panels[0].id, "chat");
+    let blocks = runtime.render_panel("chat").unwrap();
+    assert!(blocks.as_array().is_some_and(|items| !items.is_empty()));
+    let rendered = blocks.to_string();
+    assert!(rendered.contains("\"kind\":\"hero\""));
+    assert!(rendered.contains("No API key yet"));
+    assert!(rendered.contains("open_settings"));
+    let cleared = runtime
+        .call_panel_command("chat", "clear", &serde_json::json!({}))
+        .unwrap();
+    assert_eq!(cleared["ok"], true);
+    crate::plugin_host::set_data_root(None);
+    let _ = fs::remove_dir_all(&data_root);
+}
+
+fn ai_test_runtime(stream: bool, port: u16) -> (PluginRuntime, std::path::PathBuf) {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../koine-plugins/plugins/ai");
+    let manifest =
+        crate::plugin_package::parse_manifest_text(&fs::read_to_string(root.join("plugin.toml")).unwrap()).unwrap();
+    let mut settings: std::collections::BTreeMap<String, SettingValue> = manifest
+        .settings
+        .iter()
+        .map(|decl| (decl.key.clone(), decl.default_value()))
+        .collect();
+    settings.insert("base_url".into(), SettingValue::Str(format!("http://127.0.0.1:{port}/v1")));
+    settings.insert("model".into(), SettingValue::Str("test-model".into()));
+    settings.insert("api_key".into(), SettingValue::Str("test-key".into()));
+    settings.insert("stream".into(), SettingValue::Bool(stream));
+    let data_root = std::env::temp_dir().join(format!(
+        "koine-ai-test-{}-{stream}",
+        std::process::id()
+    ));
+    let _ = fs::remove_dir_all(&data_root);
+    fs::create_dir_all(&data_root).unwrap();
+    crate::plugin_host::set_data_root(Some(data_root.clone()));
+    let runtime = PluginRuntime::load(&manifest, &root, settings).unwrap();
+    (runtime, data_root)
+}
+
+fn ai_stub_server(streaming: bool) -> (Arc<tiny_http::Server>, u16, thread::JoinHandle<()>) {
+    let server = Arc::new(tiny_http::Server::http("127.0.0.1:0").unwrap());
+    let port = server.server_addr().to_ip().unwrap().port();
+    let handle = server.clone();
+    let thread = thread::spawn(move || {
+        while let Ok(request) = handle.recv() {
+            let mut request = request;
+            let mut body = String::new();
+            let _ = request.as_reader().read_to_string(&mut body);
+            let content = "Here is the edit.\n\n```koine-diff\n-old line\n+new line\n```";
+            let response = if streaming {
+                let payload = serde_json::json!({
+                    "choices": [{ "delta": { "content": content } }]
+                });
+                format!("data: {}\n\ndata: [DONE]\n\n", serde_json::to_string(&payload).unwrap())
+            } else {
+                serde_json::json!({
+                    "choices": [{ "message": { "content": content } }]
+                })
+                .to_string()
+            };
+            let header = tiny_http::Header::from_bytes(
+                "Content-Type",
+                if streaming { "text/event-stream" } else { "application/json" },
+            )
+            .unwrap();
+            let _ = request.respond(tiny_http::Response::from_string(response).with_header(header));
+        }
+    });
+    (server, port, thread)
+}
+
+#[test]
+fn official_ai_plugin_proposes_and_applies_changes() {
+    let _guard = AI_TEST_LOCK.lock().unwrap();
+    if !std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../koine-plugins/plugins/ai")
+        .is_dir()
+    {
+        return;
+    }
+    for streaming in [false, true] {
+        let (server, port, thread) = ai_stub_server(streaming);
+        let (runtime, data_root) = ai_test_runtime(streaming, port);
+        crate::plugin_host::set_document(crate::plugin_host::DocumentContext {
+            path: Some("/tmp/ai-test.typ".into()),
+            text: "alpha\nold line\nomega".into(),
+            ..Default::default()
+        });
+        let sent = runtime
+            .call_panel_command("chat", "send", &serde_json::json!({"text": "Please polish"}))
+            .unwrap();
+        assert_eq!(sent["ok"], true, "send failed: {sent}");
+        let blocks = runtime.render_panel("chat").unwrap();
+        assert!(blocks.to_string().contains("diff"));
+        assert!(blocks.to_string().contains("\"chips\""));
+        assert!(blocks.to_string().contains("\"multiline\":true"));
+        assert_eq!(
+            crate::plugin_host::document().unwrap().text,
+            "alpha\nold line\nomega"
+        );
+        let applied = runtime
+            .call_panel_command("chat", "apply_patch", &serde_json::json!({}))
+            .unwrap();
+        assert_eq!(applied["ok"], true, "apply failed: {applied}");
+        assert_eq!(
+            crate::plugin_host::document().unwrap().text,
+            "alpha\nnew line\nomega"
+        );
+        let blocks = runtime.render_panel("chat").unwrap();
+        assert!(!blocks.to_string().contains("\"kind\":\"diff\""));
+        drop(runtime);
+        crate::plugin_host::set_data_root(None);
+        server.unblock();
+        let _ = thread.join();
+        let _ = fs::remove_dir_all(&data_root);
+    }
 }

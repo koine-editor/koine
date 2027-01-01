@@ -76,6 +76,8 @@ pub struct ManifestFile {
     #[serde(default)]
     pub outline: Vec<OutlineRule>,
     #[serde(default)]
+    pub related: Vec<RelatedRule>,
+    #[serde(default)]
     pub update: Option<UpdateDecl>,
     #[serde(default)]
     pub syntax: Option<SyntaxDecl>,
@@ -268,6 +270,21 @@ pub struct OutlineRule {
     pub level_offset: Option<i32>,
     #[serde(default)]
     pub strip_marks: bool,
+}
+
+fn default_target_group() -> usize {
+    1
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct RelatedRule {
+    pub pattern: String,
+    #[serde(default = "default_target_group")]
+    pub target_group: usize,
+    #[serde(default)]
+    pub prefix_group: Option<usize>,
+    #[serde(default)]
+    pub extension: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]

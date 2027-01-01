@@ -7,6 +7,7 @@
   --radius-sm: 5px;
   --radius: 6px;
   --radius-lg: 10px;
+  --radius-pill: 999px;
   --control-height: 32px;
   --bg: #ecece8;
   --pane: #ffffff;
@@ -207,6 +208,15 @@ input:focus-visible {
   background: var(--accent);
 }
 
+#build {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--control-height);
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
 .suggested:hover:not(:disabled) {
   background: var(--accent);
   filter: brightness(1.08);
@@ -214,13 +224,19 @@ input:focus-visible {
 
 .segmented {
   display: inline-flex;
+  align-items: stretch;
+  height: var(--control-height);
   border: 1px solid var(--border);
-  border-radius: 7px;
+  border-radius: var(--radius);
   overflow: hidden;
 }
 
 .segmented button {
-  padding: 4px 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 0 10px;
   font-size: 0.9231rem;
   border: none;
   border-radius: 0;

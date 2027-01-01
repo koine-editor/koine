@@ -43,7 +43,8 @@
 
   --radius-sm: 0;
   --radius: 0;
-  --radius-lg: 2px;
+  --radius-lg: 0;
+  --radius-pill: 8px;
   --control-height: 32px;
   --toolbar-height: 40px;
   --statusbar-height: 32px;
@@ -294,7 +295,7 @@
 [data-ui-style="carbon"] :is(.setting-row, .plugin-enable) input[type="checkbox"].switch {
   width: var(--switch-w);
   height: var(--switch-h);
-  border-radius: 8px;
+  border-radius: var(--radius-pill);
   background: var(--switch-off);
 }
 
