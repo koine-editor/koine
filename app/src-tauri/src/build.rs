@@ -34,6 +34,8 @@ pub(crate) struct Profile {
     pub(crate) log_format: Option<String>,
     #[serde(default)]
     pub(crate) watch: bool,
+    #[serde(default)]
+    pub(crate) watch_rebuild: bool,
     #[serde(default = "default_timeout_secs")]
     pub(crate) timeout_secs: u64,
     #[serde(default)]
@@ -86,7 +88,11 @@ impl Drop for BuildGuard {
     }
 }
 
+#[cfg(unix)]
 pub(crate) fn terminate_group(pid: u32) {
+    if pid == 0 {
+        return;
+    }
     unsafe {
         libc::kill(-(pid as i32), libc::SIGTERM);
     }
@@ -94,16 +100,19 @@ pub(crate) fn terminate_group(pid: u32) {
 
 #[cfg(unix)]
 pub(crate) fn kill_group(pid: u32) {
+    if pid == 0 {
+        return;
+    }
     unsafe {
         libc::kill(-(pid as i32), libc::SIGKILL);
     }
 }
 
 #[cfg(not(unix))]
-fn terminate_group(_pid: u32) {}
+pub(crate) fn terminate_group(_pid: u32) {}
 
 #[cfg(not(unix))]
-fn kill_group(_pid: u32) {}
+pub(crate) fn kill_group(_pid: u32) {}
 
 pub(crate) struct Ctx {
     pub(crate) file: String,
@@ -181,6 +190,7 @@ pub(crate) fn plugin_profile(plugin_id: &str, source: &Path) -> Result<Profile, 
         log: spec.log,
         log_format: spec.log_format,
         watch: spec.watch,
+        watch_rebuild: spec.watch_rebuild,
         timeout_secs: spec.timeout_secs.unwrap_or_else(default_timeout_secs),
         previews: spec.previews,
     };

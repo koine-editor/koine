@@ -186,6 +186,7 @@ mod tests {
             log: None,
             log_format: None,
             watch: false,
+            watch_rebuild: false,
             timeout_secs: 60,
             previews: Vec::new(),
         };
@@ -206,6 +207,7 @@ mod tests {
             log: None,
             log_format: None,
             watch: false,
+            watch_rebuild: false,
             timeout_secs: 60,
             previews: vec![
                 PreviewSpec {

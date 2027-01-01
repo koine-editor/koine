@@ -1,6 +1,6 @@
 use serde::Serialize;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex, OnceLock};
@@ -11,7 +11,7 @@ use crate::build::{
     active_build, child_path, expand, kill_group, spawn_reader, terminate_group, BuildEvent,
     BuildResult, Ctx, Profile,
 };
-use crate::build_preview::expand_previews;
+use crate::build_preview::{expand_previews, run_preview_extra};
 
 pub(crate) struct ActiveWatch {
     pub(crate) pid: u32,
@@ -55,6 +55,9 @@ pub(crate) fn watch_start_sync(
         return Err("a build is already running".into());
     }
     stop_active_watch();
+    if profile.watch_rebuild {
+        return watch_rebuild_start(app, ctx, profile, source_path);
+    }
     let argv: Vec<String> = profile.cmd.iter().map(|s| expand(s, ctx)).collect();
     let artifact = profile.artifact.as_ref().map(|t| expand(t, ctx));
     let previews = expand_previews(profile, ctx);
@@ -194,6 +197,252 @@ pub(crate) fn watch_start_sync(
         watching: true,
         previews,
     })
+}
+
+fn watch_rebuild_start(
+    app: tauri::AppHandle,
+    ctx: &Ctx,
+    profile: &Profile,
+    source_path: &str,
+) -> Result<BuildResult, String> {
+    let previews = expand_previews(profile, ctx);
+    let cancel = Arc::new(AtomicBool::new(false));
+    {
+        let mut guard = active_watch()
+            .lock()
+            .map_err(|_| "watch lock poisoned".to_string())?;
+        if guard.is_some() {
+            return Err("a watch is already running".into());
+        }
+        *guard = Some(ActiveWatch {
+            pid: 0,
+            cancel: cancel.clone(),
+        });
+    }
+    let app_handle = app.clone();
+    let ctx_owned = Ctx {
+        file: ctx.file.clone(),
+        name: ctx.name.clone(),
+        stem: ctx.stem.clone(),
+        dir: ctx.dir.clone(),
+        out: ctx.out.clone(),
+    };
+    let profile_owned = profile.clone();
+    let source = source_path.to_string();
+    std::thread::spawn(move || {
+        let mut last = artifact_fingerprint(&source);
+        loop {
+            if cancel.load(Ordering::SeqCst) {
+                break;
+            }
+            let ok = run_watch_once(&app_handle, &ctx_owned, &profile_owned, &cancel);
+            if cancel.load(Ordering::SeqCst) {
+                break;
+            }
+            if ok {
+                let timeout = Duration::from_secs(profile_owned.timeout_secs.max(1));
+                for preview in profile_owned.previews.iter().filter(|preview| preview.cmd.is_some()) {
+                    if cancel.load(Ordering::SeqCst) {
+                        break;
+                    }
+                    if let Err(error) =
+                        run_preview_extra(&app_handle, &ctx_owned, preview, timeout, &cancel)
+                    {
+                        let _ = app_handle.emit(
+                            "build-line",
+                            &BuildEvent {
+                                stream: "stderr".into(),
+                                line: format!("preview '{}' failed: {error}", preview.kind),
+                            },
+                        );
+                    }
+                }
+            }
+            if cancel.load(Ordering::SeqCst) {
+                break;
+            }
+            last = artifact_fingerprint(&source);
+            loop {
+                if cancel.load(Ordering::SeqCst) {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(150));
+                let current = artifact_fingerprint(&source);
+                if current != last {
+                    last = current;
+                    break;
+                }
+            }
+        }
+        if let Ok(mut guard) = active_watch().lock() {
+            if guard
+                .as_ref()
+                .is_some_and(|watch| Arc::ptr_eq(&watch.cancel, &cancel))
+            {
+                *guard = None;
+            }
+        }
+        let _ = app_handle.emit(
+            "watch-state",
+            &WatchStateEvent {
+                running: false,
+                path: source,
+                code: None,
+                cancelled: cancel.load(Ordering::SeqCst),
+                error: None,
+            },
+        );
+    });
+    Ok(BuildResult {
+        ok: true,
+        code: 0,
+        log: String::new(),
+        artifact: previews
+            .first()
+            .map(|preview| preview.path.clone())
+            .filter(|path| Path::new(path).is_file()),
+        artifact_path: previews.first().map(|preview| preview.path.clone()),
+        diagnostics: Vec::new(),
+        cancelled: false,
+        timed_out: false,
+        watching: true,
+        previews,
+    })
+}
+
+fn run_watch_once(
+    app: &tauri::AppHandle,
+    ctx: &Ctx,
+    profile: &Profile,
+    cancel: &AtomicBool,
+) -> bool {
+    if profile.cmd.is_empty() {
+        return false;
+    }
+    let argv: Vec<String> = profile.cmd.iter().map(|s| expand(s, ctx)).collect();
+    if argv[0].trim().is_empty() {
+        return false;
+    }
+    let mut command = Command::new(&argv[0]);
+    command
+        .args(&argv[1..])
+        .current_dir(&ctx.dir)
+        .env("PATH", child_path())
+        .stdin(Stdio::null())
+        .stderr(Stdio::piped());
+    if let Some(stdout_tmpl) = &profile.stdout {
+        let stdout_path = PathBuf::from(expand(stdout_tmpl, ctx));
+        if let Some(parent) = stdout_path.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        match fs::File::create(&stdout_path) {
+            Ok(file) => {
+                command.stdout(Stdio::from(file));
+            }
+            Err(error) => {
+                let _ = app.emit(
+                    "build-line",
+                    &BuildEvent {
+                        stream: "stderr".into(),
+                        line: format!("cannot write {}: {error}", stdout_path.display()),
+                    },
+                );
+                return false;
+            }
+        }
+    } else {
+        command.stdout(Stdio::piped());
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
+    let mut child = match command.spawn() {
+        Ok(child) => child,
+        Err(error) => {
+            let _ = app.emit(
+                "build-line",
+                &BuildEvent {
+                    stream: "stderr".into(),
+                    line: format!("failed to start {}: {error}", argv[0]),
+                },
+            );
+            return false;
+        }
+    };
+    let pid = child.id();
+    if let Ok(mut guard) = active_watch().lock() {
+        if let Some(watch) = guard.as_mut() {
+            watch.pid = pid;
+        }
+    }
+    let (tx, rx) = mpsc::channel::<BuildEvent>();
+    let mut threads = Vec::new();
+    if let Some(stdout) = child.stdout.take() {
+        threads.push(spawn_reader(stdout, "stdout", tx.clone()));
+    }
+    if let Some(stderr) = child.stderr.take() {
+        threads.push(spawn_reader(stderr, "stderr", tx.clone()));
+    }
+    drop(tx);
+    let timeout = Duration::from_secs(profile.timeout_secs.max(1));
+    let started = Instant::now();
+    let mut cancelled = false;
+    let mut timed_out = false;
+    let mut hard_killed = false;
+    let mut kill_deadline: Option<Instant> = None;
+    let success = loop {
+        while let Ok(event) = rx.try_recv() {
+            let _ = app.emit("build-line", &event);
+        }
+        if !cancelled && cancel.load(Ordering::SeqCst) {
+            cancelled = true;
+            terminate_group(pid);
+            #[cfg(not(unix))]
+            {
+                let _ = child.kill();
+            }
+            kill_deadline = Some(Instant::now() + Duration::from_secs(2));
+        }
+        if !cancelled && !timed_out && started.elapsed() > timeout {
+            timed_out = true;
+            terminate_group(pid);
+            #[cfg(not(unix))]
+            {
+                let _ = child.kill();
+            }
+            kill_deadline = Some(Instant::now() + Duration::from_secs(2));
+        }
+        if !hard_killed {
+            if let Some(deadline) = kill_deadline {
+                if Instant::now() >= deadline {
+                    kill_group(pid);
+                    hard_killed = true;
+                }
+            }
+        }
+        match child.try_wait() {
+            Ok(Some(status)) => break status.success(),
+            Ok(None) => {}
+            Err(_) => break false,
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    };
+    for handle in threads {
+        let _ = handle.join();
+    }
+    while let Ok(event) = rx.try_recv() {
+        let _ = app.emit("build-line", &event);
+    }
+    if let Ok(mut guard) = active_watch().lock() {
+        if let Some(watch) = guard.as_mut() {
+            if watch.pid == pid {
+                watch.pid = 0;
+            }
+        }
+    }
+    success && !cancelled && !timed_out
 }
 
 static ARTIFACT_TARGET: OnceLock<Mutex<Vec<String>>> = OnceLock::new();

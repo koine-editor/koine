@@ -36,7 +36,11 @@ bash tools/test-frontend.sh
 npm run build
 
 if [ "$mode" = full ]; then
-  (cd src-tauri && cargo test)
+  if [ -z "${KOINE_VERIFY_NATIVE:-}" ] && command -v podman >/dev/null 2>&1 && podman container exists tauri-dev 2>/dev/null; then
+    podman exec -u 1000 -w "$PWD/src-tauri" tauri-dev cargo test
+  else
+    (cd src-tauri && cargo test)
+  fi
   node e2e/run.mjs
 fi
 echo "verify: ok ($mode)"

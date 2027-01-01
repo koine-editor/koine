@@ -161,7 +161,7 @@ async function loadActivePreview() {
     htmlPreview.removeAttribute("srcdoc");
     textPreview.replaceChildren();
     showEmptyPreview();
-    setStatus(t("status.previewFailed", { error: String(e) }));
+    if (!state.watchRunning) setStatus(t("status.previewFailed", { error: String(e) }));
   }
 }
 
