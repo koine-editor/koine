@@ -103,6 +103,31 @@ mod tests {
     }
 
     #[test]
+    fn validates_mac_update_archive_paths() {
+        use std::io::Write as _;
+        let root = std::env::temp_dir().join(format!("koine-zip-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let good = root.join("good.zip");
+        let mut writer = zip::ZipWriter::new(std::fs::File::create(&good).unwrap());
+        let options = zip::write::SimpleFileOptions::default();
+        writer
+            .start_file("Koine.app/Contents/Info.plist", options)
+            .unwrap();
+        writer.write_all(b"plist").unwrap();
+        writer.finish().unwrap();
+        validate_update_archive(&good).unwrap();
+
+        let bad = root.join("bad.zip");
+        let mut writer = zip::ZipWriter::new(std::fs::File::create(&bad).unwrap());
+        writer.start_file("../escape", options).unwrap();
+        writer.write_all(b"escape").unwrap();
+        writer.finish().unwrap();
+        assert!(validate_update_archive(&bad).is_err());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn serializes_kinds_and_blockers() {
         assert_eq!(
             serde_json::to_string(&InstallKind::ExeInstall).unwrap(),

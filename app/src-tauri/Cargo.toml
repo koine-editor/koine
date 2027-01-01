@@ -1,6 +1,7 @@
 [package]
 name = "koine"
-version = "0.1.0"
+version = "0.1.0-unstable"
+default-run = "koine"
 description = "Koine - a modular editor for LaTeX and Typst"
 edition = "2021"
 license = "BSD-2-Clause"

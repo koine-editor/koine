@@ -172,10 +172,10 @@ fn build_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
         .hidden_title(true);
     #[cfg(any(windows, target_os = "linux"))]
     let builder = builder.decorations(false);
-    let window = builder.build()?;
+    let _window = builder.build()?;
     #[cfg(target_os = "linux")]
     {
-        window.with_webview(|webview| {
+        _window.with_webview(|webview| {
             use gtk::prelude::WidgetExt;
             let view = webview.inner();
             view.connect_event(|_, event| {

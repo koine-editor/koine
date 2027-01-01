@@ -1,0 +1,251 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: koine-editor/koine-plugins
+          ref: main
+          path: .deps/koine-plugins
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Install frontend dependencies
+        run: cd app && npm ci --no-audit --no-fund
+      - name: Check source version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            bash app/tools/check-version.sh "$GITHUB_REF_NAME"
+          else
+            bash app/tools/check-version.sh
+          fi
+      - name: Run light verification
+        env:
+          KOINE_PLUGINS_REPO: ${{ github.workspace }}/.deps/koine-plugins
+        run: cd app && npm run verify:light
+
+  build:
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            bundles: deb,rpm,appimage
+            label: linux-x86_64
+          - platform: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            bundles: deb,rpm,appimage
+            label: linux-arm64
+          - platform: windows-latest
+            target: x86_64-pc-windows-msvc
+            bundles: nsis
+            label: windows-x86_64
+          - platform: windows-latest
+            target: aarch64-pc-windows-msvc
+            bundles: nsis
+            label: windows-arm64
+          - platform: macos-15-intel
+            target: x86_64-apple-darwin
+            bundles: dmg,app
+            label: macos-x86_64
+          - platform: macos-latest
+            target: aarch64-apple-darwin
+            bundles: dmg,app
+            label: macos-arm64
+    runs-on: ${{ matrix.platform }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux dependencies
+        if: startsWith(matrix.platform, 'ubuntu')
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential curl wget file libssl-dev libgtk-3-dev libgtk-4-dev \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
+            patchelf libxdo-dev rpm xdg-utils
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri
+          key: ${{ matrix.label }}
+      - name: Install frontend dependencies
+        run: cd app && npm ci --no-audit --no-fund
+      - name: Set reproducible build metadata
+        shell: bash
+        run: |
+          epoch=$(git show -s --format=%ct "$GITHUB_SHA")
+          printf 'SOURCE_DATE_EPOCH=%s\n' "$epoch" >> "$GITHUB_ENV"
+          printf 'TZ=UTC\n' >> "$GITHUB_ENV"
+      - name: Build packages
+        shell: bash
+        run: |
+          cd app
+          npm run tauri build -- --target "${{ matrix.target }}" --bundles "${{ matrix.bundles }}"
+      - name: Collect release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(node -p 'require("./app/src-tauri/tauri.conf.json").version')
+          bundle="app/src-tauri/target/${{ matrix.target }}/release/bundle"
+          mkdir -p dist
+          case "${{ matrix.target }}" in
+            x86_64-unknown-linux-gnu)
+              cp "$bundle/deb/"*.deb "dist/Koine_${version}_amd64.deb"
+              cp "$bundle/rpm/"*.rpm "dist/Koine-${version}-1.x86_64.rpm"
+              cp "$bundle/appimage/"*.AppImage "dist/Koine_${version}_amd64.AppImage"
+              ;;
+            aarch64-unknown-linux-gnu)
+              cp "$bundle/deb/"*.deb "dist/Koine_${version}_arm64.deb"
+              cp "$bundle/rpm/"*.rpm "dist/Koine-${version}-1.aarch64.rpm"
+              cp "$bundle/appimage/"*.AppImage "dist/Koine_${version}_aarch64.AppImage"
+              ;;
+            x86_64-pc-windows-msvc)
+              cp "app/src-tauri/target/${{ matrix.target }}/release/koine.exe" "dist/Koine_${version}_x64-portable.exe"
+              setup=$(find "$bundle/nsis" -maxdepth 1 -type f -name '*-setup.exe' | head -n 1)
+              test -n "$setup"
+              cp "$setup" "dist/Koine_${version}_x64-setup.exe"
+              ;;
+            aarch64-pc-windows-msvc)
+              cp "app/src-tauri/target/${{ matrix.target }}/release/koine.exe" "dist/Koine_${version}_arm64-portable.exe"
+              setup=$(find "$bundle/nsis" -maxdepth 1 -type f -name '*-setup.exe' | head -n 1)
+              test -n "$setup"
+              cp "$setup" "dist/Koine_${version}_arm64-setup.exe"
+              ;;
+            x86_64-apple-darwin)
+              app="$bundle/macos/Koine.app"
+              /usr/bin/codesign --force --deep --sign - "$app"
+              /usr/bin/codesign --verify --deep --strict --verbose=2 "$app"
+              /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$app" "dist/Koine_${version}_x64-mac.zip"
+              dmg=$(find "$bundle/dmg" -maxdepth 1 -type f -name '*.dmg' | head -n 1)
+              test -n "$dmg"
+              cp "$dmg" "dist/Koine_${version}_x64.dmg"
+              ;;
+            aarch64-apple-darwin)
+              app="$bundle/macos/Koine.app"
+              /usr/bin/codesign --force --deep --sign - "$app"
+              /usr/bin/codesign --verify --deep --strict --verbose=2 "$app"
+              /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$app" "dist/Koine_${version}_aarch64-mac.zip"
+              dmg=$(find "$bundle/dmg" -maxdepth 1 -type f -name '*.dmg' | head -n 1)
+              test -n "$dmg"
+              cp "$dmg" "dist/Koine_${version}_aarch64.dmg"
+              ;;
+          esac
+          ls -l dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: koine-${{ matrix.label }}
+          if-no-files-found: error
+          path: dist/*
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Generate update manifest and checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          version="${tag#v}"
+          case "$version" in
+            *-*) channel=unstable ;;
+            *) channel=stable ;;
+          esac
+          notes="release-notes/${tag}.md"
+          test -f "$notes"
+          python3 tools/make-update-manifest.py \
+            --version "$version" --channel "$channel" --tag "$tag" \
+            --notes-file "$notes" --output dist/latest.json \
+            --package "deb:x86_64=dist/Koine_${version}_amd64.deb" \
+            --package "deb:aarch64=dist/Koine_${version}_arm64.deb" \
+            --package "rpm:x86_64=dist/Koine-${version}-1.x86_64.rpm" \
+            --package "rpm:aarch64=dist/Koine-${version}-1.aarch64.rpm" \
+            --package "appimage:x86_64=dist/Koine_${version}_amd64.AppImage" \
+            --package "appimage:aarch64=dist/Koine_${version}_aarch64.AppImage" \
+            --package "exe:x86_64=dist/Koine_${version}_x64-portable.exe" \
+            --package "exe:aarch64=dist/Koine_${version}_arm64-portable.exe" \
+            --package "exeinstall:x86_64=dist/Koine_${version}_x64-setup.exe" \
+            --package "exeinstall:aarch64=dist/Koine_${version}_arm64-setup.exe" \
+            --package "macapp:x86_64=dist/Koine_${version}_x64-mac.zip" \
+            --package "macapp:aarch64=dist/Koine_${version}_aarch64-mac.zip"
+          find dist -type f ! -name SHA256SUMS.txt -print0 \
+            | sort -z \
+            | while IFS= read -r -d '' file; do
+                printf '%s  %s\n' "$(sha256sum "$file" | cut -d' ' -f1)" "$(basename "$file")"
+              done > dist/SHA256SUMS.txt
+          python3 - "$GITHUB_SHA" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" <<'PY'
+          import json, os, sys
+          commit = sys.argv[1]
+          run_url = sys.argv[2]
+          tag = os.environ["GITHUB_REF_NAME"]
+          info = {
+              "product": "Koine",
+              "version": tag.removeprefix("v"),
+              "tag": tag,
+              "commit": commit,
+              "workflowRun": run_url,
+              "pluginsBundled": False,
+          }
+          with open("dist/BUILD-INFO.json", "w", encoding="utf-8") as handle:
+              json.dump(info, handle, indent=2)
+              handle.write("\n")
+          PY
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          notes="release-notes/${tag}.md"
+          prerelease=()
+          if [[ "$tag" == *-* ]]; then prerelease=(--prerelease); fi
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" \
+              --repo "$GITHUB_REPOSITORY" \
+              --draft --title "Koine $tag" --notes-file "$notes" \
+              "${prerelease[@]}"
+          fi
+          gh release upload "$tag" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+          if [[ "$tag" == *-* ]]; then
+            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease
+          else
+            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease=false --latest
+          fi

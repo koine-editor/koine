@@ -275,14 +275,13 @@ fn install_blocking(
         downloaded: size,
         total: Some(size),
     });
-    schedule_install(kind, &file)?;
+    schedule_install(kind, &file, &manifest.version)?;
     Ok(InstallResult {
         message: "The update is ready. Koine will restart to finish installing.".into(),
         restart_required: true,
     })
 }
 
-#[cfg(unix)]
 #[tauri::command]
 pub async fn update_check(channel: Option<String>) -> Result<UpdateStatus, String> {
     let _flight = SingleFlight::acquire(&CHECKING, "An update check is already running")?;

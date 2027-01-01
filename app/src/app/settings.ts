@@ -49,7 +49,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoShowLog: "always",
   autoBuildOnSave: false,
   buildTimeout: 180,
-  updateChannel: "stable",
+  updateChannel: "unstable",
   sidebarWidth: 248,
   splitRatio: 0.5,
   buildPanelHeight: 180,
@@ -133,7 +133,7 @@ export function loadSettings(): Settings {
           ? parsed.autoBuildOnSave
           : DEFAULT_SETTINGS.autoBuildOnSave,
       buildTimeout: clampNumber(parsed.buildTimeout, 10, 3600, DEFAULT_SETTINGS.buildTimeout),
-      updateChannel: parsed.updateChannel === "unstable" ? "unstable" : "stable",
+      updateChannel: parsed.updateChannel === "stable" ? "stable" : "unstable",
       sidebarWidth: clampNumber(parsed.sidebarWidth, 160, 520, DEFAULT_SETTINGS.sidebarWidth),
       splitRatio: clampFloat(parsed.splitRatio, 0.2, 0.95, DEFAULT_SETTINGS.splitRatio),
       buildPanelHeight: clampNumber(

@@ -34,9 +34,9 @@
 
 ## Get Koine
 
-Koine is currently a runnable prototype. Release packages will be published on
-[GitHub Releases](https://github.com/koine-editor/koine/releases) as builds
-become available; until then, build it from source below.
+Test builds are published on [GitHub Releases](https://github.com/koine-editor/koine/releases)
+on the unstable channel. The first release is `v0.1.0-unstable`; download the
+package for your platform there, or build from source below.
 
 ## What Koine is
 

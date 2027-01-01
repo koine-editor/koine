@@ -1970,7 +1970,7 @@ dependencies = [
 
 [[package]]
 name = "koine"
-version = "0.1.0"
+version = "0.1.0-unstable"
 dependencies = [
  "ashpd",
  "base64 0.22.1",

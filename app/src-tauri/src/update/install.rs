@@ -1,6 +1,9 @@
+#[cfg(unix)]
 use std::ffi::OsString;
 use std::fs;
-use std::path::{Path, PathBuf};
+#[cfg(target_os = "linux")]
+use std::path::PathBuf;
+use std::path::Path;
 use std::process::{Command, Stdio};
 
 use super::*;
@@ -33,11 +36,13 @@ pub(super) fn current_install_kind() -> InstallKind {
 }
 
 pub(super) fn exe_under_target() -> bool {
+    let marker = format!("target{}", std::path::MAIN_SEPARATOR);
     std::env::current_exe()
         .ok()
-        .is_some_and(|exe| exe.to_string_lossy().contains("/target/"))
+        .is_some_and(|exe| exe.to_string_lossy().contains(&marker))
 }
 
+#[cfg(target_os = "linux")]
 pub(super) fn command_succeeds(program: &str, args: &[&str]) -> bool {
     Command::new(program)
         .args(args)
@@ -179,6 +184,7 @@ fn platform_install_kind() -> InstallKind {
     InstallKind::ExeInstall
 }
 
+#[cfg(unix)]
 pub(super) fn spawn_script(script: &str, args: &[OsString]) -> Result<(), String> {
     use std::os::unix::process::CommandExt as _;
     let mut command = Command::new("sh");
@@ -241,10 +247,36 @@ pub(super) fn ps_quote(path: &Path) -> String {
 }
 
 #[cfg(target_os = "windows")]
+fn spawn_powershell(script_path: &Path) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let mut command = Command::new("powershell");
+    command
+        .args([
+            "-NoProfile",
+            "-WindowStyle",
+            "Hidden",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+        ])
+        .arg(script_path)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW);
+    command
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("Could not start the update script: {e}"))
+}
+
+#[cfg(target_os = "windows")]
 pub(super) fn schedule_windows_portable(file: &Path) -> Result<(), String> {
     let exe = std::env::current_exe()
         .map_err(|e| format!("Could not locate the current executable: {e}"))?;
-    let script_path = std::env::temp_dir().join("koine-apply-update.ps1");
+    let script_path =
+        std::env::temp_dir().join(format!("koine-apply-update-{}.ps1", std::process::id()));
     let script = format!(
         "$p={}; Wait-Process -Id $p -ErrorAction SilentlyContinue; $s='{}'; $d='{}'; \
          if ($s -match '\\.zip$') {{ $t=Join-Path $env:TEMP 'koine-update-extract'; \
@@ -262,46 +294,105 @@ pub(super) fn schedule_windows_portable(file: &Path) -> Result<(), String> {
     );
     fs::write(&script_path, script)
         .map_err(|e| format!("Could not write the update script: {e}"))?;
-    Command::new("powershell")
-        .args([
-            "-NoProfile",
-            "-WindowStyle",
-            "Hidden",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-File",
-        ])
-        .arg(&script_path)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| format!("Could not start the update script: {e}"))
+    spawn_powershell(&script_path)
+}
+
+#[cfg(target_os = "windows")]
+pub(super) fn schedule_windows_installer(file: &Path) -> Result<(), String> {
+    let script_path =
+        std::env::temp_dir().join(format!("koine-run-installer-{}.ps1", std::process::id()));
+    let script = format!(
+        "$p={}; Wait-Process -Id $p -ErrorAction SilentlyContinue; \
+         Start-Process -FilePath '{}' -ArgumentList '/P','/UPDATE','/R'",
+        std::process::id(),
+        ps_quote(file),
+    );
+    fs::write(&script_path, script)
+        .map_err(|e| format!("Could not write the update script: {e}"))?;
+    spawn_powershell(&script_path)
+}
+
+#[cfg(any(target_os = "macos", test))]
+pub(super) fn validate_update_archive(archive: &Path) -> Result<(), String> {
+    const MAX_ENTRIES: usize = 6000;
+    const MAX_UNPACKED: u64 = 512 * 1024 * 1024;
+    let file = fs::File::open(archive)
+        .map_err(|e| format!("Could not open the macOS update archive: {e}"))?;
+    let mut zip = zip::ZipArchive::new(file)
+        .map_err(|e| format!("The macOS update is not a readable ZIP archive: {e}"))?;
+    if zip.len() > MAX_ENTRIES {
+        return Err(format!("The macOS update has too many entries ({})", zip.len()));
+    }
+    let mut total = 0u64;
+    for index in 0..zip.len() {
+        let entry = zip
+            .by_index(index)
+            .map_err(|e| format!("Could not read macOS update entry {}: {e}", index + 1))?;
+        let name = entry.name().replace('\\', "/");
+        let relative = name.trim_end_matches('/');
+        if relative.is_empty()
+            || relative.starts_with('/')
+            || relative
+                .split('/')
+                .any(|part| part.is_empty() || part == "." || part == "..")
+        {
+            return Err(format!("The macOS update contains an unsafe path: {name}"));
+        }
+        total = total.saturating_add(entry.size());
+        if total > MAX_UNPACKED {
+            return Err("The macOS update exceeds the allowed extracted size".into());
+        }
+    }
+    Ok(())
 }
 
 #[cfg(target_os = "macos")]
-pub(super) fn schedule_mac_app(file: &Path) -> Result<(), String> {
+pub(super) fn schedule_mac_app(file: &Path, version: &str) -> Result<(), String> {
     let exe = std::env::current_exe()
         .map_err(|e| format!("Could not locate the current executable: {e}"))?;
     let bundle = app_bundle_from_executable(&exe)
         .ok_or_else(|| "Koine is not running from a macOS application bundle".to_string())?;
+    validate_update_archive(file)?;
     let parent = bundle
         .parent()
         .ok_or_else(|| "The application bundle has no parent directory".to_string())?;
-    let staging = parent.join(format!(".koine-update-staging-{}", std::process::id()));
+    let pid = std::process::id();
+    let staging = parent.join(format!(".koine-update-staging-{pid}"));
+    let backup = parent.join(format!(".koine-update-backup-{pid}"));
+    let script = "while kill -0 \"$1\" 2>/dev/null; do sleep 1; done\n\
+rm -rf \"$4\" \"$5\"\n\
+mkdir -p \"$4\" || exit 1\n\
+if ! /usr/bin/ditto -x -k \"$3\" \"$4\" >/dev/null 2>&1; then rm -rf \"$4\"; exit 1; fi\n\
+app=$(find \"$4\" -maxdepth 1 -type d -name '*.app' -print | head -n 1)\n\
+[ -n \"$app\" ] || { rm -rf \"$4\"; exit 1; }\n\
+plist=\"$app/Contents/Info.plist\"\n\
+[ -f \"$plist\" ] || { rm -rf \"$4\"; exit 1; }\n\
+ident=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' \"$plist\" 2>/dev/null || true)\n\
+[ \"$ident\" = \"dev.koine.app\" ] || { rm -rf \"$4\"; exit 1; }\n\
+ver=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' \"$plist\" 2>/dev/null || true)\n\
+[ \"$ver\" = \"$6\" ] || { rm -rf \"$4\"; exit 1; }\n\
+if ! mv \"$2\" \"$5\"; then rm -rf \"$4\"; exit 1; fi\n\
+if ! mv \"$app\" \"$2\"; then mv \"$5\" \"$2\"; rm -rf \"$4\"; exit 1; fi\n\
+rm -rf \"$4\"\n\
+/usr/bin/open -n -W \"$2\" >/dev/null 2>&1 &\n\
+waiter=$!\n\
+sleep 8\n\
+if kill -0 \"$waiter\" 2>/dev/null; then rm -rf \"$5\"; else rm -rf \"$2\"; mv \"$5\" \"$2\"; /usr/bin/open -n \"$2\" >/dev/null 2>&1; fi";
     spawn_script(
-        "while kill -0 \"$1\" 2>/dev/null; do sleep 1; done; rm -rf \"$4\"; mkdir -p \"$4\" && ditto -x -k \"$3\" \"$4\" && app=$(find \"$4\" -maxdepth 1 -name '*.app' -print | head -n 1) && [ -n \"$app\" ] && rm -rf \"$2\" && mv \"$app\" \"$2\" && open \"$2\"",
+        script,
         &[
-            std::process::id().to_string().into(),
+            pid.to_string().into(),
             bundle.into_os_string(),
             file.as_os_str().to_os_string(),
             staging.into_os_string(),
+            backup.into_os_string(),
+            version.to_string().into(),
         ],
     )
 }
 
-pub(super) fn schedule_install(kind: InstallKind, file: &Path) -> Result<(), String> {
+pub(super) fn schedule_install(kind: InstallKind, file: &Path, version: &str) -> Result<(), String> {
+    let _ = version;
     match kind {
         InstallKind::Dev => Err("Development builds do not install updates".into()),
         #[cfg(target_os = "linux")]
@@ -319,20 +410,12 @@ pub(super) fn schedule_install(kind: InstallKind, file: &Path) -> Result<(), Str
         #[cfg(target_os = "windows")]
         InstallKind::Exe => schedule_windows_portable(file),
         #[cfg(target_os = "windows")]
-        InstallKind::ExeInstall => Command::new(file)
-            .arg("/S")
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .map(|_| ())
-            .map_err(|e| format!("Could not start the installer: {e}")),
+        InstallKind::ExeInstall => schedule_windows_installer(file),
         #[cfg(target_os = "macos")]
-        InstallKind::MacApp => schedule_mac_app(file),
+        InstallKind::MacApp => schedule_mac_app(file, version),
         other => Err(format!(
             "{} updates are not supported on this platform",
             other.id()
         )),
     }
 }
-

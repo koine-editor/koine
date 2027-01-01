@@ -27,6 +27,7 @@ for candidate in ../../koine-themes ../../koine-editor.github.io; do
   [ -d "$candidate" ] && extra_roots+=("$candidate")
 done
 
+bash tools/check-version.sh
 node tools/audit-source.mjs "${extra_roots[@]}"
 node tools/i18n-check.mjs
 python3 "$plugins_repo/tools/check-plugins.py"
