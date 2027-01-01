@@ -1,0 +1,342 @@
+import { basicSetup } from "codemirror";
+import { Compartment, EditorState, type Extension } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
+import { autocompletion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
+import { indentUnit } from "@codemirror/language";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { PdfViewer, type PdfState } from "../pdf";
+import { Presenter } from "../present";
+import { editorThemeExtensions } from "../editor-themes";
+import { SYMBOL_CATEGORIES, findSymbol, type SymbolItem } from "../symbols";
+import { enhanceSelects, refreshSelects, resetSelect } from "../selects";
+import {
+  computeStats,
+  extensionOf,
+  parseLog,
+  parseOutline,
+  type OutlineRule,
+  type LogEntry,
+  type OutlineItem,
+} from "../analysis";
+import { applyTranslations, setLocale, t, type Locale } from "../i18n";
+import { ABOUT_LICENSE, CREDIT_GROUPS } from "../about";
+import { completionResult, syntaxExtension, type PluginSyntax } from "../syntax";
+import { $, buildBtn, buildList, buildPanel, buildRaw, buildResizer, buildSummary, cursorPosEl, editorPane, outlineEmpty, outlineList, saveBtn, sidebar, statChars, statLines, statWords, statsMiniEl, symbolSearchInput, symbolsRoot, toggleSidebarBtn, toggleSymbolsBtn, workspace } from "./dom";
+import { state } from "./state";
+import { RECENT_SYMBOLS_KEY } from "./storage";
+import type { SeverityKind, Tab } from "./types";
+import { setStatus } from "./ui";
+import { view } from "./editor";
+import { applySplit } from "./layout";
+import { activePlugin } from "./profile";
+import { build } from "./build";
+
+export function setDocumentOpen(open: boolean) {
+  saveBtn.disabled = !open;
+  buildBtn.disabled = !open;
+  document
+    .querySelectorAll<HTMLButtonElement>(".fmt, #insert-link")
+    .forEach((btn) => (btn.disabled = !open));
+  editorPane.classList.toggle("is-empty", !open);
+}
+
+export function setViewMode(mode: string) {
+  workspace.dataset.mode = mode;
+  document
+    .querySelectorAll<HTMLButtonElement>("#view-modes button")
+    .forEach((btn) => btn.classList.toggle("active", btn.dataset.mode === mode));
+  applySplit();
+}
+
+export function toggleSidebar() {
+  state.sidebarVisible = !state.sidebarVisible;
+  sidebar.classList.toggle("collapsed", !state.sidebarVisible);
+  sidebar.setAttribute("aria-hidden", String(!state.sidebarVisible));
+  if (state.sidebarVisible) sidebar.removeAttribute("inert");
+  else sidebar.setAttribute("inert", "");
+  toggleSidebarBtn.classList.toggle("active", state.sidebarVisible);
+  toggleSidebarBtn.setAttribute("aria-expanded", String(state.sidebarVisible));
+  toggleSymbolsBtn.classList.toggle("active", state.sidebarVisible && state.activeTab === "symbols");
+}
+
+export function switchTab(tab: Tab) {
+  state.activeTab = tab;
+  document
+    .querySelectorAll<HTMLButtonElement>(".sidebar-tabs button[data-tab]")
+    .forEach((btn) => btn.classList.toggle("active", btn.dataset.tab === tab));
+  for (const t of ["outline", "symbols", "stats"] as const) {
+    $(`#tab-${t}`).hidden = t !== tab;
+  }
+  toggleSymbolsBtn.classList.toggle("active", state.sidebarVisible && tab === "symbols");
+}
+
+export function toggleSymbols() {
+  if (state.sidebarVisible && state.activeTab === "symbols") {
+    toggleSidebar();
+    return;
+  }
+  if (!state.sidebarVisible) toggleSidebar();
+  switchTab("symbols");
+}
+
+export function updateCursorPos() {
+  const sel = view.state.selection.main;
+  const line = view.state.doc.lineAt(sel.head);
+  cursorPosEl.textContent = t("cursor.pos", {
+    line: line.number,
+    col: sel.head - line.from + 1,
+  });
+}
+
+export function scheduleAnalysis() {
+  window.clearTimeout(state.analysisTimer);
+  state.analysisTimer = window.setTimeout(runAnalysis, 100);
+}
+
+export function runAnalysis() {
+  const text = view.state.doc.toString();
+  renderOutline(parseOutline(text, activePlugin(state.currentPath)?.outline ?? []));
+  const stats = computeStats(text);
+  statLines.textContent = String(stats.lines);
+  statWords.textContent = String(stats.words);
+  statChars.textContent = String(stats.chars);
+  statsMiniEl.textContent = t("stats.mini", {
+    lines: stats.lines,
+    chars: stats.chars,
+  });
+}
+
+export function renderOutline(items: OutlineItem[]) {
+  outlineList.replaceChildren();
+  outlineEmpty.hidden = items.length > 0;
+  outlineEmpty.textContent = state.currentPath
+    ? t("outline.empty")
+    : t("outline.emptyNoFile");
+  for (const item of items) {
+    const li = document.createElement("li");
+    const btn = document.createElement("button");
+    btn.className = "outline-item";
+    btn.style.paddingLeft = `${10 + item.level * 12}px`;
+    btn.textContent = item.title || t("outline.untitled");
+    btn.title = t("outline.lineTitle", { line: item.line });
+    btn.addEventListener("click", () => goToLine(item.line));
+    li.appendChild(btn);
+    outlineList.appendChild(li);
+  }
+}
+
+export function goToLine(line: number) {
+  const doc = view.state.doc;
+  const n = Math.max(1, Math.min(doc.lines, line));
+  const pos = doc.line(n).from;
+  view.dispatch({
+    selection: { anchor: pos },
+    effects: EditorView.scrollIntoView(pos, { y: "center" }),
+  });
+  view.focus();
+}
+
+export function showBuildPanel() {
+  buildPanel.hidden = false;
+  buildResizer.hidden = false;
+}
+
+export function hideBuildPanel() {
+  buildPanel.hidden = true;
+  buildResizer.hidden = true;
+}
+
+export function clearLog() {
+  state.lastLog = null;
+  state.buildSummaryState = null;
+  buildSummary.textContent = "";
+  buildList.replaceChildren();
+  buildRaw.textContent = "";
+  buildRaw.hidden = true;
+  hideBuildPanel();
+}
+
+export function jumpToLog(entry: LogEntry) {
+  if (!entry.line || !state.currentPath) return;
+  const currentName = state.currentPath.split("/").pop();
+  const entryName = (entry.file ?? "").split("/").pop();
+  if (currentName && entryName && currentName !== entryName) {
+    setStatus(
+      t("outline.otherFile", { file: entry.file ?? "", line: entry.line }),
+    );
+    return;
+  }
+  goToLine(entry.line);
+}
+
+export function severityKind(entry: LogEntry): SeverityKind {
+  if (entry.kind === "badbox") return "badbox";
+  if (entry.kind === "error" || entry.severity === "error") return "error";
+  if (entry.severity === "warning") return "warning";
+  return "info";
+}
+
+export const SEVERITY_META: Record<SeverityKind, { glyph: string; key: string }> = {
+  error: { glyph: "\u2715", key: "build.severityError" },
+  warning: { glyph: "\u26a0", key: "build.severityWarning" },
+  badbox: { glyph: "B", key: "build.severityBadbox" },
+  info: { glyph: "i", key: "build.severityInfo" },
+};
+
+export function renderLog(entries: LogEntry[], raw: string) {
+  state.lastLog = { entries, raw };
+  buildList.replaceChildren();
+  for (const entry of entries) {
+    const kind = severityKind(entry);
+    const meta = SEVERITY_META[kind];
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "build-row";
+    const typeEl = document.createElement("span");
+    typeEl.className = `build-type ${kind}`;
+    typeEl.textContent = `${meta.glyph} ${t(meta.key)}`;
+    const fileEl = document.createElement("span");
+    fileEl.className = "build-file";
+    const fileName = (entry.file ?? "").split("/").pop() ?? "";
+    fileEl.textContent = fileName;
+    fileEl.title = entry.file ?? "";
+    const lineEl = document.createElement("span");
+    lineEl.className = "build-line";
+    lineEl.textContent = entry.line ? t("build.line", { line: entry.line }) : "";
+    const msgEl = document.createElement("span");
+    msgEl.className = "build-msg";
+    msgEl.textContent = entry.message || entry.raw;
+    msgEl.title = msgEl.textContent;
+    row.append(typeEl, fileEl, lineEl, msgEl);
+    row.addEventListener("click", () => jumpToLog(entry));
+    buildList.appendChild(row);
+  }
+  buildRaw.textContent = raw;
+  buildRaw.hidden = entries.length > 0;
+}
+
+export function rememberSymbol(id: string) {
+  state.recentSymbols = [id, ...state.recentSymbols.filter((value) => value !== id)].slice(0, 12);
+  try {
+    localStorage.setItem(RECENT_SYMBOLS_KEY, JSON.stringify(state.recentSymbols));
+  } catch {
+    // storage unavailable
+  }
+}
+
+export function symbolMatches(entry: SymbolItem, query: string): boolean {
+  if (!query) return true;
+  return (
+    entry.label.toLowerCase().includes(query) ||
+    entry.latex.toLowerCase().includes(query) ||
+    entry.typst.toLowerCase().includes(query) ||
+    entry.id.toLowerCase().includes(query)
+  );
+}
+
+export function renderSymbols() {
+  const page = $("#tab-symbols");
+  const scrollTop = page.scrollTop;
+  symbolsRoot.replaceChildren();
+  const query = state.symbolSearch.trim().toLowerCase();
+  const sections: { key: string; titleKey: string; items: SymbolItem[] }[] = [];
+  const recentItems = state.recentSymbols
+    .map((id) => findSymbol(id))
+    .filter((entry): entry is SymbolItem => entry !== null)
+    .filter((entry) => symbolMatches(entry, query));
+  if (recentItems.length > 0) {
+    sections.push({ key: "recent", titleKey: "symbols.recent", items: recentItems });
+  }
+  for (const category of SYMBOL_CATEGORIES) {
+    const items = category.items.filter((entry) => symbolMatches(entry, query));
+    if (items.length > 0) {
+      sections.push({ key: category.id, titleKey: category.titleKey, items });
+    }
+  }
+  if (sections.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "empty symbol-empty";
+    empty.textContent = t("symbols.empty");
+    symbolsRoot.appendChild(empty);
+    page.scrollTop = scrollTop;
+    return;
+  }
+  for (const section of sections) {
+    const wrap = document.createElement("div");
+    wrap.className = "symbol-section";
+    const collapsed = !query && state.collapsedSymbolSections.has(section.key);
+    const head = document.createElement("button");
+    head.type = "button";
+    head.className = "symbol-section-head";
+    head.setAttribute("aria-expanded", String(!collapsed));
+    const caret = document.createElement("span");
+    caret.className = "symbol-caret";
+    caret.textContent = collapsed ? "\u25b8" : "\u25be";
+    const title = document.createElement("span");
+    title.className = "symbol-title";
+    title.textContent = t(section.titleKey);
+    head.append(caret, title);
+    head.addEventListener("click", () => {
+      if (query) return;
+      if (state.collapsedSymbolSections.has(section.key)) {
+        state.collapsedSymbolSections.delete(section.key);
+      } else {
+        state.collapsedSymbolSections.add(section.key);
+      }
+      renderSymbols();
+    });
+    wrap.appendChild(head);
+    if (!collapsed) {
+      const grid = document.createElement("div");
+      grid.className = "symbol-grid";
+      for (const entry of section.items) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `symbol-btn${entry.template ? " template" : ""}`;
+        btn.textContent = entry.label;
+        btn.title = entry.latex.trim();
+        btn.addEventListener("click", () => void insertSymbol(entry));
+        grid.appendChild(btn);
+      }
+      wrap.appendChild(grid);
+    }
+    symbolsRoot.appendChild(wrap);
+  }
+  page.scrollTop = scrollTop;
+}
+
+export async function insertSymbol(entry: SymbolItem) {
+  if (!state.currentPath) {
+    setStatus(t("symbols.noDoc"));
+    return;
+  }
+  const plugin = activePlugin(state.currentPath);
+  let text: string | null = null;
+  if (plugin?.hooks.symbol) {
+    try {
+      text = await invoke<string | null>("plugin_symbol", {
+        pluginId: plugin.id,
+        item: { id: entry.id, label: entry.label, latex: entry.latex, typst: entry.typst },
+      });
+    } catch (e) {
+      setStatus(String(e));
+    }
+  }
+  if (text === null) text = entry.label;
+  if (!state.currentPath) return;
+  const sel = view.state.selection.main;
+  view.dispatch({
+    changes: { from: sel.from, to: sel.to, insert: text },
+    selection: { anchor: sel.from + text.length },
+  });
+  view.focus();
+  rememberSymbol(entry.id);
+  renderSymbols();
+}
+
+symbolSearchInput.addEventListener("input", () => {
+  state.symbolSearch = symbolSearchInput.value;
+  renderSymbols();
+});

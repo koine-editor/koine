@@ -53,12 +53,6 @@ export const CREDIT_GROUPS: CreditGroup[] = [
         purposeKey: "credits.purpose.lezer",
       },
       {
-        name: "codemirror-lang-typst",
-        url: "https://github.com/kxxt/codemirror-lang-typst",
-        license: "Apache-2.0",
-        purposeKey: "credits.purpose.typstLang",
-      },
-      {
         name: "PDF.js",
         url: "https://github.com/mozilla/pdf.js",
         license: "Apache-2.0",

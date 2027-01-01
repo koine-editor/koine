@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Koine verification entry point.
+#   tools/verify.sh --light   fast checks: source policy, i18n, plugins, typecheck, unit tests, build
+#   tools/verify.sh --full    light checks plus Rust tests and browser E2E
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mode="${1:---light}"
+case "$mode" in
+  --light|light) mode=light ;;
+  --full|full) mode=full ;;
+  *) echo "usage: tools/verify.sh [--light|--full]" >&2; exit 2 ;;
+esac
+
+plugins_repo="${KOINE_PLUGINS_REPO:-}"
+if [ -z "$plugins_repo" ]; then
+  for candidate in ../koine-plugins ../../koine-plugins .deps/koine-plugins ../.deps/koine-plugins; do
+    if [ -f "$candidate/tools/check-plugins.py" ]; then plugins_repo="$candidate"; break; fi
+  done
+fi
+if [ -z "$plugins_repo" ] || [ ! -f "$plugins_repo/tools/check-plugins.py" ]; then
+  echo "verify: koine-plugins checkout not found; set KOINE_PLUGINS_REPO" >&2
+  exit 1
+fi
+
+extra_roots=("$plugins_repo")
+for candidate in ../../koine-themes ../../koine-editor.github.io; do
+  [ -d "$candidate" ] && extra_roots+=("$candidate")
+done
+
+node tools/audit-source.mjs "${extra_roots[@]}"
+node tools/i18n-check.mjs
+python3 "$plugins_repo/tools/check-plugins.py"
+bash "$plugins_repo/tools/check.sh"
+npm run typecheck
+bash tools/test-frontend.sh
+npm run build
+
+if [ "$mode" = full ]; then
+  (cd src-tauri && cargo test)
+  node e2e/run.mjs
+fi
+echo "verify: ok ($mode)"

@@ -1,0 +1,153 @@
+import type { PdfBg, Settings } from "./types";
+
+export const ACCENTS: Record<string, { light: string; dark: string }> = {
+  blue: { light: "#2b6cb0", dark: "#4a8fd4" },
+  green: { light: "#2f7d4f", dark: "#57b37e" },
+  purple: { light: "#6b46c1", dark: "#a78bfa" },
+  orange: { light: "#b45309", dark: "#e09a4a" },
+  red: { light: "#b83232", dark: "#e06c5e" },
+};
+export const HEX_ACCENT_RE = /^#[0-9a-fA-F]{6}$/;
+export function isHexAccent(value: string): boolean {
+  return HEX_ACCENT_RE.test(value);
+}
+export function isPresetAccent(value: string): boolean {
+  return Object.prototype.hasOwnProperty.call(ACCENTS, value);
+}
+export function accentForeground(hex: string): string {
+  const channel = (offset: number) => parseInt(hex.slice(offset, offset + 2), 16) / 255;
+  const linear = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const luminance =
+    0.2126 * linear(channel(1)) + 0.7152 * linear(channel(3)) + 0.0722 * linear(channel(5));
+  return luminance > 0.179 ? "#111111" : "#ffffff";
+}
+export const PDF_BACKGROUNDS: Record<PdfBg, string | null> = {
+  theme: null,
+  dark: "#4a4c4f",
+  black: "#151515",
+  light: "#d7d7d3",
+  white: "#eeeeea",
+};
+export const DEFAULT_SETTINGS: Settings = {
+  theme: "system",
+  locale: "zh-CN",
+  uiFontFamily: "",
+  fontFamily: "",
+  fontSize: 14,
+  lineHeight: 1.65,
+  accent: "blue",
+  zoom: 100,
+  uiStyle: "",
+  lineWrap: false,
+  showLineNumbers: true,
+  highlightCurrentLine: true,
+  tabSize: 4,
+  pdfZoom: 100,
+  pdfBackground: "theme",
+  autoShowLog: "always",
+  autoBuildOnSave: false,
+  buildTimeout: 180,
+  updateChannel: "stable",
+  sidebarWidth: 248,
+  splitRatio: 0.5,
+  buildPanelHeight: 180,
+};
+export const SETTINGS_KEY = "koine.settings";
+export function clampNumber(value: unknown, min: number, max: number, fallback: number): number {
+  const n = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(n)));
+}
+export function clampFloat(value: unknown, min: number, max: number, fallback: number): number {
+  const n = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.round(Math.min(max, Math.max(min, n)) * 100) / 100;
+}
+export function loadSettings(): Settings {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return { ...DEFAULT_SETTINGS };
+    const parsed = JSON.parse(raw) as Partial<Settings>;
+    return {
+      theme:
+        parsed.theme === "light" || parsed.theme === "dark" || parsed.theme === "system"
+          ? parsed.theme
+          : DEFAULT_SETTINGS.theme,
+      locale:
+        parsed.locale === "en" || parsed.locale === "zh-CN"
+          ? parsed.locale
+          : DEFAULT_SETTINGS.locale,
+      uiFontFamily:
+        typeof parsed.uiFontFamily === "string"
+          ? parsed.uiFontFamily
+          : DEFAULT_SETTINGS.uiFontFamily,
+      fontFamily:
+        typeof parsed.fontFamily === "string"
+          ? parsed.fontFamily
+          : DEFAULT_SETTINGS.fontFamily,
+      fontSize: clampNumber(parsed.fontSize, 10, 24, DEFAULT_SETTINGS.fontSize),
+      lineHeight: clampFloat(parsed.lineHeight, 1.2, 2.2, DEFAULT_SETTINGS.lineHeight),
+      accent:
+        typeof parsed.accent === "string" &&
+        (isPresetAccent(parsed.accent) || isHexAccent(parsed.accent))
+          ? parsed.accent
+          : DEFAULT_SETTINGS.accent,
+      zoom: clampNumber(parsed.zoom, 50, 300, DEFAULT_SETTINGS.zoom),
+      uiStyle:
+        typeof parsed.uiStyle === "string" &&
+        /^[a-z0-9][a-z0-9._-]{0,63}$/.test(parsed.uiStyle)
+          ? parsed.uiStyle
+          : DEFAULT_SETTINGS.uiStyle,
+      lineWrap:
+        typeof parsed.lineWrap === "boolean" ? parsed.lineWrap : DEFAULT_SETTINGS.lineWrap,
+      showLineNumbers:
+        typeof parsed.showLineNumbers === "boolean"
+          ? parsed.showLineNumbers
+          : DEFAULT_SETTINGS.showLineNumbers,
+      highlightCurrentLine:
+        typeof parsed.highlightCurrentLine === "boolean"
+          ? parsed.highlightCurrentLine
+          : DEFAULT_SETTINGS.highlightCurrentLine,
+      tabSize: clampNumber(parsed.tabSize, 2, 8, DEFAULT_SETTINGS.tabSize),
+      pdfZoom: clampNumber(parsed.pdfZoom, 40, 400, DEFAULT_SETTINGS.pdfZoom),
+      pdfBackground:
+        parsed.pdfBackground === "dark" ||
+        parsed.pdfBackground === "black" ||
+        parsed.pdfBackground === "light" ||
+        parsed.pdfBackground === "white" ||
+        parsed.pdfBackground === "theme"
+          ? parsed.pdfBackground
+          : DEFAULT_SETTINGS.pdfBackground,
+      autoShowLog:
+        parsed.autoShowLog === "always" ||
+        parsed.autoShowLog === "problems" ||
+        parsed.autoShowLog === "never"
+          ? parsed.autoShowLog
+          : DEFAULT_SETTINGS.autoShowLog,
+      autoBuildOnSave:
+        typeof parsed.autoBuildOnSave === "boolean"
+          ? parsed.autoBuildOnSave
+          : DEFAULT_SETTINGS.autoBuildOnSave,
+      buildTimeout: clampNumber(parsed.buildTimeout, 10, 3600, DEFAULT_SETTINGS.buildTimeout),
+      updateChannel: parsed.updateChannel === "unstable" ? "unstable" : "stable",
+      sidebarWidth: clampNumber(parsed.sidebarWidth, 160, 520, DEFAULT_SETTINGS.sidebarWidth),
+      splitRatio: clampFloat(parsed.splitRatio, 0.2, 0.8, DEFAULT_SETTINGS.splitRatio),
+      buildPanelHeight: clampNumber(
+        parsed.buildPanelHeight,
+        80,
+        600,
+        DEFAULT_SETTINGS.buildPanelHeight,
+      ),
+    };
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+export const settings = loadSettings();
+export function persistSettings() {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    // storage unavailable; settings stay in memory for this session
+  }
+}

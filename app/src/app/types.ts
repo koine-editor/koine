@@ -1,0 +1,183 @@
+import type { EditorState } from "@codemirror/state";
+import type { LogEntry } from "../analysis";
+import type { OutlineRule } from "../analysis";
+import type { Locale } from "../i18n";
+import type { PluginSyntax } from "../syntax";
+
+export interface BuildResult {
+  ok: boolean;
+  code: number;
+  log: string;
+  artifact: string | null;
+  artifact_path?: string | null;
+  diagnostics?: LogEntry[];
+  cancelled?: boolean;
+  timed_out?: boolean;
+  watching?: boolean;
+}
+export interface WatchStateEvent {
+  running: boolean;
+  path: string;
+  code: number | null;
+  cancelled: boolean;
+  error: string | null;
+}
+export interface SynctexPoint {
+  page: number;
+  x: number;
+  y: number;
+  width: number | null;
+  height: number | null;
+}
+export interface SynctexLocation {
+  file: string;
+  line: number;
+  column: number | null;
+}
+export interface CompletionItem {
+  label: string;
+  insert: string | null;
+  detail: string | null;
+}
+export interface AppUpdateStatus {
+  currentVersion: string;
+  latestVersion: string;
+  packageKind: string;
+  available: boolean;
+  canInstall: boolean;
+  installBlocker: string | null;
+  releaseUrl: string;
+  notes: string;
+  assetName: string | null;
+  installCommand: string;
+}
+export interface AppUpdateInstallResult {
+  message: string;
+  restartRequired: boolean;
+}
+export interface AppUpdateProgress {
+  phase: string;
+  downloaded: number;
+  total: number | null;
+}
+export interface DocTab {
+  path: string;
+  state: EditorState;
+  dirty: boolean;
+}
+export interface BuildLineEvent {
+  stream: string;
+  line: string;
+}
+export type Tab = "outline" | "symbols" | "stats";
+export interface PluginHooks {
+  build: boolean;
+  format: boolean;
+  symbol: boolean;
+}
+export interface PluginSetting {
+  key: string;
+  kind: "text" | "number" | "range" | "toggle" | "select";
+  label: string;
+  help: string;
+  placeholder: string | null;
+  secret: boolean;
+  multiline: boolean;
+  options: string[];
+  min: number | null;
+  max: number | null;
+  step: number | null;
+  unit: string;
+  default: string | number | boolean | null;
+  value: string | number | boolean;
+}
+export interface PluginInfo {
+  id: string;
+  name: string;
+  version: string;
+  api: string;
+  description: string;
+  authors: string[];
+  license: string;
+  source: "user" | "dev";
+  removable: boolean;
+  enabled: boolean;
+  loaded: boolean;
+  loadError: string | null;
+  signature: "verified" | "unknown" | "unsigned";
+  keyId: string | null;
+  trusted: boolean;
+  extensions: string[];
+  syntax: PluginSyntax;
+  capabilities: string[];
+  hooks: PluginHooks;
+  outline: OutlineRule[];
+  settings: PluginSetting[];
+  completion: CompletionItem[];
+  icon: string | null;
+  updateManifest: string | null;
+}
+export interface TrustedKeyInfo {
+  keyId: string;
+  name: string;
+  publicKey: string;
+  addedAt: string;
+}
+export interface UpdateInfo {
+  id: string;
+  name: string;
+  currentVersion: string;
+  version: string;
+  notes: string;
+  sha256: string;
+  url: string;
+  file: string;
+  size: number | null;
+  api: string | null;
+}
+export interface ExportReport {
+  signature: "kept" | "dropped" | "none";
+  path: string;
+}
+export type PluginUpdateState =
+  | { status: "checking" | "updating" }
+  | { status: "none" }
+  | { status: "error"; error: string }
+  | { status: "available"; info: UpdateInfo };
+export type ThemeSetting = "system" | "light" | "dark";
+export type AutoShowLog = "always" | "problems" | "never";
+export type PdfBg = "theme" | "dark" | "black" | "light" | "white";
+export interface Settings {
+  theme: ThemeSetting;
+  locale: Locale;
+  uiFontFamily: string;
+  fontFamily: string;
+  fontSize: number;
+  lineHeight: number;
+  accent: string;
+  zoom: number;
+  uiStyle: string;
+  lineWrap: boolean;
+  showLineNumbers: boolean;
+  highlightCurrentLine: boolean;
+  tabSize: number;
+  pdfZoom: number;
+  pdfBackground: PdfBg;
+  autoShowLog: AutoShowLog;
+  autoBuildOnSave: boolean;
+  buildTimeout: number;
+  updateChannel: "stable" | "unstable";
+  sidebarWidth: number;
+  splitRatio: number;
+  buildPanelHeight: number;
+}
+export interface UiThemeInfo {
+  id: string;
+  name: string;
+}
+export interface FormatSpec {
+  before?: string;
+  after?: string;
+  line_prefix?: string;
+}
+export type SeverityKind = "error" | "warning" | "badbox" | "info";

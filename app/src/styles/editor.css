@@ -1,0 +1,215 @@
+/* Editor */
+
+#editor-pane {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  background: var(--doc-editor-bg, var(--editor-bg));
+}
+
+#editor {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+#editor .cm-editor {
+  height: 100%;
+}
+
+#editor-pane.is-empty #editor {
+  visibility: hidden;
+}
+
+#welcome {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px;
+  text-align: center;
+  background: var(--doc-editor-bg, var(--editor-bg));
+}
+
+#editor-pane.is-empty #welcome {
+  display: flex;
+}
+
+.welcome-logo {
+  display: block;
+  width: 72px;
+  height: 72px;
+  margin-bottom: 6px;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+#welcome h1 {
+  margin: 0;
+  font-size: 24px;
+  letter-spacing: 0.05em;
+}
+
+#welcome p {
+  margin: 0;
+  max-width: 430px;
+  color: var(--muted);
+  line-height: 1.65;
+}
+
+#welcome code {
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--shortcuts);
+  font-size: 11px;
+}
+
+/* Preview */
+
+#preview-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  background: var(--pdf-bg);
+}
+
+#preview-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 38px;
+  height: 38px;
+  padding: 0 8px;
+  background: var(--shortcuts);
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+}
+
+#page-input {
+  width: 44px;
+  height: 24px;
+  padding: 0 2px;
+  text-align: center;
+  font: inherit;
+  color: var(--fg);
+  background: var(--pane);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+}
+
+#page-total {
+  margin-right: 2px;
+  color: var(--muted);
+}
+
+#zoom-label {
+  min-width: 44px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.spacer {
+  flex: 1;
+}
+
+#pdf-pane {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+#pdf-pages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  min-height: 100%;
+  padding: 16px;
+}
+
+.pdf-page-canvas {
+  display: block;
+  flex: 0 0 auto;
+  background: #ffffff;
+  box-shadow: var(--page-shadow);
+}
+
+#pdf-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--pdf-empty);
+  font-size: 13px;
+  pointer-events: none;
+}
+
+/* View modes */
+
+#workspace[data-mode="edit"] #preview-pane {
+  display: none;
+}
+
+#workspace[data-mode="preview"] #editor-pane {
+  display: none;
+}
+
+#workspace[data-mode="preview"] #preview-pane {
+  border-left: none;
+}
+
+/* Status bar */
+
+#statusbar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: 0 0 26px;
+  height: 26px;
+  padding: 0 10px;
+  background: var(--header);
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+#status {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#build-state:empty {
+  display: none;
+}
+
+#cursor-pos,
+#doc-stats-mini {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Profile chip */
+
+.chip {
+  margin-right: 8px;
+  padding: 2px 9px;
+  border-radius: 10px;
+  background: var(--hover);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 16px;
+}
+
