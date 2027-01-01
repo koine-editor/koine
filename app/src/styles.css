@@ -577,10 +577,6 @@ input:focus-visible {
   font-size: 11px;
 }
 
-.welcome-hint {
-  font-size: 11.5px;
-}
-
 /* Preview */
 
 #preview-pane {
@@ -2456,4 +2452,226 @@ input:focus-visible {
   top: calc(100% + 8px);
   left: 50%;
   transform: translateX(-50%);
+}
+
+/* About */
+
+.about-view {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.about-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 12px 6px;
+  text-align: center;
+}
+
+.about-logo {
+  width: 84px;
+  height: 84px;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.about-name {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+
+.about-version {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.about-tagline {
+  max-width: 540px;
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--muted);
+}
+
+.about-links {
+  display: flex;
+  flex-direction: column;
+}
+
+.about-link-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  padding: 11px 14px;
+  text-align: left;
+  font: inherit;
+  color: var(--fg);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+
+.about-link-row + .about-link-row {
+  border-top: 1px solid var(--border);
+}
+
+.about-link-row:hover {
+  background: var(--hover);
+}
+
+.about-link-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.about-link-text strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.about-link-text span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.about-link-mark {
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+}
+
+.about-error {
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 12px;
+  color: var(--warn);
+  background: var(--pane);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.about-subhead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.about-subhead h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.about-back {
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--fg);
+  background: var(--pane);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.about-back:hover {
+  background: var(--hover);
+}
+
+.about-credits-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.about-credit-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.about-credit-group-title {
+  margin: 4px 2px 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+}
+
+.about-credit-list {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--editor-bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.about-credit-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 14px;
+}
+
+.about-credit-item + .about-credit-item {
+  border-top: 1px solid var(--border);
+}
+
+.about-credit-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.about-credit-name {
+  padding: 0;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+
+.about-credit-name:hover {
+  text-decoration: underline;
+}
+
+.about-credit-license {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.about-credit-purpose {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.about-license {
+  padding: 14px 16px;
+}
+
+.about-license pre {
+  margin: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 1.65;
+  color: var(--fg);
+  white-space: pre-wrap;
+  user-select: text;
 }

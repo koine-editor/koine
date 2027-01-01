@@ -26,6 +26,7 @@ import {
   type OutlineItem,
 } from "./analysis";
 import { applyTranslations, setLocale, t, type Locale } from "./i18n";
+import { ABOUT_LICENSE, CREDIT_GROUPS } from "./about";
 
 interface BuildResult {
   ok: boolean;
@@ -276,6 +277,14 @@ const settingsNav = $<HTMLElement>("#settings-nav");
 const settingsPageTitle = $<HTMLHeadingElement>("#settings-page-title");
 const paletteGrid = $<HTMLDivElement>("#palette-grid");
 const settingsEmpty = $<HTMLDivElement>("#settings-empty");
+const settingsScroll = $<HTMLDivElement>("#settings-scroll");
+const aboutHome = $<HTMLDivElement>("#about-home");
+const aboutCredits = $<HTMLDivElement>("#about-credits");
+const aboutLicense = $<HTMLDivElement>("#about-license");
+const aboutCreditsList = $<HTMLDivElement>("#about-credits-list");
+const aboutLicenseText = $<HTMLPreElement>("#about-license-text");
+const aboutVersion = $<HTMLSpanElement>("#about-version");
+const aboutError = $<HTMLParagraphElement>("#about-error");
 const settingsPages = Array.from(
   document.querySelectorAll<HTMLDivElement>(".settings-page"),
 );
@@ -1873,6 +1882,67 @@ function updateSettingsPageTitle() {
   );
 }
 
+function renderAboutCredits() {
+  aboutLicenseText.textContent = ABOUT_LICENSE;
+  aboutCreditsList.replaceChildren();
+  for (const group of CREDIT_GROUPS) {
+    const section = document.createElement("section");
+    section.className = "about-credit-group";
+    const title = document.createElement("h4");
+    title.className = "about-credit-group-title";
+    title.textContent = t(group.titleKey);
+    section.appendChild(title);
+    const list = document.createElement("div");
+    list.className = "about-credit-list";
+    for (const item of group.items) {
+      const row = document.createElement("div");
+      row.className = "about-credit-item";
+      const head = document.createElement("div");
+      head.className = "about-credit-head";
+      const name = document.createElement("button");
+      name.type = "button";
+      name.className = "about-credit-name";
+      name.title = item.url;
+      name.textContent = item.name;
+      name.addEventListener("click", () => void openAboutLink(item.url));
+      head.appendChild(name);
+      const license = document.createElement("span");
+      license.className = "about-credit-license";
+      license.textContent = item.license;
+      head.appendChild(license);
+      const purpose = document.createElement("div");
+      purpose.className = "about-credit-purpose";
+      purpose.textContent = t(item.purposeKey);
+      row.append(head, purpose);
+      list.appendChild(row);
+    }
+    section.appendChild(list);
+    aboutCreditsList.appendChild(section);
+  }
+}
+
+async function openAboutLink(url: string) {
+  aboutError.hidden = true;
+  aboutError.textContent = "";
+  try {
+    await invoke("open_url", { url });
+  } catch (e) {
+    aboutError.textContent = t("about.openFailed", { error: String(e) });
+    aboutError.hidden = false;
+  }
+}
+
+function showAboutView(view: "home" | "credits" | "license") {
+  aboutHome.hidden = view !== "home";
+  aboutCredits.hidden = view !== "credits";
+  aboutLicense.hidden = view !== "license";
+  if (view === "home") {
+    aboutError.hidden = true;
+    aboutError.textContent = "";
+  }
+  settingsScroll.scrollTop = 0;
+}
+
 function updateSettingsPageView() {
   const query = settingsSearch.value.trim().toLowerCase();
   if (!query) {
@@ -1895,6 +1965,14 @@ function updateSettingsPageView() {
   }
   let any = false;
   settingsPages.forEach((page) => {
+    if (page.dataset.page === "about") {
+      const matched =
+        (page.textContent ?? "").toLowerCase().includes(query) ||
+        t("settings.about").toLowerCase().includes(query);
+      page.hidden = !matched;
+      if (matched) any = true;
+      return;
+    }
     if (page.dataset.page === "plugins") {
       const matched =
         plugins.some((plugin) =>
@@ -1938,6 +2016,7 @@ function updateSettingsPageView() {
 
 function setSettingsPage(page: string) {
   settingsPage = page;
+  if (page === "about") showAboutView("home");
   settingsNav
     .querySelectorAll<HTMLButtonElement>("button[data-page]")
     .forEach((btn) => btn.classList.toggle("active", btn.dataset.page === page));
@@ -2053,6 +2132,7 @@ function applyLocale() {
   renderSymbols();
   renderDocTabList();
   renderRecentMenu();
+  renderAboutCredits();
   refreshSelects();
   if (buildSummaryState) {
     buildSummary.textContent = t(buildSummaryState.key, buildSummaryState.vars);
@@ -3622,6 +3702,16 @@ document.addEventListener("pointerdown", (event) => {
   const target = event.target as HTMLElement | null;
   if (!target?.closest("#profile-wrap")) closeProfileMenu();
 });
+$("#about-open-source").addEventListener("click", () =>
+  void openAboutLink("https://github.com/koine-editor/koine"),
+);
+$("#about-open-plugins").addEventListener("click", () =>
+  void openAboutLink("https://github.com/koine-editor/koine-plugins"),
+);
+$("#about-open-credits").addEventListener("click", () => showAboutView("credits"));
+$("#about-open-license").addEventListener("click", () => showAboutView("license"));
+$("#about-credits-back").addEventListener("click", () => showAboutView("home"));
+$("#about-license-back").addEventListener("click", () => showAboutView("home"));
 settingsCloseBtn.addEventListener("click", closeSettings);
 settingsDoneBtn.addEventListener("click", closeSettings);
 settingsBackdrop.addEventListener("click", (e) => {
@@ -3767,6 +3857,12 @@ enhanceSelects();
 applyLocale();
 renderRecentMenu();
 void refreshUiThemes();
+
+void invoke<string>("app_version")
+  .then((version) => {
+    if (version) aboutVersion.textContent = version;
+  })
+  .catch(() => {});
 
 void (async () => {
   await refreshPlugins(false);

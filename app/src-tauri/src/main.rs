@@ -648,6 +648,30 @@ fn cancel_build() {
 }
 
 #[tauri::command]
+fn app_version() -> String {
+    env!("CARGO_PKG_VERSION").to_string()
+}
+
+#[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    let trimmed = url.trim();
+    if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
+        return Err("unsupported link".into());
+    }
+    #[cfg(target_os = "linux")]
+    let mut command = std::process::Command::new("xdg-open");
+    #[cfg(target_os = "macos")]
+    let mut command = std::process::Command::new("open");
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    let mut command = std::process::Command::new("explorer");
+    command
+        .arg(trimmed)
+        .spawn()
+        .map_err(|e| format!("failed to open link: {e}"))?;
+    Ok(())
+}
+
+#[tauri::command]
 fn initial_file() -> Option<String> {
     std::env::args().skip(1).find(|a| !a.starts_with('-'))
 }
@@ -891,6 +915,8 @@ fn main() {
             build,
             cancel_build,
             initial_file,
+            app_version,
+            open_url,
             native_titlebar_height,
             native_dialog::dialog_native,
             set_ui_zoom,

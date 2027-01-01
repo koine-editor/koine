@@ -108,7 +108,6 @@
               <button type="button" class="profile-option" role="option" data-profile="auto" data-i18n="chip.auto">Follow extension</button>
             </div>
           </div>
-          <span class="hint" data-i18n="shortcuts.hint">Ctrl+S save &middot; Ctrl+B build &middot; F2 sidebar</span>
         </div>
       </div>
 
@@ -147,9 +146,7 @@
           <div id="welcome">
             <img class="welcome-logo" src="/koine-icon.svg" alt="Koine" draggable="false" />
             <h1>Koine</h1>
-            <p data-i18n-html="welcome.taglineHtml">Source on the left, PDF on the right. Selected by extension: <code>.typ</code> &rarr; Typst, <code>.tex</code> &rarr; TeX.</p>
             <button id="welcome-open" class="suggested" data-i18n="welcome.open">Open file...</button>
-            <p class="welcome-hint" data-i18n-html="welcome.hintHtml">You can also pass a path on launch: <code>koine samples/typst/hello.typ</code></p>
           </div>
         </section>
 
@@ -356,7 +353,6 @@
                     </select>
                   </label>
                 </div>
-                <p class="settings-note" data-i18n-html="settings.buildNoteHtml">Build profiles are picked by file extension: <code>.typ</code> &rarr; Typst, <code>.tex</code> &rarr; TeX. A project <code>koine.toml</code> overrides the built-in command.</p>
               </div>
 
               <div class="settings-page" data-page="plugins" hidden>
@@ -411,9 +407,62 @@
               </div>
 
               <div class="settings-page" data-page="about" hidden>
-                <div class="settings-card">
-                  <div class="setting-row static">
-                    <span data-i18n="settings.aboutNote">Koine 0.0.1 &middot; BSD-2-Clause &middot; prototype</span>
+                <div id="about-home" class="about-view">
+                  <div class="about-hero">
+                    <img class="about-logo" src="/koine-icon.svg" alt="" draggable="false" />
+                    <div class="about-name">Koine</div>
+                    <div class="about-version"><span id="about-version">0.1.0</span> &middot; BSD-2-Clause</div>
+                    <p class="about-tagline" data-i18n="about.tagline">A UNIX-philosophy modular editor for TeX, Typst, Roff and other document formats.</p>
+                  </div>
+                  <div class="settings-card about-links">
+                    <button type="button" class="about-link-row" id="about-open-source">
+                      <span class="about-link-text">
+                        <strong data-i18n="about.source">Source code</strong>
+                        <span data-i18n="about.sourceHint">github.com/koine-editor/koine</span>
+                      </span>
+                      <span class="about-link-mark" aria-hidden="true">&#8599;</span>
+                    </button>
+                    <button type="button" class="about-link-row" id="about-open-plugins">
+                      <span class="about-link-text">
+                        <strong data-i18n="about.pluginsRepo">Plugin repository</strong>
+                        <span data-i18n="about.pluginsRepoHint">github.com/koine-editor/koine-plugins</span>
+                      </span>
+                      <span class="about-link-mark" aria-hidden="true">&#8599;</span>
+                    </button>
+                    <button type="button" class="about-link-row" id="about-open-credits">
+                      <span class="about-link-text">
+                        <strong data-i18n="about.credits">Third-party acknowledgements</strong>
+                        <span data-i18n="about.creditsHint">Libraries and tools used by Koine</span>
+                      </span>
+                      <span class="about-link-mark" aria-hidden="true">&#8250;</span>
+                    </button>
+                    <button type="button" class="about-link-row" id="about-open-license">
+                      <span class="about-link-text">
+                        <strong data-i18n="about.license">License</strong>
+                        <span data-i18n="about.licenseHint">BSD 2-Clause</span>
+                      </span>
+                      <span class="about-link-mark" aria-hidden="true">&#8250;</span>
+                    </button>
+                  </div>
+                  <p id="about-error" class="about-error" hidden></p>
+                  <p class="settings-note" data-i18n="about.footerNote">Koine is free software. Language support is installed separately as plugins.</p>
+                </div>
+                <div id="about-credits" class="about-view" hidden>
+                  <div class="about-subhead">
+                    <button type="button" class="about-back" id="about-credits-back" data-i18n="about.back">Back</button>
+                    <h3 data-i18n="about.credits">Third-party acknowledgements</h3>
+                  </div>
+                  <p class="settings-note" data-i18n="about.creditsIntro">Koine is distributed under BSD-2-Clause. It uses and embeds the following third-party software; each project remains under its own license.</p>
+                  <div id="about-credits-list" class="about-credits-list"></div>
+                  <p class="settings-note" data-i18n="about.externalToolsNote">External tools such as Typst, TeX Live (latexmk, SyncTeX), groff and Asciidoctor PDF are not bundled; Koine runs the copies installed on your system.</p>
+                </div>
+                <div id="about-license" class="about-view" hidden>
+                  <div class="about-subhead">
+                    <button type="button" class="about-back" id="about-license-back" data-i18n="about.back">Back</button>
+                    <h3 data-i18n="about.license">License</h3>
+                  </div>
+                  <div class="settings-card about-license">
+                    <pre id="about-license-text"></pre>
                   </div>
                 </div>
               </div>
