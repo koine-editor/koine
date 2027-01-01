@@ -26,7 +26,7 @@ struct Patterns {
 fn patterns() -> &'static Patterns {
     static PATTERNS: OnceLock<Patterns> = OnceLock::new();
     PATTERNS.get_or_init(|| Patterns {
-        file_line: Regex::new(r"^(\S+?):(\d+):\s*(.*)$").unwrap(),
+        file_line: Regex::new(r"^(.+?):(\d+):\s*(.*)$").unwrap(),
         bang: Regex::new(r"^!\s*(.*)$").unwrap(),
         line_marker: Regex::new(r"^l\.(\d+)").unwrap(),
         warning: Regex::new(r"^(LaTeX(?: Font)?|Package\s+\S+|Class\s+\S+)\s+(Warning|Error):\s*(.*)$")
@@ -47,6 +47,18 @@ fn severity_for(message: &str) -> &'static str {
     } else {
         "info"
     }
+}
+
+pub fn latex_wants_rerun(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    const MARKERS: &[&str] = &[
+        "rerun to get",
+        "rerun latex",
+        "label(s) may have changed",
+        "citation(s) may have changed",
+        "there were undefined references",
+    ];
+    MARKERS.iter().any(|marker| lower.contains(marker))
 }
 
 // shortcut: file context is the last .tex seen in parentheses, upgrade to a paren
@@ -201,5 +213,36 @@ mod tests {
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].file.as_deref(), Some("./chapters/intro.tex"));
         assert_eq!(items[0].line, Some(7));
+    }
+
+    #[test]
+    fn parses_file_line_error_with_spaces_in_path() {
+        let log = "./Introduce Koine.tex:264: LaTeX Error: Command \\end{center} invalid in math mode.\n";
+        let items = parse_latex_log(log, Some("Introduce Koine.tex"));
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].severity, "error");
+        assert_eq!(items[0].file.as_deref(), Some("./Introduce Koine.tex"));
+        assert_eq!(items[0].line, Some(264));
+        assert!(items[0].message.contains("invalid in math mode"));
+    }
+
+    #[test]
+    fn detects_rerun_requests_without_package_header_false_positive() {
+        assert!(latex_wants_rerun(
+            "Package hyperref Warning: Rerun to get /PageLabels entry.\n"
+        ));
+        assert!(latex_wants_rerun(
+            "LaTeX Warning: Label(s) may have changed. Rerun to get cross-references right.\n"
+        ));
+        assert!(latex_wants_rerun(
+            "Package longtable Warning: Table widths have changed. Rerun LaTeX.\n"
+        ));
+        assert!(latex_wants_rerun(
+            "LaTeX Warning: There were undefined references.\n"
+        ));
+        assert!(!latex_wants_rerun(
+            "Package: rerunfilecheck 2025-06-21 v1.11 Rerun checks for auxiliary files (HO)\n"
+        ));
+        assert!(!latex_wants_rerun("Output written on doc.pdf (1 page).\n"));
     }
 }

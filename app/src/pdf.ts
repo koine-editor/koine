@@ -21,6 +21,7 @@ export class PdfViewer {
   private tasks: RenderTask[] = [];
   private canvases: HTMLCanvasElement[] = [];
   private pageBaseHeights: number[] = [];
+  private pageBaseWidths: number[] = [];
 
   onChange: (state: PdfState) => void = () => {};
 
@@ -87,6 +88,7 @@ export class PdfViewer {
     this.page = 1;
     this.canvases = [];
     this.pageBaseHeights = [];
+    this.pageBaseWidths = [];
     this.pagesEl.replaceChildren();
     this.empty.hidden = false;
     this.emit();
@@ -117,6 +119,7 @@ export class PdfViewer {
     this.pagesEl.replaceChildren();
     this.canvases = [];
     this.pageBaseHeights = [];
+    this.pageBaseWidths = [];
     const scale = this.zoom / 100;
     const dpr = window.devicePixelRatio || 1;
     for (let number = 1; number <= this.pages; number += 1) {
@@ -134,6 +137,7 @@ export class PdfViewer {
       this.pagesEl.appendChild(canvas);
       this.canvases.push(canvas);
       this.pageBaseHeights.push(base.height);
+      this.pageBaseWidths.push(base.width);
       const task = page.render({
         canvas,
         viewport,
@@ -217,8 +221,10 @@ export class PdfViewer {
     const [vx, vy] = viewport.convertToViewportPoint(x, baseHeight - y);
     const canvasRect = canvas.getBoundingClientRect();
     const paneRect = this.pane.getBoundingClientRect();
-    const pointX = canvasRect.left - paneRect.left + this.pane.scrollLeft + vx;
-    const pointY = canvasRect.top - paneRect.top + this.pane.scrollTop + vy;
+    const scaleX = viewport.width > 0 ? canvasRect.width / viewport.width : 1;
+    const scaleY = viewport.height > 0 ? canvasRect.height / viewport.height : 1;
+    const pointX = canvasRect.left - paneRect.left + this.pane.scrollLeft + vx * scaleX;
+    const pointY = canvasRect.top - paneRect.top + this.pane.scrollTop + vy * scaleY;
     this.pane.scrollTo({
       left: Math.max(0, pointX - this.pane.clientWidth / 2),
       top: Math.max(0, pointY - this.pane.clientHeight / 2),
@@ -244,9 +250,11 @@ export class PdfViewer {
     if (!canvas || baseHeight === undefined) return null;
     const page = await this.doc.getPage(target);
     const rect = canvas.getBoundingClientRect();
-    const cssX = clientX - rect.left;
-    const cssY = clientY - rect.top;
     const viewport = page.getViewport({ scale: this.zoom / 100 });
+    const scaleX = rect.width > 0 ? viewport.width / rect.width : 1;
+    const scaleY = rect.height > 0 ? viewport.height / rect.height : 1;
+    const cssX = (clientX - rect.left) * scaleX;
+    const cssY = (clientY - rect.top) * scaleY;
     const [pdfX, pdfY] = viewport.convertToPdfPoint(cssX, cssY);
     return { page: target, x: pdfX, y: baseHeight - pdfY };
   }
@@ -259,6 +267,12 @@ export class PdfViewer {
       return;
     }
     await this.setZoom(target);
+  }
+
+  minPaneWidth(): number {
+    const maxBase = this.pageBaseWidths.length ? Math.max(...this.pageBaseWidths) : 0;
+    if (maxBase <= 0) return 280;
+    return Math.max(280, Math.ceil(maxBase * 0.4 + 48));
   }
 
   async fitWidth() {

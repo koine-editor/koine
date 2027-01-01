@@ -14,14 +14,16 @@ import { enhanceSelects, refreshSelects, resetSelect } from "../selects";
 import { applyTranslations, setLocale, t, type Locale } from "../i18n";
 import { ABOUT_LICENSE, CREDIT_GROUPS } from "../about";
 import { completionResult, syntaxExtension, type PluginSyntax } from "../syntax";
-import { $, aboutVersion, buildBtn, buildCloseBtn, buildPanel, buildRaw, buildResizer, docRootChoices, docRootSet, docRootUnset, docTabButton, docTabNew, docTabPopup, editorPane, fitWidthBtn, menuNew, menuOpen, menuSave, newFileBtn, openBtn, openPopup, openSettingsBtn, pageInput, pageNext, pagePrev, pdfPages, pluginCheckUpdatesBtn, pluginImportBtn, pluginOpenFolderBtn, pluginSettingsBackBtn, pluginTabButtons, pluginUpdateAllBtn, presentBtn, presentation, previewPane, profileChip, profileMenu, reloadPdfBtn, saveBtn, settingAutoBuild, settingAutoShowLog, settingBuildTimeout, settingFontFamily, settingFontSize, settingHighlightLine, settingLineHeight, settingLineWrap, settingLocale, settingPdfBg, settingPdfZoom, settingShowLineNumbers, settingTabSize, settingTheme, settingUiFont, settingUiStyle, settingUpdateChannel, settingZoom, settingsBackdrop, settingsCloseBtn, settingsDoneBtn, settingsNav, settingsResetBtn, settingsSearch, sidebar, sidebarResizer, splitResizer, syncForwardBtn, toggleBuildPanelBtn, toggleRawBtn, toggleSidebarBtn, toggleSymbolsBtn, uiStyleFolderBtn, uiStyleImportBtn, uiStyleRemoveBtn, updateCancelBtn, updateCheckBtn, updateCurrent, updateInstallBtn, updateReleaseBtn, welcomeOpenBtn, workspace, zoomInBtn, zoomOutBtn } from "./dom";
+import { $, aboutVersion, buildBtn, buildCloseBtn, buildPanel, buildRaw, buildResizer, docRootChoices, docRootSet, docRootUnset, docTabButton, docTabNew, docTabPopup, editorPane, fitWidthBtn, menuNew, menuOpen, menuSave, newFileBtn, openBtn, openPopup, openSettingsBtn, pageInput, pageNext, pagePrev, pdfPages, pluginCheckUpdatesBtn, pluginImportBtn, pluginOpenFolderBtn, pluginSettingsBackBtn, pluginTabButtons, pluginUpdateAllBtn, presentBtn, presentation, previewPane, profileChip, profileMenu, reloadPdfBtn, saveBtn, settingAutoBuild, settingAutoShowLog, settingBuildTimeout, settingCursorWidth, settingFontFamily, settingFontSize, settingHighlightLine, settingLineHeight, settingLineWrap, settingLocale, settingPdfBg, settingPdfZoom, settingShowLineNumbers, settingStartup, settingTabSize, settingTheme, settingUiFont, settingUiFontSize, settingUiStyle, settingUpdateChannel, settingsBackdrop, settingsCloseBtn, settingsDoneBtn, settingsNav, settingsResetBtn, settingsSearch, sidebar, sidebarResizer, splitResizer, syncForwardBtn, toggleBuildPanelBtn, toggleRawBtn, toggleSidebarBtn, toggleSymbolsBtn, uiStyleFolderBtn, uiStyleImportBtn, uiStyleRemoveBtn, updateCancelBtn, updateCheckBtn, updateCurrent, updateInstallBtn, updateReleaseBtn, welcomeOpenBtn, workspace, zoomInBtn, zoomOutBtn } from "./dom";
 import { DEFAULT_SETTINGS, persistSettings, settings } from "./settings";
+import { startupFile } from "./storage";
 import { state } from "./state";
 import type { AppUpdateProgress, BuildLineEvent, Tab, WatchStateEvent } from "./types";
 import { setBuildState, setStatus } from "./ui";
 import { view } from "./editor";
 import { exitPresentation, presenter, startPresentation, viewer } from "./viewer";
-import { adjustUiZoom, applyVisualSettings, attachResizer, setBuildPanelHeight, setSidebarWidth, setSplitRatio, setUiZoom } from "./layout";
+import { adjustUiFontSize, applyVisualSettings, attachResizer, BUILD_PANEL_MIN_HEIGHT, SIDEBAR_MIN_WIDTH, setBuildPanelHeight, setSidebarWidth, setSplitRatio, setUiFontSize } from "./layout";
+import { shouldCollapseResize } from "./resize";
 import { applyUiStyle, importUiStyle, openUiStyleFolder, refreshUiThemes, removeUiStyle } from "./ui-theme";
 import { refreshTrustedKeys, renderPluginPage } from "./plugins-render";
 import { checkPluginUpdates, importPluginPackage, openPluginFolder, refreshPlugins, updateAllPlugins } from "./plugins-actions";
@@ -29,7 +31,7 @@ import { cancelAppUpdate, checkAppUpdate, installAppUpdate, openAboutLink, rende
 import { applyLocale, closeSettings, openSettings, setSettingsPage, syncSettingsControls, updateSettingsFromControls, updateSettingsPageView } from "./settings-ui";
 import { closeDocTabPopup, closeOpenPopup, newFile, openDocTabPopup, openFile, openPath, renderDocTabList, renderRecentMenu, renderRootChoices, save, updateTitle } from "./docs";
 import { chooseProfile, closeProfileMenu, openProfileMenu, profileOptions, updateProfileChip } from "./profile";
-import { hideBuildPanel, setDocumentOpen, setViewMode, showBuildPanel, switchTab, toggleSidebar, toggleSymbols, updateCursorPos } from "./sidebar";
+import { hideBuildPanel, setDocumentOpen, setViewMode, showBuildPanel, switchTab, toggleRawOutput, toggleSidebar, toggleSymbols, updateCursorPos } from "./sidebar";
 import { build, cancelBuild, forwardSync, inverseSync, stopWatch } from "./build";
 import { applyFormat } from "./format";
 import { initWindow } from "./window";
@@ -60,9 +62,8 @@ export function initApp(): void {
     else hideBuildPanel();
   });
   buildCloseBtn.addEventListener("click", hideBuildPanel);
-  toggleRawBtn.addEventListener("click", () => {
-    buildRaw.hidden = !buildRaw.hidden;
-  });
+  toggleRawBtn.addEventListener("click", toggleRawOutput);
+  let previousSidebarWidth = settings.sidebarWidth;
   attachResizer(
     sidebarResizer,
     (event) => {
@@ -70,17 +71,61 @@ export function initApp(): void {
       setSidebarWidth(event.clientX - left);
     },
     () => persistSettings(),
+    {
+      armClass: "sidebar-collapse-armed",
+      capture: () => {
+        previousSidebarWidth = settings.sidebarWidth;
+      },
+      isArmed: (event) => {
+        const left = workspace.getBoundingClientRect().left;
+        return shouldCollapseResize(
+          event.clientX - left,
+          SIDEBAR_MIN_WIDTH,
+          state.sidebarVisible,
+        );
+      },
+      restore: () => setSidebarWidth(previousSidebarWidth),
+      collapse: () => {
+        if (state.sidebarVisible) toggleSidebar();
+      },
+    },
   );
+  let previousSplitRatio = settings.splitRatio;
+  const splitMetrics = (event: PointerEvent) => {
+    const editorRect = editorPane.getBoundingClientRect();
+    const previewRect = previewPane.getBoundingClientRect();
+    const total = editorRect.width + previewRect.width;
+    const rawEditor = event.clientX - editorRect.left;
+    return { total, rawEditor, rawPreview: total - rawEditor };
+  };
   attachResizer(
     splitResizer,
     (event) => {
-      const editorRect = editorPane.getBoundingClientRect();
-      const previewRect = previewPane.getBoundingClientRect();
-      const total = editorRect.width + previewRect.width;
-      if (total > 0) setSplitRatio((event.clientX - editorRect.left) / total);
+      const { total, rawEditor } = splitMetrics(event);
+      if (total <= 0) return;
+      const minEditor = total * 0.2;
+      const previewMin = Math.min(viewer.minPaneWidth(), total * 0.8);
+      const maxEditor = Math.max(minEditor, total - previewMin);
+      const editorWidth = Math.min(Math.max(rawEditor, minEditor), maxEditor);
+      setSplitRatio(editorWidth / total);
     },
     () => persistSettings(),
+    {
+      armClass: "preview-collapse-armed",
+      capture: () => {
+        previousSplitRatio = settings.splitRatio;
+      },
+      isArmed: (event) => {
+        if (workspace.dataset.mode !== "split") return false;
+        const { total, rawPreview } = splitMetrics(event);
+        if (total <= 0) return false;
+        return shouldCollapseResize(rawPreview, viewer.minPaneWidth(), true);
+      },
+      restore: () => setSplitRatio(previousSplitRatio),
+      collapse: () => setViewMode("edit"),
+    },
   );
+  let previousBuildPanelHeight = settings.buildPanelHeight;
   attachResizer(
     buildResizer,
     (event) => {
@@ -88,6 +133,22 @@ export function initApp(): void {
       setBuildPanelHeight(bottom - event.clientY);
     },
     () => persistSettings(),
+    {
+      armClass: "build-collapse-armed",
+      capture: () => {
+        previousBuildPanelHeight = settings.buildPanelHeight;
+      },
+      isArmed: (event) => {
+        const bottom = buildPanel.getBoundingClientRect().bottom;
+        return shouldCollapseResize(
+          bottom - event.clientY,
+          BUILD_PANEL_MIN_HEIGHT,
+          !buildPanel.hidden,
+        );
+      },
+      restore: () => setBuildPanelHeight(previousBuildPanelHeight),
+      collapse: () => hideBuildPanel(),
+    },
   );
   sidebarResizer.addEventListener("dblclick", () => {
     setSidebarWidth(DEFAULT_SETTINGS.sidebarWidth);
@@ -206,11 +267,15 @@ export function initApp(): void {
     }
   });
   void listen<string>("artifact-changed", (event) => {
+    if (state.buildRunning) return;
     handleArtifactChanged(event.payload);
     setStatus(t("status.reloaded"));
   });
   void listen("ui-themes-changed", () => {
     void refreshUiThemes(true);
+  });
+  void listen("plugins-changed", () => {
+    void refreshPlugins();
   });
   pagePrev.addEventListener("click", () => void viewer.prevPage());
   pageNext.addEventListener("click", () => void viewer.nextPage());
@@ -219,7 +284,9 @@ export function initApp(): void {
   fitWidthBtn.addEventListener("click", () => void viewer.fitWidth());
   presentBtn.addEventListener("click", () => void startPresentation());
   presentation.addEventListener("click", () => {
-    if (state.presenting) void presenter.next();
+    if (!state.presenting) return;
+    if (presenter.isEnded) void exitPresentation().then(() => view.focus());
+    else void presenter.next();
   });
   window.addEventListener("resize", () => {
     if (state.presenting) void presenter.rerender();
@@ -337,10 +404,12 @@ export function initApp(): void {
   for (const control of [
     settingTheme,
     settingLocale,
+    settingStartup,
     settingUiFont,
-    settingZoom,
+    settingUiFontSize,
     settingFontFamily,
     settingFontSize,
+    settingCursorWidth,
     settingLineHeight,
     settingTabSize,
     settingLineWrap,
@@ -377,7 +446,7 @@ export function initApp(): void {
       const key = e.key;
       if (key === "Escape") {
         e.preventDefault();
-        void exitPresentation();
+        void exitPresentation().then(() => view.focus());
         return;
       }
       if (
@@ -416,6 +485,7 @@ export function initApp(): void {
         presenter.toggleBlank();
         return;
       }
+      e.preventDefault();
       return;
     }
     if (e.key === "F5") {
@@ -426,17 +496,17 @@ export function initApp(): void {
     const mod = e.ctrlKey || e.metaKey;
     if (mod && (e.key === "=" || e.key === "+")) {
       e.preventDefault();
-      adjustUiZoom(10);
+      adjustUiFontSize(1);
       return;
     }
     if (mod && (e.key === "-" || e.key === "_")) {
       e.preventDefault();
-      adjustUiZoom(-10);
+      adjustUiFontSize(-1);
       return;
     }
     if (mod && e.key === "0") {
       e.preventDefault();
-      setUiZoom(DEFAULT_SETTINGS.zoom);
+      setUiFontSize(DEFAULT_SETTINGS.uiFontSize);
       return;
     }
     if (mod && e.key.toLowerCase() === "s") {
@@ -477,7 +547,8 @@ export function initApp(): void {
     await refreshPlugins(false);
     try {
       const path = await invoke<string | null>("initial_file");
-      if (path) await openPath(path);
+      const target = startupFile(path, settings.startup, state.recentFiles);
+      if (target) await openPath(target);
     } catch (e) {
       setStatus(t("status.initFailed", { error: String(e) }));
     }

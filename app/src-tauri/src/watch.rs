@@ -8,8 +8,8 @@ use std::time::{Duration, Instant};
 use tauri::Emitter;
 
 use crate::build::{
-    active_build, child_path, expand, kill_group, spawn_reader, terminate_group, BuildEvent,
-    BuildResult, Ctx, Profile,
+    active_build, child_path, cleanup_temp, ensure_out_for_argv, expand, kill_group, spawn_reader,
+    terminate_group, BuildEvent, BuildResult, Ctx, Profile,
 };
 use crate::build_preview::{expand_previews, run_preview_extra};
 
@@ -69,6 +69,7 @@ pub(crate) fn watch_start_sync(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    ensure_out_for_argv(ctx, &argv);
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
@@ -230,7 +231,7 @@ fn watch_rebuild_start(
     let profile_owned = profile.clone();
     let source = source_path.to_string();
     std::thread::spawn(move || {
-        let mut last = artifact_fingerprint(&source);
+        let mut last;
         loop {
             if cancel.load(Ordering::SeqCst) {
                 break;
@@ -257,6 +258,7 @@ fn watch_rebuild_start(
                         );
                     }
                 }
+                cleanup_temp(&profile_owned, &ctx_owned);
             }
             if cancel.load(Ordering::SeqCst) {
                 break;
@@ -269,7 +271,6 @@ fn watch_rebuild_start(
                 std::thread::sleep(Duration::from_millis(150));
                 let current = artifact_fingerprint(&source);
                 if current != last {
-                    last = current;
                     break;
                 }
             }
@@ -330,6 +331,7 @@ fn run_watch_once(
         .env("PATH", child_path())
         .stdin(Stdio::null())
         .stderr(Stdio::piped());
+    ensure_out_for_argv(ctx, &argv);
     if let Some(stdout_tmpl) = &profile.stdout {
         let stdout_path = PathBuf::from(expand(stdout_tmpl, ctx));
         if let Some(parent) = stdout_path.parent() {
@@ -485,6 +487,14 @@ pub(crate) fn artifact_fingerprint(path: &str) -> Option<(u64, u128)> {
     Some((meta.len(), modified))
 }
 
+fn should_emit_artifact_change(
+    previous: &Option<(u64, u128)>,
+    current: &Option<(u64, u128)>,
+    building: bool,
+) -> bool {
+    previous != current && current.is_some() && !building
+}
+
 pub(crate) fn watch_artifacts(app: tauri::AppHandle) {
     std::thread::spawn(move || {
         let mut last: std::collections::HashMap<String, Option<(u64, u128)>> =
@@ -496,12 +506,16 @@ pub(crate) fn watch_artifacts(app: tauri::AppHandle) {
                 .ok()
                 .map(|guard| guard.clone())
                 .unwrap_or_default();
+            let building = active_build()
+                .lock()
+                .map(|guard| guard.is_some())
+                .unwrap_or(false);
             last.retain(|path, _| targets.iter().any(|target| target == path));
             for path in targets {
                 let fingerprint = artifact_fingerprint(&path);
                 if let Some(previous) = last.get(&path) {
                     if *previous != fingerprint {
-                        if fingerprint.is_some() {
+                        if should_emit_artifact_change(previous, &fingerprint, building) {
                             let _ = app.emit("artifact-changed", &path);
                         }
                         last.insert(path, fingerprint);
@@ -512,5 +526,20 @@ pub(crate) fn watch_artifacts(app: tauri::AppHandle) {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::should_emit_artifact_change;
+
+    #[test]
+    fn suppresses_artifact_changes_while_building() {
+        let old = Some((10, 1));
+        let new = Some((20, 2));
+        assert!(!should_emit_artifact_change(&old, &new, true));
+        assert!(should_emit_artifact_change(&old, &new, false));
+        assert!(!should_emit_artifact_change(&old, &None, false));
+        assert!(!should_emit_artifact_change(&old, &old, false));
+    }
 }
 

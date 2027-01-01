@@ -163,16 +163,22 @@ language plugin > `koine.toml` > extension-matched plugin):
 
 ```toml
 id = "my-doc"
-cmd = ["typst", "compile", "--root", "{dir}", "{file}", "{out}/{stem}.pdf"]
-artifact = "{out}/{stem}.pdf"
-# log = "{out}/{stem}.log"
+cmd = ["typst", "compile", "--root", "{dir}", "{file}", "{dir}/{stem}.pdf"]
+artifact = "{dir}/{stem}.pdf"
+# log = "{dir}/{stem}.log"
 # stdout = "{out}/{stem}.pdf"
 # timeout_secs = 180
 # watch = true
+# cleanup = ["{dir}/{stem}.aux", "{dir}/{stem}.log"]
 ```
 
 Placeholders: `{file}` absolute path, `{name}` file name, `{stem}` stem,
 `{dir}` directory, `{out}` output directory (`<dir>/.koine`).
+
+Official PDF plugins write `<stem>.pdf` next to the source file by default.
+The TeX plugin deletes auxiliary files after each build; toggle **Delete temporary
+files** in its plugin settings to keep them (the SyncTeX file is kept either way).
+`{out}` remains available for auxiliary or preview output.
 
 ## Updates
 
@@ -195,3 +201,9 @@ ASCII-only, add UI strings to both locale files with `t("key")` or
 Koine is released under the [BSD 2-Clause License](LICENSE). Third-party
 components, fonts, icons and other assets keep their own licenses; the
 in-application About page lists the bundled credits.
+
+## Other support
+
+This project recognizes and supports the [LINUX DO community](https://linux.do/).
+
+Thanks to LINUX DO for giving developers a place to share technical knowledge and open-source work.

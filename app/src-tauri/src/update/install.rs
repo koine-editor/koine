@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use super::*;
-use super::channel::fetch_bytes;
 
 pub(super) fn install_command(kind: InstallKind) -> String {
     match kind {

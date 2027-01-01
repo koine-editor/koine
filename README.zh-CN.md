@@ -147,16 +147,21 @@ tools/openwindow.sh --no-build -- samples/typst/hello.typ
 
 ```toml
 id = "my-doc"
-cmd = ["typst", "compile", "--root", "{dir}", "{file}", "{out}/{stem}.pdf"]
-artifact = "{out}/{stem}.pdf"
-# log = "{out}/{stem}.log"
+cmd = ["typst", "compile", "--root", "{dir}", "{file}", "{dir}/{stem}.pdf"]
+artifact = "{dir}/{stem}.pdf"
+# log = "{dir}/{stem}.log"
 # stdout = "{out}/{stem}.pdf"
 # timeout_secs = 180
 # watch = true
+# cleanup = ["{dir}/{stem}.aux", "{dir}/{stem}.log"]
 ```
 
 占位符：`{file}` 绝对路径，`{name}` 文件名，`{stem}` 不含扩展名的文件名，
 `{dir}` 所在目录，`{out}` 输出目录（`<dir>/.koine`）。
+
+官方 PDF 插件默认把 `<stem>.pdf` 写到源文件同目录。TeX 插件默认在每次构建后
+删除辅助临时文件；可在其插件设置中关闭“删除临时文件”以保留它们
+（SyncTeX 文件始终保留）。`{out}` 仍可用于辅助或预览输出。
 
 ## 更新
 
@@ -177,3 +182,9 @@ artifact = "{out}/{stem}.pdf"
 
 Koine 采用 [BSD 2-Clause 许可证](LICENSE)。第三方组件、字体、图标及其他资源
 保留各自许可证；应用内“关于”页面列出了随包附带的致谢信息。
+
+## 其他支持
+
+本项目认可并支持 [LINUX DO 社区](https://linux.do/)。
+
+感谢 LINUX DO 为开发者提供分享技术知识与开源工作的平台。

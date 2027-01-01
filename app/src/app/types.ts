@@ -151,17 +151,20 @@ export type PluginUpdateState =
   | { status: "error"; error: string }
   | { status: "available"; info: UpdateInfo };
 export type ThemeSetting = "system" | "light" | "dark";
+export type StartupAction = "none" | "last";
 export type AutoShowLog = "always" | "problems" | "never";
 export type PdfBg = "theme" | "dark" | "black" | "light" | "white";
 export interface Settings {
   theme: ThemeSetting;
   locale: Locale;
+  startup: StartupAction;
   uiFontFamily: string;
   fontFamily: string;
   fontSize: number;
+  uiFontSize: number;
+  cursorWidth: number;
   lineHeight: number;
   accent: string;
-  zoom: number;
   uiStyle: string;
   lineWrap: boolean;
   showLineNumbers: boolean;

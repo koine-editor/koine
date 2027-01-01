@@ -91,7 +91,7 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         fs::write(
             dir.join("syntax.toml"),
-            "[[rules]]\npattern = '^#[A-Za-z]+'\ntoken = \"keyword\"\nsol = true\n",
+            "word_chars = '@'\nline_comment = \"%\"\n\n[[rules]]\npattern = '^#[A-Za-z]+'\ntoken = \"keyword\"\nsol = true\n\n[[newline]]\npattern = 'item'\ninsert = 'item '\n\n[[indent]]\npattern = '^[ \\t]*%+'\n\n[[environment]]\nbegin = 'B([a-z]+)'\nend = 'E([a-z]+)'\nend_prefix = 'E'\n\n[[pair]]\nopen = \"{\"\nclose = \"}\"\n",
         )
         .unwrap();
         let manifest = parse_manifest_text(
@@ -100,6 +100,15 @@ mod tests {
         .unwrap();
         let syntax = load_syntax(&dir, &manifest).unwrap();
         assert_eq!(syntax.rules.len(), 1);
+        assert_eq!(syntax.newline.len(), 1);
+        assert_eq!(syntax.newline[0].insert, "item ");
+        assert_eq!(syntax.indent.len(), 1);
+        assert_eq!(syntax.environment.len(), 1);
+        assert_eq!(syntax.environment[0].end_prefix.as_deref(), Some("E"));
+        assert_eq!(syntax.pair.len(), 1);
+        assert_eq!(syntax.pair[0].open, "{");
+        assert_eq!(syntax.word_chars.as_deref(), Some("@"));
+        assert_eq!(syntax.line_comment.as_deref(), Some("%"));
         assert_eq!(syntax.completion_trigger.as_deref(), Some("#"));
         fs::write(
             dir.join("syntax.toml"),

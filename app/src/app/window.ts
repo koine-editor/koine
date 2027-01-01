@@ -30,6 +30,28 @@ export async function syncFullscreenMark() {
 }
 
 export function initWindow(): void {
+window.addEventListener(
+  "wheel",
+  (event) => {
+    if (event.ctrlKey || event.metaKey) event.preventDefault();
+  },
+  { passive: false, capture: true },
+);
+for (const type of ["gesturestart", "gesturechange", "gestureend"]) {
+  window.addEventListener(type, (event) => event.preventDefault(), {
+    passive: false,
+    capture: true,
+  });
+}
+for (const type of ["touchstart", "touchmove"]) {
+  window.addEventListener(
+    type,
+    (event) => {
+      if ((event as TouchEvent).touches.length > 1) event.preventDefault();
+    },
+    { passive: false, capture: true },
+  );
+}
 if (platform === "macos") {
   void invoke<number | null>("native_titlebar_height")
     .then((height) => {
@@ -68,8 +90,4 @@ for (const handle of windowResizeEls) {
       .catch(() => {});
   });
 }
-$("#headerbar").addEventListener("dblclick", (event) => {
-  if ((event.target as HTMLElement).closest("button")) return;
-  void appWindow.toggleMaximize().catch(() => {});
-});
 }

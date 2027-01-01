@@ -64,12 +64,60 @@
 }
 
 :root.resizing {
-  cursor: col-resize;
   user-select: none;
+}
+
+:root.resizing.resizing-col {
+  cursor: col-resize;
+}
+
+:root.resizing.resizing-row {
+  cursor: row-resize;
 }
 
 :root.resizing #sidebar {
   transition: none;
+}
+
+.collapse-guide {
+  display: none;
+  position: fixed;
+  z-index: 9999;
+  pointer-events: none;
+}
+
+body.sidebar-collapse-armed .collapse-guide,
+body.preview-collapse-armed .collapse-guide {
+  display: block;
+  top: var(--guide-top, 0);
+  height: var(--guide-height, 100vh);
+  width: 2px;
+  background: repeating-linear-gradient(
+    to bottom,
+    var(--collapse-guide, var(--accent)) 0 6px,
+    transparent 6px 11px
+  );
+}
+
+body.sidebar-collapse-armed .collapse-guide {
+  left: 0;
+}
+
+body.preview-collapse-armed .collapse-guide {
+  right: 0;
+}
+
+body.build-collapse-armed .collapse-guide {
+  display: block;
+  left: var(--guide-left, 0);
+  width: var(--guide-width, 100vw);
+  bottom: 0;
+  height: 2px;
+  background: repeating-linear-gradient(
+    to right,
+    var(--collapse-guide, var(--accent)) 0 6px,
+    transparent 6px 11px
+  );
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -91,7 +139,7 @@
   align-items: center;
   gap: 5px;
   padding: 5px 12px;
-  font-size: 12px;
+  font-size: 0.9231rem;
   color: var(--muted);
   border-radius: 6px 6px 0 0;
 }
@@ -114,7 +162,7 @@
   border-radius: 8px;
   background: var(--danger);
   color: #fff;
-  font-size: 10px;
+  font-size: 0.7692rem;
   font-weight: 600;
 }
 
@@ -147,7 +195,7 @@
   width: 100%;
   padding: 4px 8px;
   text-align: left;
-  font-size: 12.5px;
+  font-size: 0.9615rem;
   border-radius: 5px;
   white-space: nowrap;
   overflow: hidden;
@@ -161,7 +209,7 @@
 .empty {
   padding: 20px 10px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.9231rem;
   text-align: center;
   line-height: 1.55;
 }
@@ -174,7 +222,7 @@
 
 .log-entry {
   padding: 6px 8px;
-  font-size: 12px;
+  font-size: 0.9231rem;
   line-height: 1.45;
   background: var(--pane);
   border: 1px solid var(--border);
@@ -193,7 +241,7 @@
 .log-loc {
   margin-top: 3px;
   color: var(--muted);
-  font-size: 10.5px;
+  font-size: 0.8077rem;
   font-family: ui-monospace, Menlo, Consolas, monospace;
 }
 
@@ -204,7 +252,7 @@
 #log-raw-wrap summary {
   cursor: pointer;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.9231rem;
   padding: 4px 2px;
 }
 
@@ -215,7 +263,7 @@
   overflow: auto;
   white-space: pre-wrap;
   word-break: break-word;
-  font: 11px/1.5 ui-monospace, Menlo, Consolas, monospace;
+  font: 0.8462rem/1.5 ui-monospace, Menlo, Consolas, monospace;
   color: var(--fg);
   background: var(--pane);
   border: 1px solid var(--border);
@@ -232,20 +280,20 @@
 
 .stat-value {
   display: block;
-  font-size: 21px;
+  font-size: 1.6154rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
 .stat-label {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 0.8462rem;
 }
 
 .stats-note {
   margin: 4px;
   padding: 10px 4px;
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: 0.8846rem;
 }
 

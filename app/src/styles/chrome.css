@@ -17,7 +17,7 @@
 }
 
 .menu-caret {
-  font-size: 10px;
+  font-size: 0.7692rem;
   line-height: 1;
   color: var(--muted);
 }
@@ -41,7 +41,7 @@
 .header-popup button {
   padding: 6px 10px;
   text-align: left;
-  font-size: 13px;
+  font-size: 1rem;
   color: var(--fg);
   border: none;
   border-radius: 5px;
@@ -185,7 +185,7 @@
 
 #preview-toolbar .text-btn {
   padding: 0 6px;
-  font-size: 11.5px;
+  font-size: 0.8846rem;
 }
 
 /* Platform window chrome adaptation (after Textus) */

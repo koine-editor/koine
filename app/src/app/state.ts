@@ -42,7 +42,6 @@ export const state = {
   previewKind: null as string | null,
   previewLoadToken: 0,
   viewerHasDoc: false,
-  appliedUiZoom: -1,
   uiThemes: [] as { id: string; name: string }[],
   appliedUiStyleId: null as string | null,
   uiStyleLoadToken: 0,

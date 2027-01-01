@@ -1,3 +1,5 @@
+import type { StartupAction } from "./types";
+
 export const RECENT_FILES_KEY = "koine.recentFiles";
 export function loadRecentFiles(): string[] {
   try {
@@ -37,4 +39,14 @@ export function loadRecentSymbols(): string[] {
   } catch {
     return [];
   }
+}
+
+export function startupFile(
+  initial: string | null,
+  startup: StartupAction,
+  recent: string[],
+): string | null {
+  if (initial) return initial;
+  if (startup === "last" && recent.length > 0) return recent[0];
+  return null;
 }

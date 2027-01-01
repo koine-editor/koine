@@ -20,6 +20,7 @@
   justify-content: center;
   overflow: hidden;
   background: #000;
+  outline: none;
 }
 
 #presentation.blank #present-canvas {
@@ -30,6 +31,29 @@
   display: block;
 }
 
+#present-end {
+  display: none;
+  position: absolute;
+  inset: 0;
+  align-items: center;
+  justify-content: center;
+  padding: 0 24px;
+  background: #000;
+  color: rgba(255, 255, 255, 0.92);
+  font-size: clamp(1.25rem, 2.4vw, 2rem);
+  line-height: 1.5;
+  text-align: center;
+  pointer-events: none;
+}
+
+#presentation.ended #present-hud {
+  visibility: hidden;
+}
+
+#presentation.ended #present-end {
+  display: flex;
+}
+
 #present-hud {
   position: absolute;
   right: 18px;
@@ -38,7 +62,7 @@
   border-radius: 10px;
   background: rgba(0, 0, 0, 0.55);
   color: rgba(255, 255, 255, 0.85);
-  font-size: 12px;
+  font-size: 0.9231rem;
   font-variant-numeric: tabular-nums;
   pointer-events: none;
 }
@@ -64,7 +88,7 @@
   height: 28px;
   padding: 0 8px;
   font: inherit;
-  font-size: 12px;
+  font-size: 0.9231rem;
   color: var(--fg);
   background: var(--pane);
   border: 1px solid var(--border);
@@ -99,7 +123,7 @@
   align-self: flex-start;
   gap: 4px;
   padding: 2px 2px;
-  font-size: 12px;
+  font-size: 0.9231rem;
   color: var(--fg);
   background: transparent;
   border: none;
@@ -108,13 +132,13 @@
 
 .symbol-caret {
   width: 10px;
-  font-size: 10px;
+  font-size: 0.7692rem;
   color: var(--muted);
   text-align: center;
 }
 
 .symbol-title {
-  font-size: 12px;
+  font-size: 0.9231rem;
   font-weight: 500;
   color: var(--fg);
 }
@@ -137,7 +161,7 @@
   height: 34px;
   padding: 0;
   font-family: "STIX Two Math", "Latin Modern Math", "Cambria Math", "Noto Serif", Georgia, serif;
-  font-size: 18px;
+  font-size: 1.3846rem;
   line-height: 1;
   color: var(--fg);
   background-color: var(--sidebar);
@@ -160,7 +184,7 @@
 
 .symbol-btn.template {
   font-family: var(--editor-font);
-  font-size: 10px;
+  font-size: 0.7692rem;
   color: var(--muted);
 }
 
@@ -211,7 +235,7 @@
   padding: 6px 10px;
   background: var(--shortcuts);
   border-bottom: 1px solid var(--border);
-  font-size: 12.5px;
+  font-size: 0.9615rem;
 }
 
 #build-summary {
@@ -240,7 +264,7 @@
   align-items: baseline;
   width: 100%;
   padding: 6px 12px;
-  font-size: 12.5px;
+  font-size: 0.9615rem;
   text-align: left;
   color: var(--fg);
   background: transparent;
@@ -298,7 +322,9 @@
   padding: 10px 12px;
   white-space: pre-wrap;
   word-break: break-word;
-  font: 11.5px/1.55 ui-monospace, Menlo, Consolas, monospace;
+  font-family: "Koine CMU Typewriter", "CMU Typewriter Text", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8846rem;
+  line-height: 1.55;
   color: var(--fg);
 }
 

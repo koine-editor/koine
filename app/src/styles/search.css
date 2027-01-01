@@ -1,0 +1,171 @@
+/* Editor search and replace panel */
+
+#editor .cm-panels {
+  background: var(--shortcuts);
+  color: var(--fg);
+}
+
+#editor .cm-panels-top {
+  border-bottom: 1px solid var(--border);
+}
+
+#editor .cm-panels-bottom {
+  border-top: 1px solid var(--border);
+}
+
+#editor .cm-panel.cm-search {
+  padding: 10px 42px 10px 12px;
+  font-family: var(--ui-font);
+}
+
+#editor .cm-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+
+#editor .cm-search br {
+  flex: 0 0 100%;
+  height: 0;
+  margin: 0;
+  padding: 0;
+}
+
+#editor .cm-search .cm-textfield {
+  flex: 1 1 140px;
+  min-width: 120px;
+  max-width: 220px;
+  height: var(--control-height, 30px);
+  margin: 0;
+  padding: 0 10px;
+  font-family: var(--editor-font);
+  font-size: 0.9231rem;
+  color: var(--fg);
+  background: var(--pane);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 5px);
+  outline: none;
+}
+
+#editor .cm-search .cm-textfield::placeholder {
+  color: var(--muted);
+}
+
+#editor .cm-search .cm-textfield:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+#editor .cm-search .cm-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--control-height, 30px);
+  margin: 0;
+  padding: 0 9px;
+  font-family: var(--ui-font);
+  font-size: 0.9231rem;
+  font-weight: 400;
+  color: var(--fg);
+  background: var(--pane);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 5px);
+  cursor: pointer;
+}
+
+#editor .cm-search .cm-button:hover {
+  background: var(--hover);
+  border-color: var(--muted);
+}
+
+#editor .cm-search .cm-button:active {
+  background: var(--active-line);
+}
+
+#editor .cm-search label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0 2px 0 0;
+  font-family: var(--ui-font);
+  font-size: 0.9231rem;
+  color: var(--muted);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+
+#editor .cm-search label:hover {
+  color: var(--fg);
+}
+
+#editor .cm-search input[type="checkbox"] {
+  position: relative;
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  background: var(--pane);
+  border: 1px solid var(--muted);
+  border-radius: calc(var(--radius-sm, 5px) * 0.5);
+  cursor: pointer;
+}
+
+#editor .cm-search input[type="checkbox"]:hover {
+  border-color: var(--accent);
+}
+
+#editor .cm-search input[type="checkbox"]:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+#editor .cm-search input[type="checkbox"]:checked::after {
+  content: "";
+  position: absolute;
+  top: 1px;
+  left: 4px;
+  width: 4px;
+  height: 8px;
+  border: solid var(--accent-fg);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+#editor .cm-search [name="close"] {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin: 0;
+  padding: 0;
+  font-family: var(--ui-font);
+  font-size: 1.2308rem;
+  line-height: 1;
+  color: var(--muted);
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm, 5px);
+  cursor: pointer;
+}
+
+#editor .cm-search [name="close"]:hover {
+  color: var(--fg);
+  background: var(--hover);
+}
+
+.cm-searchMatch {
+  background: rgba(255, 214, 0, 0.3);
+  border-radius: 2px;
+}
+
+.cm-searchMatch-selected {
+  background: rgba(255, 145, 0, 0.45);
+}

@@ -1,4 +1,6 @@
 use super::*;
+use std::path::Path;
+use std::time::Duration;
 use super::channel::*;
 use super::install::*;
 mod tests {

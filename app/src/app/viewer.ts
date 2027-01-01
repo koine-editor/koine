@@ -44,6 +44,7 @@ export async function startPresentation() {
     const bytes = await invoke<number[]>("read_bytes", { path: state.currentArtifact });
     presentation.hidden = false;
     state.presenting = true;
+    presentation.focus();
     await presenter.load(new Uint8Array(bytes));
     try {
       await getCurrentWindow().setFullscreen(true);

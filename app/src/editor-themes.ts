@@ -20,11 +20,16 @@ const baseColorTheme = EditorView.theme({
     backgroundColor: "var(--doc-editor-active-line, var(--active-line))",
     color: "var(--doc-editor-fg, var(--fg))",
   },
-  ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": {
+  "&.cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, &.cm-editor .cm-selectionLayer .cm-selectionBackground": {
     backgroundColor: "var(--doc-editor-selection, var(--selection))",
   },
   ".cm-content": {
     caretColor: "var(--doc-editor-fg, var(--fg))",
+  },
+  "&.cm-editor .cm-cursor, &.cm-editor .cm-dropCursor": {
+    borderLeftColor: "var(--doc-editor-fg, var(--fg))",
+    borderLeftWidth: "var(--editor-cursor-width, 2px)",
+    marginLeft: "calc(var(--editor-cursor-width, 2px) / -2)",
   },
 });
 

@@ -50,6 +50,10 @@ pub struct BuildSpec {
     pub watch_rebuild: bool,
     #[serde(default)]
     pub previews: Vec<PreviewSpec>,
+    #[serde(default)]
+    pub cleanup: Vec<String>,
+    #[serde(default)]
+    pub rerun: bool,
 }
 
 #[derive(Default)]
@@ -403,6 +407,7 @@ fn parse_build_spec(value: Value) -> Result<BuildSpec, String> {
     }
     let artifact = lua_string(table.get("artifact").map_err(|e| e.to_string())?, "artifact")?;
     let previews = parse_previews(table.get("previews").map_err(|e| e.to_string())?)?;
+    let cleanup = parse_cleanup(table.get("cleanup").map_err(|e| e.to_string())?)?;
     let log = lua_string(table.get("log").map_err(|e| e.to_string())?, "log")?;
     let stdout = lua_string(table.get("stdout").map_err(|e| e.to_string())?, "stdout")?;
     let log_format = lua_string(
@@ -425,6 +430,11 @@ fn parse_build_spec(value: Value) -> Result<BuildSpec, String> {
         Value::Boolean(value) => value,
         _ => return Err("build hook field 'watch_rebuild' must be a boolean".into()),
     };
+    let rerun = match table.get::<Value>("rerun").map_err(|e| e.to_string())? {
+        Value::Nil => false,
+        Value::Boolean(value) => value,
+        _ => return Err("build hook field 'rerun' must be a boolean".into()),
+    };
     Ok(BuildSpec {
         cmd,
         artifact,
@@ -435,7 +445,31 @@ fn parse_build_spec(value: Value) -> Result<BuildSpec, String> {
         watch: watch || watch_rebuild,
         watch_rebuild,
         previews,
+        cleanup,
+        rerun,
     })
+}
+
+fn parse_cleanup(value: Value) -> Result<Vec<String>, String> {
+    let mut out = Vec::new();
+    match value {
+        Value::Nil => {}
+        Value::String(s) => out.push(s.to_string_lossy().to_string()),
+        Value::Table(list) => {
+            for item in list.sequence_values::<Value>() {
+                match item.map_err(|e| e.to_string())? {
+                    Value::String(s) => out.push(s.to_string_lossy().to_string()),
+                    _ => return Err("build hook cleanup array must contain only strings".into()),
+                }
+            }
+        }
+        _ => return Err("build hook field 'cleanup' must be a string or array of strings".into()),
+    }
+    out.retain(|item| !item.trim().is_empty());
+    if out.len() > 64 {
+        return Err("build hook returned too many cleanup paths".into());
+    }
+    Ok(out)
 }
 
 fn parse_previews(value: Value) -> Result<Vec<PreviewSpec>, String> {

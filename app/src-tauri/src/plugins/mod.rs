@@ -513,8 +513,10 @@ fn save_trust(store: &TrustStore) -> Result<(), String> {
 
 mod commands;
 mod updates;
+mod watch;
 #[cfg(test)]
 mod tests;
 
 pub use commands::*;
 pub use updates::*;
+pub use watch::watch;

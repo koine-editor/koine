@@ -1,5 +1,3 @@
-use serde_json::Value;
-
 use super::*;
 
 pub(super) fn install_package_bytes(bytes: &[u8]) -> Result<String, String> {

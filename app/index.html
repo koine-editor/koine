@@ -191,6 +191,8 @@
         </div>
       </section>
 
+      <div id="collapse-guide" class="collapse-guide" aria-hidden="true"></div>
+
       <footer id="statusbar">
         <span id="status" data-i18n="status.ready">Ready</span>
         <span class="spacer"></span>
@@ -236,6 +238,13 @@
                     </select>
                   </label>
                   <label class="setting-row">
+                    <span data-i18n="settings.startup">On startup</span>
+                    <select id="setting-startup">
+                      <option value="none" data-i18n="settings.startupNone">Open nothing</option>
+                      <option value="last" data-i18n="settings.startupLast">Open last file</option>
+                    </select>
+                  </label>
+                  <label class="setting-row">
                     <span data-i18n="settings.uiFont">Interface font</span>
                     <input id="setting-ui-font" class="text-input" type="text" placeholder="system-ui, sans-serif" />
                   </label>
@@ -244,8 +253,11 @@
                     <div id="accent-swatches" class="accent-swatches"></div>
                   </div>
                   <label class="setting-row">
-                    <span data-i18n="settings.zoom">Interface zoom (%)</span>
-                    <input id="setting-zoom" type="number" min="50" max="300" step="10" />
+                    <span data-i18n="settings.uiFontSize">Interface font size</span>
+                    <span class="setting-control">
+                      <input id="setting-ui-font-size" type="number" min="10" max="20" step="1" />
+                      <span class="unit">px</span>
+                    </span>
                   </label>
                 </div>
                 <div class="settings-card">
@@ -273,6 +285,13 @@
                     <span data-i18n="settings.fontSize">Editor font size</span>
                     <span class="setting-control">
                       <input id="setting-font-size" type="number" min="10" max="24" step="1" />
+                      <span class="unit">px</span>
+                    </span>
+                  </label>
+                  <label class="setting-row">
+                    <span data-i18n="settings.cursorWidth">Cursor width</span>
+                    <span class="setting-control">
+                      <input id="setting-cursor-width" type="number" min="1" max="4" step="1" />
                       <span class="unit">px</span>
                     </span>
                   </label>
@@ -540,8 +559,9 @@
         </div>
       </div>
 
-      <div id="presentation" hidden>
+      <div id="presentation" hidden tabindex="-1">
         <canvas id="present-canvas"></canvas>
+        <div id="present-end" data-i18n="present.ended">End of presentation. Press Esc or click to exit.</div>
         <div id="present-hud"></div>
       </div>
       <div class="window-resize n" data-resize="North"></div>

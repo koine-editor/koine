@@ -53,7 +53,7 @@
 
 #welcome h1 {
   margin: 0;
-  font-size: 24px;
+  font-size: 1.8462rem;
   letter-spacing: 0.05em;
 }
 
@@ -69,7 +69,7 @@
   border: 1px solid var(--border);
   border-radius: 4px;
   background: var(--shortcuts);
-  font-size: 11px;
+  font-size: 0.8462rem;
 }
 
 /* Preview */
@@ -92,7 +92,7 @@
   padding: 0 8px;
   background: var(--shortcuts);
   border-bottom: 1px solid var(--border);
-  font-size: 12px;
+  font-size: 0.9231rem;
 }
 
 #page-input {
@@ -154,7 +154,7 @@
   background: var(--doc-editor-bg, var(--editor-bg));
   color: var(--doc-editor-fg, var(--fg));
   font-family: "Koine CMU Typewriter", "CMU Typewriter Text", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 12px;
+  font-size: 0.9231rem;
   line-height: 1.55;
   tab-size: 4;
   white-space: pre;
@@ -166,7 +166,7 @@
   align-items: center;
   justify-content: center;
   color: var(--pdf-empty);
-  font-size: 13px;
+  font-size: 1rem;
   pointer-events: none;
 }
 
@@ -223,6 +223,8 @@
 .pdf-page-canvas {
   display: block;
   flex: 0 0 auto;
+  max-width: 100%;
+  height: auto !important;
   background: #ffffff;
   box-shadow: var(--page-shadow);
 }
@@ -234,7 +236,7 @@
   align-items: center;
   justify-content: center;
   color: var(--pdf-empty);
-  font-size: 13px;
+  font-size: 1rem;
   pointer-events: none;
 }
 
@@ -264,7 +266,7 @@
   background: var(--header);
   border-top: 1px solid var(--border);
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: 0.8846rem;
   white-space: nowrap;
   overflow: hidden;
 }
@@ -291,7 +293,7 @@
   border-radius: 10px;
   background: var(--hover);
   color: var(--muted);
-  font-size: 11px;
+  font-size: 0.8462rem;
   line-height: 16px;
 }
 

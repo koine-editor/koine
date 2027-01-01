@@ -1,158 +1,9 @@
-import { spawn, spawnSync } from "node:child_process";
-import { createServer } from "node:http";
-import { readFile, rm, stat } from "node:fs/promises";
-import { createServer as createTcpServer } from "node:net";
+import { spawn } from "node:child_process";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, extname, join, normalize, resolve, sep } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 
-const here = dirname(fileURLToPath(import.meta.url));
-const app = resolve(here, "..");
-const dist = resolve(here, "dist");
-const mime = {
-  ".css": "text/css; charset=utf-8",
-  ".html": "text/html; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".png": "image/png",
-  ".svg": "image/svg+xml",
-  ".ttf": "font/ttf",
-  ".woff2": "font/woff2",
-};
-
-function findChrome() {
-  if (process.env.CHROME_BIN) return process.env.CHROME_BIN;
-  for (const candidate of ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser"]) {
-    if (spawnSync(candidate, ["--version"], { encoding: "utf8" }).status === 0) return candidate;
-  }
-  throw new Error("Chrome/Chromium not found; set CHROME_BIN to run browser E2E tests");
-}
-
-function build() {
-  const vite = join(app, "node_modules", ".bin", process.platform === "win32" ? "vite.cmd" : "vite");
-  const result = spawnSync(vite, ["build", "--config", "e2e/vite.config.ts", "--logLevel", "warn"], {
-    cwd: app,
-    encoding: "utf8",
-    stdio: "inherit",
-  });
-  if (result.status !== 0) process.exit(result.status ?? 1);
-}
-
-async function serve() {
-  const server = createServer(async (request, response) => {
-    const clean = decodeURIComponent((request.url ?? "/").split("?")[0] || "/");
-    const relative = clean === "/" ? "index.html" : clean.replace(/^\/+/, "");
-    const candidate = resolve(dist, normalize(relative));
-    if (candidate !== dist && !candidate.startsWith(`${dist}${sep}`)) {
-      response.writeHead(404);
-      response.end("not found");
-      return;
-    }
-    try {
-      if (!(await stat(candidate)).isFile()) throw new Error("missing");
-      const body = await readFile(candidate);
-      response.writeHead(200, {
-        "cache-control": "no-store",
-        "content-type": mime[extname(candidate)] ?? "application/octet-stream",
-      });
-      response.end(body);
-    } catch {
-      response.writeHead(404);
-      response.end("not found");
-    }
-  });
-  await new Promise((ok, fail) => {
-    server.once("error", fail);
-    server.listen(0, "127.0.0.1", ok);
-  });
-  const address = server.address();
-  if (!address || typeof address === "string") throw new Error("static server has no port");
-  return { server, url: `http://127.0.0.1:${address.port}/` };
-}
-
-async function freePort() {
-  const server = createTcpServer();
-  await new Promise((ok, fail) => {
-    server.once("error", fail);
-    server.listen(0, "127.0.0.1", ok);
-  });
-  const address = server.address();
-  if (!address || typeof address === "string") throw new Error("no free port");
-  await new Promise((ok) => server.close(ok));
-  return address.port;
-}
-
-async function cdp(port) {
-  const deadline = Date.now() + 15_000;
-  let page;
-  while (Date.now() < deadline) {
-    try {
-      const targets = await fetch(`http://127.0.0.1:${port}/json/list`).then((r) => r.json());
-      page = targets.find((target) => target.type === "page" && target.webSocketDebuggerUrl);
-      if (page) break;
-    } catch {
-      // Chrome not ready yet.
-    }
-    await new Promise((ok) => setTimeout(ok, 100));
-  }
-  if (!page) throw new Error("Chrome DevTools endpoint did not become ready");
-  const socket = new WebSocket(page.webSocketDebuggerUrl);
-  await new Promise((ok, fail) => {
-    socket.addEventListener("open", () => ok(), { once: true });
-    socket.addEventListener("error", () => fail(new Error("CDP socket failed")), { once: true });
-  });
-  let nextId = 1;
-  const pending = new Map();
-  const errors = [];
-  socket.addEventListener("message", (event) => {
-    const message = JSON.parse(String(event.data));
-    if (message.method === "Runtime.exceptionThrown") {
-      errors.push(message.params?.exceptionDetails?.exception?.description ?? "browser exception");
-    }
-    if (message.method === "Runtime.consoleAPICalled" && message.params?.type === "error") {
-      errors.push((message.params.args ?? []).map((arg) => arg?.value ?? arg?.description ?? "").join(" "));
-    }
-    if (!message.id) return;
-    const waiter = pending.get(message.id);
-    if (!waiter) return;
-    pending.delete(message.id);
-    if (message.error) waiter.reject(new Error(message.error.message));
-    else waiter.resolve(message.result);
-  });
-  return {
-    errors,
-    send(method, params = {}) {
-      const id = nextId++;
-      return new Promise((resolveSend, reject) => {
-        pending.set(id, { reject, resolve: resolveSend });
-        socket.send(JSON.stringify({ id, method, params }));
-      });
-    },
-    async evaluate(expression) {
-      const result = await this.send("Runtime.evaluate", {
-        expression,
-        awaitPromise: true,
-        returnByValue: true,
-      });
-      if (result.exceptionDetails) {
-        throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
-      }
-      return result.result?.value;
-    },
-    close: () => socket.close(),
-  };
-}
-
-async function waitFor(client, label, expression, timeout = 10_000) {
-  const deadline = Date.now() + timeout;
-  let last;
-  while (Date.now() < deadline) {
-    last = await client.evaluate(expression);
-    if (last) return last;
-    await new Promise((ok) => setTimeout(ok, 100));
-  }
-  throw new Error(`Timed out waiting for ${label}; last=${JSON.stringify(last)}`);
-}
+import { build, cdp, findChrome, freePort, serve, waitFor } from "./harness.mjs";
 
 async function main() {
   build();
@@ -187,6 +38,18 @@ async function main() {
     );
     const title = await client.evaluate(`document.title`);
     if (!title.includes("demo.demo")) throw new Error(`unexpected title: ${title}`);
+    const zoomLock = await client.evaluate(`(() => {
+      const wheel = new WheelEvent("wheel", { deltaY: -120, ctrlKey: true, cancelable: true, bubbles: true });
+      window.dispatchEvent(wheel);
+      const normal = new WheelEvent("wheel", { deltaY: 120, cancelable: true, bubbles: true });
+      window.dispatchEvent(normal);
+      const gesture = new Event("gesturestart", { cancelable: true });
+      window.dispatchEvent(gesture);
+      return { wheel: wheel.defaultPrevented, normal: normal.defaultPrevented, gesture: gesture.defaultPrevented };
+    })()`);
+    if (!zoomLock.wheel || zoomLock.normal || !zoomLock.gesture) {
+      throw new Error(`native zoom lock failed: ${JSON.stringify(zoomLock)}`);
+    }
     const highlighted = await client.evaluate(`(() => {
       const spans = Array.from(document.querySelectorAll(".cm-line span"));
       return {
@@ -198,7 +61,67 @@ async function main() {
     if (!highlighted.count || !highlighted.italic || !highlighted.heading) {
       throw new Error(`syntax highlighting not applied: ${JSON.stringify(highlighted)}`);
     }
+    const radius = await client.evaluate(`(() => {
+      const style = getComputedStyle(document.querySelector("#toggle-sidebar"));
+      return {
+        uiStyle: document.documentElement.dataset.uiStyle,
+        corner: style.borderTopLeftRadius,
+        radiusVar: getComputedStyle(document.documentElement).getPropertyValue("--radius").trim(),
+      };
+    })()`);
+    if (radius.uiStyle !== "carbon" || radius.radiusVar !== "0" || radius.corner !== "0px") {
+      throw new Error(`icon button radius does not follow theme: ${JSON.stringify(radius)}`);
+    }
     await client.evaluate(`document.querySelector(".cm-content").focus()`);
+    const cursorStyle = await waitFor(
+      client,
+      "editor cursor",
+      `(() => {
+        const el = document.querySelector(".cm-editor .cm-cursor");
+        if (!el) return null;
+        const probe = document.createElement("div");
+        probe.style.color = "var(--doc-editor-fg)";
+        document.body.appendChild(probe);
+        const result = {
+          width: getComputedStyle(el).borderLeftWidth,
+          color: getComputedStyle(el).borderLeftColor,
+          expected: getComputedStyle(probe).color,
+        };
+        probe.remove();
+        return result;
+      })()`,
+    );
+    if (cursorStyle.width !== "2px" || cursorStyle.color !== cursorStyle.expected) {
+      throw new Error(`editor cursor is not clearly themed: ${JSON.stringify(cursorStyle)}`);
+    }
+    await client.send("Input.dispatchKeyEvent", {
+      type: "keyDown",
+      key: "End",
+      code: "End",
+      windowsVirtualKeyCode: 35,
+      nativeVirtualKeyCode: 35,
+      modifiers: 8,
+    });
+    const selection = await waitFor(
+      client,
+      "selection layer",
+      `(() => {
+        const el = document.querySelector(".cm-editor.cm-focused .cm-selectionLayer .cm-selectionBackground");
+        if (!el) return null;
+        const probe = document.createElement("div");
+        probe.style.backgroundColor = "var(--doc-editor-selection)";
+        document.body.appendChild(probe);
+        const result = {
+          actual: getComputedStyle(el).backgroundColor,
+          expected: getComputedStyle(probe).backgroundColor,
+        };
+        probe.remove();
+        return result;
+      })()`,
+    );
+    if (selection.actual !== selection.expected) {
+      throw new Error(`selection color does not use document theme: ${JSON.stringify(selection)}`);
+    }
     await client.send("Input.dispatchKeyEvent", {
       type: "rawKeyDown",
       key: "End",
@@ -207,14 +130,136 @@ async function main() {
       nativeVirtualKeyCode: 35,
       modifiers: 2,
     });
-    await client.send("Input.insertText", { text: "@al" });
+    await client.send("Input.insertText", { text: "@" });
     await waitFor(
       client,
       "completion popup",
-      `Array.from(document.querySelectorAll(".cm-tooltip-autocomplete li")).some((li) => li.textContent?.includes("alpha"))`,
+      `document.querySelectorAll(".cm-tooltip-autocomplete li").length === 3`,
+    );
+    await client.send("Input.insertText", { text: "a" });
+    await client.send("Input.insertText", { text: "l" });
+    await waitFor(
+      client,
+      "filtered completion popup",
+      `(() => {
+        const items = Array.from(document.querySelectorAll(".cm-tooltip-autocomplete li"));
+        return items.length === 2
+          && items.every((li) => li.textContent?.includes("alpha"))
+          && !items.some((li) => li.textContent?.includes("beta"));
+      })()`,
+    );
+    const completionFont = await client.evaluate(`(() => {
+      const list = document.querySelector(".cm-tooltip-autocomplete > ul");
+      const probe = document.createElement("div");
+      probe.style.fontFamily = "var(--editor-font)";
+      document.body.appendChild(probe);
+      const result = {
+        actual: list ? getComputedStyle(list).fontFamily : null,
+        expected: getComputedStyle(probe).fontFamily,
+      };
+      probe.remove();
+      return result;
+    })()`);
+    if (!completionFont.actual || completionFont.actual !== completionFont.expected) {
+      throw new Error(`completion popup does not use editor font: ${JSON.stringify(completionFont)}`);
+    }
+    await client.send("Input.dispatchKeyEvent", {
+      type: "rawKeyDown",
+      key: "Tab",
+      code: "Tab",
+      windowsVirtualKeyCode: 9,
+      nativeVirtualKeyCode: 9,
+    });
+    await client.send("Input.dispatchKeyEvent", {
+      type: "keyUp",
+      key: "Tab",
+      code: "Tab",
+      windowsVirtualKeyCode: 9,
+      nativeVirtualKeyCode: 9,
+    });
+    await waitFor(
+      client,
+      "Tab completion",
+      `(() => {
+        const lines = Array.from(document.querySelectorAll(".cm-line"));
+        return lines[lines.length - 1]?.textContent === "@alpha{}";
+      })()`,
+    );
+    await client.send("Input.insertText", { text: "x" });
+    await waitFor(
+      client,
+      "completion cursor inside braces",
+      `(() => {
+        const lines = Array.from(document.querySelectorAll(".cm-line"));
+        return lines[lines.length - 1]?.textContent === "@alpha{x}";
+      })()`,
     );
     await client.evaluate(`document.querySelector("#open-settings").click()`);
     await waitFor(client, "settings dialog", `document.querySelector("#settings-backdrop")?.hidden === false`);
+    const startupSetting = await client.evaluate(`(() => {
+      const select = document.querySelector("#setting-startup");
+      const values = Array.from(select.options).map((option) => option.value);
+      select.value = "last";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      const stored = JSON.parse(localStorage.getItem("koine.settings") || "{}").startup;
+      select.value = "none";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      return { values, stored };
+    })()`);
+    if (startupSetting.values.join(",") !== "none,last" || startupSetting.stored !== "last") {
+      throw new Error(`startup setting did not persist: ${JSON.stringify(startupSetting)}`);
+    }
+    const styleRow = await client.evaluate(`(() => {
+      const heights = [
+        "#setting-ui-style + .custom-select .custom-select-button",
+        "#ui-style-import",
+        "#ui-style-folder",
+      ].map((sel) => document.querySelector(sel)?.getBoundingClientRect().height);
+      return { heights, control: getComputedStyle(document.documentElement).getPropertyValue("--control-height").trim() };
+    })()`);
+    if (styleRow.control !== "32px" || styleRow.heights.some((h) => h !== 32)) {
+      throw new Error(`theme row controls are not equal height: ${JSON.stringify(styleRow)}`);
+    }
+    const typeScale = await client.evaluate(`(() => {
+      const before = {
+        root: getComputedStyle(document.documentElement).fontSize,
+        editor: getComputedStyle(document.querySelector(".cm-editor")).fontSize,
+      };
+      const setValue = (id, value) => {
+        const input = document.querySelector(id);
+        input.value = value;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      };
+      setValue("#setting-ui-font-size", "16");
+      const afterUi = {
+        root: getComputedStyle(document.documentElement).fontSize,
+        nav: getComputedStyle(document.querySelector("#settings-nav button")).fontSize,
+        editor: getComputedStyle(document.querySelector(".cm-editor")).fontSize,
+      };
+      setValue("#setting-font-size", "18");
+      const afterEditor = {
+        root: getComputedStyle(document.documentElement).fontSize,
+        editor: getComputedStyle(document.querySelector(".cm-editor")).fontSize,
+      };
+      setValue("#setting-cursor-width", "3");
+      const cursorWidth = getComputedStyle(document.querySelector(".cm-editor .cm-cursor")).borderLeftWidth;
+      setValue("#setting-cursor-width", "2");
+      setValue("#setting-ui-font-size", "13");
+      setValue("#setting-font-size", "14");
+      return { before, afterUi, afterEditor, cursorWidth };
+    })()`);
+    if (
+      typeScale.before.root !== "13px" ||
+      typeScale.before.editor !== "14px" ||
+      typeScale.afterUi.root !== "16px" ||
+      typeScale.afterUi.nav !== "16px" ||
+      typeScale.afterUi.editor !== "14px" ||
+      typeScale.afterEditor.root !== "16px" ||
+      typeScale.afterEditor.editor !== "18px" ||
+      typeScale.cursorWidth !== "3px"
+    ) {
+      throw new Error(`font size settings do not apply independently: ${JSON.stringify(typeScale)}`);
+    }
     await client.evaluate(`document.querySelector('#settings-nav button[data-page="plugins"]').click()`);
     await waitFor(
       client,
@@ -237,6 +282,40 @@ async function main() {
       `Array.from(document.querySelectorAll("#preview-tabs .preview-tab")).map((btn) => btn.textContent)`,
     );
     if (labels.join(",") !== "HTML,Terminal") throw new Error(`unexpected preview tabs: ${labels}`);
+    const visualState = await client.evaluate(`({
+      listHidden: document.querySelector("#build-list").hidden,
+      rawHidden: document.querySelector("#build-raw").hidden,
+      labelKey: document.querySelector("#toggle-raw").dataset.i18n,
+      rows: document.querySelectorAll("#build-list .build-row").length,
+    })`);
+    if (visualState.listHidden || !visualState.rawHidden || visualState.labelKey !== "log.raw" || visualState.rows !== 1) {
+      throw new Error(`visual build output not shown by default: ${JSON.stringify(visualState)}`);
+    }
+    await client.evaluate(`document.querySelector("#toggle-raw").click()`);
+    const rawState = await waitFor(
+      client,
+      "raw build output",
+      `(() => {
+        const raw = document.querySelector("#build-raw");
+        if (raw.hidden || !document.querySelector("#build-list").hidden) return null;
+        return {
+          labelKey: document.querySelector("#toggle-raw").dataset.i18n,
+          text: raw.textContent,
+          font: getComputedStyle(raw).fontFamily,
+        };
+      })()`,
+    );
+    if (rawState.labelKey !== "log.visual" || !rawState.text.includes("Build log sample") || !/monospace|Typewriter/i.test(rawState.font)) {
+      throw new Error(`raw build output state is wrong: ${JSON.stringify(rawState)}`);
+    }
+    await client.evaluate(`document.querySelector("#toggle-raw").click()`);
+    await waitFor(
+      client,
+      "visual build output restored",
+      `document.querySelector("#build-list").hidden === false
+        && document.querySelector("#build-raw").hidden === true
+        && document.querySelector("#toggle-raw").dataset.i18n === "log.raw"`,
+    );
     const htmlText = await waitFor(
       client,
       "html preview",
@@ -255,6 +334,195 @@ async function main() {
       mono: /monospace|Typewriter/i.test(getComputedStyle(document.querySelector("#text-preview")).fontFamily),
     })`);
     if (!forms.pageHidden || !forms.iframeHidden || !forms.mono) throw new Error(`preview surfaces not isolated: ${JSON.stringify(forms)}`);
+    await client.evaluate(`document.querySelector(".cm-content").focus()`);
+    for (const [key, code, keyCode, modifiers] of [
+      ["Home", "Home", 36, 2],
+      ["ArrowDown", "ArrowDown", 40, 0],
+      ["End", "End", 35, 0],
+    ]) {
+      await client.send("Input.dispatchKeyEvent", {
+        type: "rawKeyDown",
+        key,
+        code,
+        windowsVirtualKeyCode: keyCode,
+        nativeVirtualKeyCode: keyCode,
+        modifiers,
+      });
+      await client.send("Input.dispatchKeyEvent", {
+        type: "keyUp",
+        key,
+        code,
+        windowsVirtualKeyCode: keyCode,
+        nativeVirtualKeyCode: keyCode,
+        modifiers,
+      });
+    }
+    await client.send("Input.dispatchKeyEvent", {
+      type: "rawKeyDown",
+      key: "Enter",
+      code: "Enter",
+      windowsVirtualKeyCode: 13,
+      nativeVirtualKeyCode: 13,
+    });
+    await client.send("Input.dispatchKeyEvent", {
+      type: "keyUp",
+      key: "Enter",
+      code: "Enter",
+      windowsVirtualKeyCode: 13,
+      nativeVirtualKeyCode: 13,
+    });
+    await waitFor(
+      client,
+      "newline continuation",
+      `Array.from(document.querySelectorAll(".cm-line")).some((line) => line.textContent === "= ")`,
+    );
+
+    async function key(key, code, keyCode, modifiers = 0) {
+      await client.send("Input.dispatchKeyEvent", {
+        type: "rawKeyDown",
+        key,
+        code,
+        windowsVirtualKeyCode: keyCode,
+        nativeVirtualKeyCode: keyCode,
+        modifiers,
+      });
+      await client.send("Input.dispatchKeyEvent", {
+        type: "keyUp",
+        key,
+        code,
+        windowsVirtualKeyCode: keyCode,
+        nativeVirtualKeyCode: keyCode,
+        modifiers,
+      });
+    }
+    await key("End", "End", 35, 2);
+    await client.send("Input.insertText", { text: "\\begin{demo}\n\\end" });
+    await client.send("Input.insertText", { text: "{" });
+    await waitFor(
+      client,
+      "environment autocomplete",
+      `(() => {
+        const lines = Array.from(document.querySelectorAll(".cm-line"));
+        return lines[lines.length - 1]?.textContent === "\\\\end{demo}";
+      })()`,
+    );
+
+    await key("End", "End", 35, 2);
+    await client.send("Input.insertText", { text: "\n    plain" });
+    await key("Enter", "Enter", 13);
+    await waitFor(
+      client,
+      "auto indent",
+      `(() => {
+        const line = document.querySelector(".cm-content")?.textContent || "";
+        return line.includes("    plain") && line.endsWith("    ");
+      })()`,
+    );
+    await key("Backspace", "Backspace", 8);
+    await waitFor(
+      client,
+      "smart backspace",
+      `(() => {
+        const lines = Array.from(document.querySelectorAll(".cm-line"));
+        return lines[lines.length - 1]?.textContent === "";
+      })()`,
+    );
+    const wheel = await client.evaluate(`(() => {
+      const target = document.querySelector(".cm-content");
+      const event = new WheelEvent("wheel", { deltaY: -120, ctrlKey: true, cancelable: true, bubbles: true });
+      target.dispatchEvent(event);
+      return {
+        prevented: event.defaultPrevented,
+        fontSize: getComputedStyle(document.querySelector(".cm-editor")).fontSize,
+      };
+    })()`);
+    if (!wheel.prevented || wheel.fontSize !== "15px") {
+      throw new Error(`Ctrl+wheel editor font size failed: ${JSON.stringify(wheel)}`);
+    }
+
+    async function dragResizer(selector, toX, toY, inspect, release) {
+      const start = await client.evaluate(`(() => {
+        const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
+        return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+      })()`);
+      await client.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: start.x, y: start.y });
+      await client.send("Input.dispatchMouseEvent", {
+        type: "mousePressed",
+        x: start.x,
+        y: start.y,
+        button: "left",
+        buttons: 1,
+        clickCount: 1,
+      });
+      await client.send("Input.dispatchMouseEvent", {
+        type: "mouseMoved",
+        x: toX,
+        y: toY,
+        button: "left",
+        buttons: 1,
+      });
+      await waitFor(client, "resize armed", inspect);
+      await client.send("Input.dispatchMouseEvent", {
+        type: "mouseReleased",
+        x: toX,
+        y: toY,
+        button: "left",
+        buttons: 0,
+        clickCount: 1,
+      });
+      await waitFor(client, "resize collapsed", release);
+    }
+
+    await dragResizer(
+      "#sidebar-resizer",
+      4,
+      300,
+      `(() => {
+        const guide = document.getElementById("collapse-guide")?.getBoundingClientRect();
+        const handle = document.getElementById("sidebar-resizer")?.getBoundingClientRect();
+        return document.body.classList.contains("sidebar-collapse-armed")
+          && getComputedStyle(document.documentElement).getPropertyValue("--sidebar-width").trim() === "160px"
+          && guide && handle && Math.abs(guide.top - handle.top) < 2 && Math.abs(guide.height - handle.height) < 2;
+      })()`,
+      `document.body.classList.contains("sidebar-collapse-armed") === false
+        && document.querySelector("#sidebar").classList.contains("collapsed")`,
+    );
+    await client.evaluate(`document.querySelector("#toggle-sidebar").click()`);
+    await waitFor(
+      client,
+      "sidebar restored width",
+      `document.querySelector("#sidebar").classList.contains("collapsed") === false
+        && getComputedStyle(document.documentElement).getPropertyValue("--sidebar-width").trim() === "248px"`,
+    );
+
+    const viewport = await client.evaluate(`({ w: innerWidth, h: innerHeight })`);
+    await dragResizer(
+      "#build-resizer",
+      300,
+      viewport.h - 2,
+      `document.body.classList.contains("build-collapse-armed")
+        && getComputedStyle(document.documentElement).getPropertyValue("--build-panel-height").trim() === "80px"`,
+      `document.body.classList.contains("build-collapse-armed") === false
+        && document.querySelector("#build-panel").hidden === true`,
+    );
+    await client.evaluate(`document.querySelector("#toggle-build-panel").click()`);
+    await waitFor(
+      client,
+      "build panel restored height",
+      `document.querySelector("#build-panel").hidden === false
+        && getComputedStyle(document.documentElement).getPropertyValue("--build-panel-height").trim() === "180px"`,
+    );
+
+    await dragResizer(
+      "#split-resizer",
+      viewport.w - 20,
+      300,
+      `document.body.classList.contains("preview-collapse-armed")`,
+      `document.body.classList.contains("preview-collapse-armed") === false
+        && document.querySelector("#workspace").dataset.mode === "edit"`,
+    );
+    await client.evaluate(`document.querySelector('#view-modes button[data-mode="split"]').click()`);
+    await waitFor(client, "split mode restored", `document.querySelector("#workspace").dataset.mode === "split"`);
     if (client.errors.length) throw new Error(`browser errors: ${client.errors.join(" | ")}`);
     console.log("e2e: ok (open document, plugin syntax, completion, settings, explicit trust, HTML and terminal previews)");
   } finally {

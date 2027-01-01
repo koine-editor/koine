@@ -14,7 +14,7 @@ import { enhanceSelects, refreshSelects, resetSelect } from "../selects";
 import { applyTranslations, setLocale, t, type Locale } from "../i18n";
 import { ABOUT_LICENSE, CREDIT_GROUPS } from "../about";
 import { completionResult, syntaxExtension, type PluginSyntax } from "../syntax";
-import { $, aboutUpdate, buildSummary, settingAutoBuild, settingAutoShowLog, settingBuildTimeout, settingFontFamily, settingFontSize, settingHighlightLine, settingLineHeight, settingLineWrap, settingLocale, settingPdfBg, settingPdfZoom, settingShowLineNumbers, settingTabSize, settingTheme, settingUiFont, settingUiStyle, settingUpdateChannel, settingZoom, settingsBackdrop, settingsCloseBtn, settingsEmpty, settingsNav, settingsPageTitle, settingsPages, settingsSearch, uiStyleRemoveBtn } from "./dom";
+import { $, aboutUpdate, buildSummary, settingAutoBuild, settingAutoShowLog, settingBuildTimeout, settingCursorWidth, settingFontFamily, settingFontSize, settingHighlightLine, settingLineHeight, settingLineWrap, settingLocale, settingPdfBg, settingPdfZoom, settingShowLineNumbers, settingStartup, settingTabSize, settingTheme, settingUiFont, settingUiFontSize, settingUiStyle, settingUpdateChannel, settingsBackdrop, settingsCloseBtn, settingsEmpty, settingsNav, settingsPageTitle, settingsPages, settingsSearch, uiStyleRemoveBtn } from "./dom";
 import { DEFAULT_SETTINGS, clampFloat, clampNumber, persistSettings, settings } from "./settings";
 import { state } from "./state";
 import type { AutoShowLog, PdfBg } from "./types";
@@ -131,11 +131,13 @@ export function setSettingsPage(page: string) {
 export function syncSettingsControls() {
   settingTheme.value = settings.theme;
   settingLocale.value = settings.locale;
+  settingStartup.value = settings.startup;
   settingUiFont.value = settings.uiFontFamily;
-  settingZoom.value = String(settings.zoom);
+  settingUiFontSize.value = String(settings.uiFontSize);
   settingUiStyle.value = settings.uiStyle;
   settingFontFamily.value = settings.fontFamily;
   settingFontSize.value = String(settings.fontSize);
+  settingCursorWidth.value = String(settings.cursorWidth);
   settingLineHeight.value = String(settings.lineHeight);
   settingTabSize.value = String(settings.tabSize);
   settingLineWrap.checked = settings.lineWrap;
@@ -179,9 +181,12 @@ export function updateSettingsFromControls() {
   const nextLocale: Locale = settingLocale.value === "en" ? "en" : "zh-CN";
   const localeChanged = nextLocale !== settings.locale;
   settings.locale = nextLocale;
+  settings.startup = settingStartup.value === "last" ? "last" : "none";
   settings.uiFontFamily = settingUiFont.value;
   settings.fontFamily = settingFontFamily.value;
   settings.fontSize = clampNumber(settingFontSize.value, 10, 24, DEFAULT_SETTINGS.fontSize);
+  settings.uiFontSize = clampNumber(settingUiFontSize.value, 10, 20, DEFAULT_SETTINGS.uiFontSize);
+  settings.cursorWidth = clampNumber(settingCursorWidth.value, 1, 4, DEFAULT_SETTINGS.cursorWidth);
   settings.lineHeight = clampFloat(
     settingLineHeight.value,
     1.2,
@@ -192,7 +197,6 @@ export function updateSettingsFromControls() {
   settings.lineWrap = settingLineWrap.checked;
   settings.showLineNumbers = settingShowLineNumbers.checked;
   settings.highlightCurrentLine = settingHighlightLine.checked;
-  settings.zoom = clampNumber(settingZoom.value, 50, 300, DEFAULT_SETTINGS.zoom);
   settings.pdfZoom = clampNumber(settingPdfZoom.value, 40, 400, DEFAULT_SETTINGS.pdfZoom);
   settings.pdfBackground = (
     ["theme", "dark", "black", "light", "white"].includes(settingPdfBg.value)

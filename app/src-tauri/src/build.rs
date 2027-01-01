@@ -1,19 +1,17 @@
-use crate::log_parser::{parse_latex_log, Diagnostic};
+use crate::log_parser::{latex_wants_rerun, parse_latex_log, Diagnostic};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
-use tauri::Emitter;
 
 use crate::plugin_lua::PreviewSpec;
 use crate::build_preview::{expand_previews, normalize_profile, run_preview_extra};
 use crate::watch::{stop_active_watch, watch_start_sync};
 
-
+const MAX_BUILD_PASSES: u32 = 4;
 
 pub(crate) fn default_timeout_secs() -> u64 {
     180
@@ -40,6 +38,10 @@ pub(crate) struct Profile {
     pub(crate) timeout_secs: u64,
     #[serde(default)]
     pub(crate) previews: Vec<PreviewSpec>,
+    #[serde(default)]
+    pub(crate) cleanup: Vec<String>,
+    #[serde(default)]
+    pub(crate) rerun: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -136,7 +138,6 @@ pub(crate) fn source_ctx(source: &Path) -> Result<Ctx, String> {
         .to_string_lossy()
         .to_string();
     let out = dir.join(".koine");
-    fs::create_dir_all(&out).map_err(|e| e.to_string())?;
     Ok(Ctx {
         file: source.to_string_lossy().to_string(),
         name,
@@ -153,6 +154,55 @@ pub(crate) fn expand(template: &str, ctx: &Ctx) -> String {
         .replace("{stem}", &ctx.stem)
         .replace("{dir}", &ctx.dir)
         .replace("{out}", &ctx.out)
+}
+
+pub(crate) fn ensure_out_for_argv(ctx: &Ctx, argv: &[String]) {
+    if !ctx.out.is_empty() && argv.iter().any(|arg| arg.contains(&ctx.out)) {
+        let _ = fs::create_dir_all(&ctx.out);
+    }
+}
+
+fn cleanup_path(template: &str, ctx: &Ctx) -> Option<PathBuf> {
+    let expanded = expand(template, ctx);
+    let raw = Path::new(&expanded);
+    let path = if raw.is_absolute() {
+        raw.to_path_buf()
+    } else {
+        Path::new(&ctx.dir).join(raw)
+    };
+    if path
+        .components()
+        .any(|component| matches!(component, std::path::Component::ParentDir))
+    {
+        return None;
+    }
+    let dir = Path::new(&ctx.dir);
+    let out = Path::new(&ctx.out);
+    if !path.starts_with(dir) && !path.starts_with(out) {
+        return None;
+    }
+    Some(path)
+}
+
+pub(crate) fn cleanup_temp(profile: &Profile, ctx: &Ctx) {
+    let mut protected: Vec<PathBuf> = Vec::new();
+    if let Some(artifact) = &profile.artifact {
+        protected.push(PathBuf::from(expand(artifact, ctx)));
+    }
+    for preview in &profile.previews {
+        protected.push(PathBuf::from(expand(&preview.artifact, ctx)));
+    }
+    for template in &profile.cleanup {
+        let Some(path) = cleanup_path(template, ctx) else {
+            continue;
+        };
+        if protected.iter().any(|item| *item == path) {
+            continue;
+        }
+        if path.is_file() {
+            let _ = fs::remove_file(&path);
+        }
+    }
 }
 
 pub(crate) fn project_profile(source: &Path) -> Result<Option<Profile>, String> {
@@ -193,6 +243,8 @@ pub(crate) fn plugin_profile(plugin_id: &str, source: &Path) -> Result<Profile, 
         watch_rebuild: spec.watch_rebuild,
         timeout_secs: spec.timeout_secs.unwrap_or_else(default_timeout_secs),
         previews: spec.previews,
+        cleanup: spec.cleanup,
+        rerun: spec.rerun,
     };
     normalize_profile(&mut profile);
     Ok(profile)
@@ -272,143 +324,60 @@ pub(crate) fn build_sync(
     }
     stop_active_watch();
     let argv: Vec<String> = profile.cmd.iter().map(|s| expand(s, &ctx)).collect();
-    let artifact = profile.artifact.as_ref().map(|t| expand(t, &ctx));
     let preview_outputs = expand_previews(&profile, &ctx);
 
-    if active_build()
-        .lock()
-        .map_err(|_| "build lock poisoned".to_string())?
-        .is_some()
-    {
-        return Err("a build is already running".into());
-    }
-
     let cancel = Arc::new(AtomicBool::new(false));
-    let mut command = Command::new(&argv[0]);
-    command
-        .args(&argv[1..])
-        .current_dir(&ctx.dir)
-        .env("PATH", child_path())
-        .stdin(Stdio::null())
-        .stderr(Stdio::piped());
-
-    if let Some(stdout_tmpl) = &profile.stdout {
-        let stdout_path = PathBuf::from(expand(stdout_tmpl, &ctx));
-        if let Some(parent) = stdout_path.parent() {
-            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-        }
-        let file = fs::File::create(&stdout_path).map_err(|e| e.to_string())?;
-        command.stdout(Stdio::from(file));
-    } else {
-        command.stdout(Stdio::piped());
-    }
-
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        command.process_group(0);
-    }
-
-    let mut child = command
-        .spawn()
-        .map_err(|e| format!("failed to start {}: {e}", argv[0]))?;
-    let pid = child.id();
-
     {
         let mut guard = active_build()
             .lock()
             .map_err(|_| "build lock poisoned".to_string())?;
         if guard.is_some() {
-            terminate_group(pid);
-            let _ = child.wait();
             return Err("a build is already running".into());
         }
         *guard = Some(ActiveBuild {
-            pid,
+            pid: 0,
             cancel: cancel.clone(),
         });
     }
     let _build_guard = BuildGuard;
 
-    let (tx, rx) = mpsc::channel::<BuildEvent>();
-    let mut threads = Vec::new();
-    if let Some(stdout) = child.stdout.take() {
-        threads.push(spawn_reader(stdout, "stdout", tx.clone()));
-    }
-    if let Some(stderr) = child.stderr.take() {
-        threads.push(spawn_reader(stderr, "stderr", tx.clone()));
-    }
-    drop(tx);
-
     let timeout = Duration::from_secs(timeout_override.unwrap_or(profile.timeout_secs).max(1));
-    let started = Instant::now();
-    let mut cancelled = false;
-    let mut timed_out = false;
-    let mut hard_killed = false;
-    let mut kill_deadline: Option<Instant> = None;
+    let deadline = Instant::now() + timeout;
     let mut output = String::new();
-
-    let status = loop {
-        while let Ok(event) = rx.try_recv() {
-            let _ = app.emit("build-line", &event);
-            output.push_str(&event.line);
-            output.push('\n');
+    let mut code;
+    let mut success;
+    let mut cancelled;
+    let mut timed_out;
+    let mut passes = 0;
+    loop {
+        passes += 1;
+        let outcome = crate::build_run::run_command_pass(
+            &app, &argv, &ctx, &profile, &cancel, deadline,
+        )?;
+        output.push_str(&outcome.output);
+        code = outcome.code;
+        success = outcome.success;
+        cancelled = outcome.cancelled;
+        timed_out = outcome.timed_out;
+        if !success || cancelled || timed_out || !profile.rerun || passes >= MAX_BUILD_PASSES {
+            break;
         }
-
-        if !cancelled && cancel.load(Ordering::SeqCst) {
-            cancelled = true;
-            terminate_group(pid);
-            #[cfg(not(unix))]
-            {
-                let _ = child.kill();
+        let log_text = read_log_file(&profile, &ctx).unwrap_or_else(|| outcome.output.clone());
+        if !latex_wants_rerun(&log_text) || cancel.load(Ordering::SeqCst) {
+            if cancel.load(Ordering::SeqCst) {
+                cancelled = true;
             }
-            kill_deadline = Some(Instant::now() + Duration::from_secs(2));
+            break;
         }
-        if !cancelled && !timed_out && started.elapsed() > timeout {
-            timed_out = true;
-            terminate_group(pid);
-            #[cfg(not(unix))]
-            {
-                let _ = child.kill();
-            }
-            kill_deadline = Some(Instant::now() + Duration::from_secs(2));
-        }
-        if !hard_killed {
-            if let Some(deadline) = kill_deadline {
-                if Instant::now() >= deadline {
-                    kill_group(pid);
-                    hard_killed = true;
-                }
-            }
-        }
-
-        match child.try_wait().map_err(|e| e.to_string())? {
-            Some(status) => break status,
-            None => std::thread::sleep(Duration::from_millis(25)),
-        }
-    };
-
-    for handle in threads {
-        let _ = handle.join();
-    }
-    while let Ok(event) = rx.try_recv() {
-        let _ = app.emit("build-line", &event);
-        output.push_str(&event.line);
-        output.push('\n');
     }
 
     let mut diagnostics = Vec::new();
     let mut log_text = output;
-    if let Some(log_tmpl) = &profile.log {
-        let log_path = PathBuf::from(expand(log_tmpl, &ctx));
-        if let Ok(file_log) = fs::read_to_string(&log_path) {
-            if !file_log.trim().is_empty() {
-                if profile.log_format.is_none() || profile.log_format.as_deref() == Some("latex") {
-                    diagnostics = parse_latex_log(&file_log, Some(&ctx.name));
-                }
-                log_text = file_log;
-            }
+    if let Some(file_log) = read_log_file(&profile, &ctx) {
+        if profile.log_format.is_none() || profile.log_format.as_deref() == Some("latex") {
+            diagnostics = parse_latex_log(&file_log, Some(&ctx.name));
         }
+        log_text = file_log;
     }
     if timed_out {
         log_text.push_str("\n[build timed out]\n");
@@ -417,7 +386,7 @@ pub(crate) fn build_sync(
     }
 
     let mut extra_failed = false;
-    if status.success() && !cancelled && !timed_out {
+    if success && !cancelled && !timed_out {
         let extra_timeout = timeout;
         for preview in profile.previews.iter().filter(|preview| preview.cmd.is_some()) {
             match run_preview_extra(&app, &ctx, preview, extra_timeout, &cancel) {
@@ -444,7 +413,8 @@ pub(crate) fn build_sync(
         }
     }
 
-    let ok = status.success() && !cancelled && !timed_out && !extra_failed;
+    cleanup_temp(&profile, &ctx);
+    let ok = success && !cancelled && !timed_out && !extra_failed;
     let available: Vec<PreviewOutput> = preview_outputs
         .into_iter()
         .filter(|preview| Path::new(&preview.path).is_file())
@@ -452,7 +422,7 @@ pub(crate) fn build_sync(
     let artifact_path = available.first().map(|preview| preview.path.clone());
     Ok(BuildResult {
         ok,
-        code: status.code().unwrap_or(-1),
+        code,
         log: log_text,
         artifact: artifact_path.clone().filter(|p| Path::new(p).is_file()),
         artifact_path,
@@ -462,4 +432,11 @@ pub(crate) fn build_sync(
         watching: false,
         previews: available,
     })
+}
+
+fn read_log_file(profile: &Profile, ctx: &Ctx) -> Option<String> {
+    let log_tmpl = profile.log.as_ref()?;
+    let log_path = PathBuf::from(expand(log_tmpl, ctx));
+    let text = fs::read_to_string(log_path).ok()?;
+    (!text.trim().is_empty()).then_some(text)
 }

@@ -23,7 +23,7 @@ import {
 import { applyTranslations, setLocale, t, type Locale } from "../i18n";
 import { ABOUT_LICENSE, CREDIT_GROUPS } from "../about";
 import { completionResult, syntaxExtension, type PluginSyntax } from "../syntax";
-import { $, buildBtn, buildList, buildPanel, buildRaw, buildResizer, buildSummary, cursorPosEl, editorPane, outlineEmpty, outlineList, saveBtn, sidebar, statChars, statLines, statWords, statsMiniEl, symbolSearchInput, symbolsRoot, toggleSidebarBtn, toggleSymbolsBtn, workspace } from "./dom";
+import { $, buildBtn, buildList, buildPanel, buildRaw, buildResizer, buildSummary, cursorPosEl, editorPane, outlineEmpty, outlineList, saveBtn, sidebar, statChars, statLines, statWords, statsMiniEl, symbolSearchInput, symbolsRoot, toggleRawBtn, toggleSidebarBtn, toggleSymbolsBtn, workspace } from "./dom";
 import { state } from "./state";
 import { RECENT_SYMBOLS_KEY } from "./storage";
 import type { SeverityKind, Tab } from "./types";
@@ -148,13 +148,32 @@ export function hideBuildPanel() {
   buildResizer.hidden = true;
 }
 
+export function updateRawToggle() {
+  const rawVisible = !buildRaw.hidden;
+  const key = rawVisible ? "log.visual" : "log.raw";
+  toggleRawBtn.dataset.i18n = key;
+  toggleRawBtn.dataset.i18nTitle = key;
+  toggleRawBtn.textContent = t(key);
+  toggleRawBtn.title = t(key);
+}
+
+export function setRawVisible(visible: boolean) {
+  buildRaw.hidden = !visible;
+  buildList.hidden = visible;
+  updateRawToggle();
+}
+
+export function toggleRawOutput() {
+  setRawVisible(buildRaw.hidden);
+}
+
 export function clearLog() {
   state.lastLog = null;
   state.buildSummaryState = null;
   buildSummary.textContent = "";
   buildList.replaceChildren();
   buildRaw.textContent = "";
-  buildRaw.hidden = true;
+  setRawVisible(false);
   hideBuildPanel();
 }
 
@@ -214,7 +233,7 @@ export function renderLog(entries: LogEntry[], raw: string) {
     buildList.appendChild(row);
   }
   buildRaw.textContent = raw;
-  buildRaw.hidden = entries.length > 0;
+  setRawVisible(entries.length === 0);
 }
 
 export function rememberSymbol(id: string) {

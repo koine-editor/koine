@@ -8,7 +8,7 @@
 
 .small-btn {
   font: inherit;
-  font-size: 12px;
+  font-size: 0.9231rem;
   padding: 4px 9px;
   color: var(--fg);
   background: var(--pane);
@@ -24,7 +24,7 @@
 .plugin-message {
   margin: 0;
   padding: 8px 10px;
-  font-size: 12px;
+  font-size: 0.9231rem;
   color: var(--fg);
   background: var(--pane);
   border: 1px solid var(--border);
@@ -46,7 +46,7 @@
 .plugin-empty {
   padding: 16px;
   text-align: center;
-  font-size: 12.5px;
+  font-size: 0.9615rem;
   color: var(--muted);
   border: 1px dashed var(--border);
   border-radius: 8px;
@@ -74,12 +74,12 @@
   align-items: baseline;
   flex-wrap: wrap;
   gap: 8px;
-  font-size: 13px;
+  font-size: 1rem;
   font-weight: 600;
 }
 
 .plugin-id {
-  font-size: 11px;
+  font-size: 0.8462rem;
   font-weight: 400;
   color: var(--muted);
 }
@@ -93,7 +93,7 @@
 
 .plugin-badge {
   padding: 1px 7px;
-  font-size: 10.5px;
+  font-size: 0.8077rem;
   line-height: 16px;
   color: var(--muted);
   background: var(--hover);
@@ -110,13 +110,13 @@
 }
 
 .plugin-description {
-  font-size: 12px;
+  font-size: 0.9231rem;
   line-height: 1.45;
   color: var(--muted);
 }
 
 .plugin-error {
-  font-size: 12px;
+  font-size: 0.9231rem;
   color: var(--danger);
   white-space: pre-wrap;
 }
@@ -132,7 +132,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: 0.9231rem;
   color: var(--fg);
   cursor: pointer;
 }
@@ -173,7 +173,7 @@
 
 .plugin-update-status,
 .plugin-update-notes {
-  font-size: 11.5px;
+  font-size: 0.8846rem;
   color: var(--muted);
 }
 
@@ -194,20 +194,20 @@
 }
 
 .plugin-setting-help {
-  font-size: 11px;
+  font-size: 0.8462rem;
   font-weight: 400;
   color: var(--muted);
 }
 
 .plugin-trust-info {
-  font-size: 12px;
+  font-size: 0.9231rem;
   color: var(--fg);
   word-break: break-all;
 }
 
 .plugin-trust-empty {
   justify-content: center;
-  font-size: 12px;
+  font-size: 0.9231rem;
   color: var(--muted);
 }
 
@@ -226,7 +226,7 @@
   align-items: center;
   gap: 5px;
   padding: 4px 10px;
-  font-size: 12px;
+  font-size: 0.9231rem;
   color: var(--muted);
   border-radius: 6px;
 }
@@ -239,7 +239,7 @@
 .plugin-tab-count {
   min-width: 16px;
   padding: 0 5px;
-  font-size: 10px;
+  font-size: 0.7692rem;
   line-height: 16px;
   text-align: center;
   color: var(--accent-fg);
@@ -260,7 +260,7 @@
   flex: 0 0 auto;
   width: 28px;
   height: 28px;
-  font-size: 13px;
+  font-size: 1rem;
   font-weight: 600;
   color: var(--fg);
   background: var(--hover);
@@ -365,7 +365,7 @@
 .plugin-range-value {
   min-width: 46px;
   text-align: right;
-  font-size: 12px;
+  font-size: 0.9231rem;
   font-variant-numeric: tabular-nums;
   color: var(--muted);
 }
@@ -396,7 +396,7 @@
 
 .plugin-trust-key {
   font-family: var(--editor-font);
-  font-size: 11px;
+  font-size: 0.8462rem;
   color: var(--muted);
   word-break: break-all;
 }
@@ -407,7 +407,7 @@
 
 .plugin-trust-path {
   font-family: var(--editor-font);
-  font-size: 11px;
+  font-size: 0.8462rem;
   color: var(--muted);
 }
 

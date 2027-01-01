@@ -2,6 +2,7 @@
 
 mod build;
 mod build_preview;
+mod build_run;
 mod log_parser;
 mod native_dialog;
 mod paths;
@@ -156,15 +157,6 @@ fn native_titlebar_height() -> Option<f64> {
     }
 }
 
-#[tauri::command]
-fn set_ui_zoom(window: tauri::WebviewWindow, scale: f64) -> Result<(), String> {
-    let scale = scale.clamp(0.5, 3.0);
-    window
-        .as_ref()
-        .set_zoom(scale)
-        .map_err(|e| format!("failed to set zoom: {e}"))
-}
-
 fn build_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
     let builder = tauri::WebviewWindowBuilder::new(
         app,
@@ -180,7 +172,21 @@ fn build_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
         .hidden_title(true);
     #[cfg(any(windows, target_os = "linux"))]
     let builder = builder.decorations(false);
-    builder.build()?;
+    let window = builder.build()?;
+    #[cfg(target_os = "linux")]
+    {
+        window.with_webview(|webview| {
+            use gtk::prelude::WidgetExt;
+            let view = webview.inner();
+            view.connect_event(|_, event| {
+                if event.event_type() == gtk::gdk::EventType::TouchpadPinch {
+                    gtk::glib::Propagation::Stop
+                } else {
+                    gtk::glib::Propagation::Proceed
+                }
+            });
+        })?;
+    }
     Ok(())
 }
 
@@ -189,6 +195,7 @@ fn main() {
         .setup(|app| {
             plugins::init();
             build_main_window(&app.handle())?;
+            plugins::watch(app.handle().clone());
             ui_themes::watch(app.handle().clone());
             watch_artifacts(app.handle().clone());
             Ok(())
@@ -209,7 +216,6 @@ fn main() {
             update::update_cancel,
             native_titlebar_height,
             native_dialog::dialog_native,
-            set_ui_zoom,
             watch::watch_artifact,
             watch::watch_previews,
             resolve_previews,
@@ -243,7 +249,7 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::build::{expand, load_profile, Ctx};
+    use crate::build::{cleanup_temp, expand, load_profile, Ctx, Profile};
 
     #[test]
     fn expands_placeholders() {
@@ -273,6 +279,51 @@ mod tests {
         assert_eq!(profile.id, "custom");
         assert_eq!(profile.cmd, vec!["true"]);
         assert!(load_profile(&source, Some("nope")).is_err());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn cleanup_removes_temp_files_but_keeps_artifacts() {
+        let dir = std::env::temp_dir().join(format!("koine-clean-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let source = dir.join("doc.tex");
+        let pdf = dir.join("doc.pdf");
+        let aux = dir.join("doc.aux");
+        let log = dir.join("doc.log");
+        fs::write(&source, "hi").unwrap();
+        fs::write(&pdf, "pdf").unwrap();
+        fs::write(&aux, "aux").unwrap();
+        fs::write(&log, "log").unwrap();
+        let ctx = Ctx {
+            file: source.to_string_lossy().to_string(),
+            name: "doc.tex".into(),
+            stem: "doc".into(),
+            dir: dir.to_string_lossy().to_string(),
+            out: dir.join(".koine").to_string_lossy().to_string(),
+        };
+        let profile = Profile {
+            id: "tex".into(),
+            cmd: vec!["true".into()],
+            artifact: Some("{dir}/{stem}.pdf".into()),
+            stdout: None,
+            log: Some("{dir}/{stem}.log".into()),
+            log_format: Some("latex".into()),
+            watch: false,
+            watch_rebuild: false,
+            timeout_secs: 60,
+            previews: Vec::new(),
+            rerun: false,
+            cleanup: vec![
+                "{dir}/{stem}.aux".into(),
+                "{dir}/{stem}.log".into(),
+                "{dir}/{stem}.pdf".into(),
+                "{dir}/../outside".into(),
+            ],
+        };
+        cleanup_temp(&profile, &ctx);
+        assert!(!aux.exists());
+        assert!(!log.exists());
+        assert!(pdf.exists());
         fs::remove_dir_all(&dir).unwrap();
     }
 }

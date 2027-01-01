@@ -31,12 +31,14 @@ export const PDF_BACKGROUNDS: Record<PdfBg, string | null> = {
 export const DEFAULT_SETTINGS: Settings = {
   theme: "system",
   locale: "zh-CN",
+  startup: "none",
   uiFontFamily: "",
   fontFamily: "",
   fontSize: 14,
+  uiFontSize: 13,
+  cursorWidth: 2,
   lineHeight: 1.65,
   accent: "blue",
-  zoom: 100,
   uiStyle: "",
   lineWrap: false,
   showLineNumbers: true,
@@ -77,6 +79,7 @@ export function loadSettings(): Settings {
         parsed.locale === "en" || parsed.locale === "zh-CN"
           ? parsed.locale
           : DEFAULT_SETTINGS.locale,
+      startup: parsed.startup === "last" ? "last" : "none",
       uiFontFamily:
         typeof parsed.uiFontFamily === "string"
           ? parsed.uiFontFamily
@@ -86,13 +89,14 @@ export function loadSettings(): Settings {
           ? parsed.fontFamily
           : DEFAULT_SETTINGS.fontFamily,
       fontSize: clampNumber(parsed.fontSize, 10, 24, DEFAULT_SETTINGS.fontSize),
+      uiFontSize: clampNumber(parsed.uiFontSize, 10, 20, DEFAULT_SETTINGS.uiFontSize),
+      cursorWidth: clampNumber(parsed.cursorWidth, 1, 4, DEFAULT_SETTINGS.cursorWidth),
       lineHeight: clampFloat(parsed.lineHeight, 1.2, 2.2, DEFAULT_SETTINGS.lineHeight),
       accent:
         typeof parsed.accent === "string" &&
         (isPresetAccent(parsed.accent) || isHexAccent(parsed.accent))
           ? parsed.accent
           : DEFAULT_SETTINGS.accent,
-      zoom: clampNumber(parsed.zoom, 50, 300, DEFAULT_SETTINGS.zoom),
       uiStyle:
         typeof parsed.uiStyle === "string" &&
         /^[a-z0-9][a-z0-9._-]{0,63}$/.test(parsed.uiStyle)
@@ -131,7 +135,7 @@ export function loadSettings(): Settings {
       buildTimeout: clampNumber(parsed.buildTimeout, 10, 3600, DEFAULT_SETTINGS.buildTimeout),
       updateChannel: parsed.updateChannel === "unstable" ? "unstable" : "stable",
       sidebarWidth: clampNumber(parsed.sidebarWidth, 160, 520, DEFAULT_SETTINGS.sidebarWidth),
-      splitRatio: clampFloat(parsed.splitRatio, 0.2, 0.8, DEFAULT_SETTINGS.splitRatio),
+      splitRatio: clampFloat(parsed.splitRatio, 0.2, 0.95, DEFAULT_SETTINGS.splitRatio),
       buildPanelHeight: clampNumber(
         parsed.buildPanelHeight,
         80,

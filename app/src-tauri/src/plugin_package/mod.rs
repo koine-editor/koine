@@ -1,12 +1,7 @@
 use base64::Engine as _;
-use ed25519_dalek::{Signature, Verifier as _, VerifyingKey};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, HashSet};
 use std::fs;
-use std::io::{Cursor, Read, Write};
 use std::path::Path;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const HOST_API: &str = "v1.0";
 pub const MANIFEST_FILE: &str = "plugin.toml";
@@ -341,13 +336,14 @@ mod manifest;
 mod package;
 mod syntax;
 
-pub use manifest::{parse_manifest_text, validate_manifest};
-pub use syntax::{load_syntax, SyntaxDecl, SyntaxFile, SyntaxInfo, SyntaxRule};
+pub use manifest::parse_manifest_text;
+pub use syntax::{load_syntax, SyntaxDecl, SyntaxInfo};
 pub use package::{
-    collect_plugin_files, key_id_for, load_toml_file, payload_digest, read_package,
-    save_toml_file, signature_toml, today_utc, verify_signature, write_package, InstalledStore,
-    ParsedPackage, PluginRecord, TrustStore, TrustedKey,
+    collect_plugin_files, load_toml_file, read_package, save_toml_file, today_utc, verify_signature,
+    write_package, InstalledStore, PluginRecord, TrustStore, TrustedKey,
 };
+#[cfg(test)]
+pub use package::{key_id_for, payload_digest};
 
 #[cfg(test)]
 mod tests;

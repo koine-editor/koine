@@ -24,20 +24,20 @@
 }
 
 .about-name {
-  font-size: 24px;
+  font-size: 1.8462rem;
   font-weight: 700;
   letter-spacing: 0.05em;
 }
 
 .about-version {
-  font-size: 12px;
+  font-size: 0.9231rem;
   color: var(--muted);
 }
 
 .about-tagline {
   max-width: 540px;
   margin: 4px 0 0;
-  font-size: 12.5px;
+  font-size: 0.9615rem;
   line-height: 1.65;
   color: var(--muted);
 }
@@ -78,7 +78,7 @@
 }
 
 .about-link-text strong {
-  font-size: 13px;
+  font-size: 1rem;
   font-weight: 600;
 }
 
@@ -86,20 +86,20 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11.5px;
+  font-size: 0.8846rem;
   color: var(--muted);
 }
 
 .about-link-mark {
   color: var(--muted);
-  font-size: 15px;
+  font-size: 1.1538rem;
   line-height: 1;
 }
 
 .about-error {
   margin: 0;
   padding: 8px 12px;
-  font-size: 12px;
+  font-size: 0.9231rem;
   color: var(--warn);
   background: var(--pane);
   border: 1px solid var(--border);
@@ -114,14 +114,14 @@
 
 .about-subhead h3 {
   margin: 0;
-  font-size: 14px;
+  font-size: 1.0769rem;
   font-weight: 600;
 }
 
 .about-back {
   padding: 4px 10px;
   font: inherit;
-  font-size: 12px;
+  font-size: 0.9231rem;
   color: var(--fg);
   background: var(--pane);
   border: 1px solid var(--border);
@@ -147,7 +147,7 @@
 
 .about-credit-group-title {
   margin: 4px 2px 0;
-  font-size: 11.5px;
+  font-size: 0.8846rem;
   font-weight: 600;
   letter-spacing: 0.03em;
   color: var(--muted);
@@ -183,7 +183,7 @@
 .about-credit-name {
   padding: 0;
   font: inherit;
-  font-size: 13px;
+  font-size: 1rem;
   font-weight: 600;
   color: var(--accent);
   background: transparent;
@@ -196,12 +196,12 @@
 }
 
 .about-credit-license {
-  font-size: 11px;
+  font-size: 0.8462rem;
   color: var(--muted);
 }
 
 .about-credit-purpose {
-  font-size: 12px;
+  font-size: 0.9231rem;
   line-height: 1.5;
   color: var(--muted);
 }
@@ -213,7 +213,7 @@
 .about-license pre {
   margin: 0;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 11.5px;
+  font-size: 0.8846rem;
   line-height: 1.65;
   color: var(--fg);
   white-space: pre-wrap;
@@ -233,7 +233,7 @@
   justify-content: space-between;
   gap: 16px;
   padding: 9px 14px;
-  font-size: 12.5px;
+  font-size: 0.9615rem;
 }
 
 .update-row + .update-row {
@@ -255,7 +255,7 @@
 }
 
 .update-available-title {
-  font-size: 13px;
+  font-size: 1rem;
   font-weight: 600;
 }
 
@@ -265,7 +265,7 @@
   overflow: auto;
   white-space: pre-wrap;
   font-family: inherit;
-  font-size: 12px;
+  font-size: 0.9231rem;
   line-height: 1.6;
   color: var(--muted);
 }
@@ -276,7 +276,7 @@
   overflow-x: auto;
   white-space: pre-wrap;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 11.5px;
+  font-size: 0.8846rem;
   line-height: 1.55;
   color: var(--fg);
   background: var(--pane);
@@ -287,7 +287,7 @@
 
 .update-message {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 0.9615rem;
   line-height: 1.55;
   color: var(--muted);
 }
@@ -347,7 +347,7 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  font-size: 12px;
+  font-size: 0.9231rem;
   color: var(--muted);
 }
 

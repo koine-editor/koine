@@ -1,6 +1,18 @@
 import assert from "node:assert/strict";
-import { completionResult, syntaxExtension } from "../src/syntax";
+import {
+  completionCursorOffset,
+  completionResult,
+  balancedRangeAt,
+  balancedRangeForward,
+  enclosingBalancedRange,
+  environmentCompletion,
+  lineContinuation,
+  openEnvironments,
+  syntaxExtension,
+} from "../src/syntax";
 import { accentForeground, clampFloat, clampNumber, isHexAccent, settings } from "../src/app/settings";
+import { startupFile } from "../src/app/storage";
+import { shouldCollapseResize } from "../src/app/resize";
 
 function context(before: string, explicit = false) {
   return {
@@ -23,7 +35,7 @@ assert.ok(triggered);
 assert.equal(triggered.from, 0);
 assert.equal(triggered.options.length, 2);
 assert.equal(triggered.options[0].label, "alpha");
-assert.equal(triggered.options[0].apply, "@alpha");
+assert.equal(typeof triggered.options[0].apply, "function");
 assert.equal(completionResult(context("al") as never, items, "@"), null);
 assert.equal(completionResult(context("al", true) as never, items, "@")?.options.length, 2);
 assert.equal(completionResult(context("#al") as never, items, "@"), null);
@@ -34,9 +46,70 @@ const heading = completionResult(
   null,
 );
 assert.ok(heading);
-assert.equal(heading.options[0].apply, "= Heading");
+assert.equal(typeof heading.options[0].apply, "function");
+assert.equal(completionCursorOffset("\\section{}"), 9);
+assert.equal(completionCursorOffset("\\frac{}{}"), 6);
+assert.equal(completionCursorOffset("include::[]"), 10);
+assert.equal(completionCursorOffset("#import \"\""), 9);
+assert.equal(completionCursorOffset(".SH "), 4);
+assert.equal(completionCursorOffset("#figure(\n  \n)"), 11);
 
-assert.ok(syntaxExtension({ rules: [{ pattern: "^%.*$", token: "comment" }], completionTrigger: null }));
+const newlineRules = [
+  { pattern: String.raw`^[ \t]*\\begin\{(?:itemize|enumerate|description)\}[ \t]*$`, insert: "  \\item " },
+  { pattern: String.raw`^[ \t]*\\item\b`, insert: "\\item " },
+];
+const indentRules = [{ pattern: String.raw`^[ \t]*%+[ \t]*` }];
+const envRules = [
+  {
+    begin: String.raw`\\begin\{([^{}]+)\}`,
+    end: String.raw`\\end\{([^{}]+)\}`,
+    endPrefix: String.raw`\\end\{`,
+  },
+];
+const texSyntax = {
+  rules: [{ pattern: "^%.*$", token: "comment" }],
+  completionTrigger: "\\",
+  newline: newlineRules,
+  indent: indentRules,
+  environment: envRules,
+  wordChars: "\\@",
+  lineComment: "%",
+};
+assert.deepEqual(lineContinuation("    \\item hello", texSyntax), { insert: "\n    \\item ", autoIndent: 0 });
+assert.deepEqual(lineContinuation("\\begin{itemize}", texSyntax), { insert: "\n  \\item ", autoIndent: 0 });
+assert.deepEqual(lineContinuation("  plain", texSyntax), { insert: "\n  ", autoIndent: 2 });
+assert.deepEqual(lineContinuation("  % comment", texSyntax), { insert: "\n  % ", autoIndent: 4 });
+assert.equal(lineContinuation("\\itemize", texSyntax), null);
+assert.equal(lineContinuation("plain", texSyntax), null);
+assert.deepEqual(openEnvironments("\\begin{a}\\begin{b}\n", envRules, "%"), ["a", "b"]);
+assert.deepEqual(openEnvironments("\\begin{a}\n\\end{a}", envRules, "%"), []);
+assert.deepEqual(openEnvironments("% \\begin{a}\n", envRules, "%"), []);
+const envContext = (text: string) => ({
+  explicit: false,
+  pos: text.length,
+  state: { sliceDoc: (from: number, to: number) => text.slice(from, to) },
+  matchBefore(regex: RegExp) {
+    const match = text.match(regex);
+    if (!match || match.index === undefined) return null;
+    return { from: match.index, to: text.length, text: match[0] };
+  },
+});
+const pairs = [
+  { open: "{", close: "}" },
+  { open: "[", close: "]" },
+];
+assert.deepEqual(balancedRangeForward("a{b[c]d}e", 1, pairs), { from: 1, to: 8 });
+assert.deepEqual(balancedRangeAt("a{b[c]d}e", 2, pairs), { from: 1, to: 8 });
+assert.deepEqual(balancedRangeAt("a{b[c]d}e", 6, pairs), { from: 3, to: 6 });
+assert.deepEqual(balancedRangeAt("a{b[c]d}e", 7, pairs), { from: 1, to: 8 });
+assert.deepEqual(enclosingBalancedRange("a{b[c]d}e", 4, pairs), { from: 3, to: 6 });
+assert.equal(balancedRangeAt("abc", 1, pairs), null);
+const envResult = environmentCompletion(envContext("\\begin{itemize}\n\\end{") as never, texSyntax);
+assert.ok(envResult);
+assert.equal(envResult.from, "\\begin{itemize}\n\\end{".length);
+assert.equal(envResult.options[0].label, "itemize");
+assert.equal(environmentCompletion(envContext("\\end{") as never, texSyntax), null);
+assert.ok(syntaxExtension(texSyntax));
 assert.deepEqual(syntaxExtension({ rules: [], completionTrigger: null }), []);
 
 assert.equal(clampNumber("42", 10, 100, 50), 42);
@@ -47,4 +120,13 @@ assert.equal(isHexAccent("blue"), false);
 assert.equal(accentForeground("#ffffff"), "#111111");
 assert.equal(accentForeground("#000000"), "#ffffff");
 assert.equal(settings.fontSize, 14);
+assert.equal(shouldCollapseResize(159, 160, true), true);
+assert.equal(shouldCollapseResize(160, 160, true), false);
+assert.equal(shouldCollapseResize(0, 80, true), true);
+assert.equal(shouldCollapseResize(0, 80, false), false);
+assert.equal(shouldCollapseResize(Number.NaN, 80, true), false);
+assert.equal(startupFile("/arg.tex", "last", ["/recent.tex"]), "/arg.tex");
+assert.equal(startupFile(null, "last", ["/recent.tex"]), "/recent.tex");
+assert.equal(startupFile(null, "last", []), null);
+assert.equal(startupFile(null, "none", ["/recent.tex"]), null);
 console.log("syntax and settings tests: ok");

@@ -32,14 +32,30 @@ const plugin = {
       { pattern: "@[A-Za-z][A-Za-z0-9_-]*", token: "keyword", sol: false },
       { pattern: "\\b[0-9]+\\b", token: "number", sol: false },
     ],
+    newline: [{ pattern: "^=+\\s", insert: "= " }],
+    indent: [{ pattern: "^[ \\t]*%+[ \\t]*" }],
+    environment: [
+      {
+        begin: "\\\\begin\\{([^{}]+)\\}",
+        end: "\\\\end\\{([^{}]+)\\}",
+        endPrefix: "\\\\end\\{",
+      },
+    ],
+    pair: [
+      { open: "{", close: "}" },
+      { open: "[", close: "]" },
+    ],
+    wordChars: "\\@",
+    lineComment: "%",
   },
   capabilities: ["language"],
   hooks: { build: false, format: false, symbol: false },
   outline: [{ pattern: "^=+\\s+(.+)$", level: 0, title_group: 1 }],
   settings: [],
   completion: [
-    { label: "alpha", insert: "@alpha", detail: "Alpha command" },
+    { label: "alpha", insert: "@alpha{}", detail: "Alpha command" },
     { label: "alphabet", insert: "@alphabet", detail: "Alphabet command" },
+    { label: "beta", insert: "@beta", detail: "Beta command" },
   ],
   icon: null,
   updateManifest: null,
@@ -76,10 +92,19 @@ export async function invoke(cmd: string, args?: InvokeArgs): Promise<unknown> {
       return {
         ok: true,
         code: 0,
-        log: "",
+        log: "Build log sample\n",
         artifact: null,
         artifact_path: null,
-        diagnostics: [],
+        diagnostics: [
+          {
+            severity: "warning",
+            kind: "warning",
+            file: "/e2e/demo.demo",
+            line: 2,
+            message: "Demo warning",
+            raw: "demo.demo:2: warning: Demo warning",
+          },
+        ],
         cancelled: false,
         timed_out: false,
         watching: false,
@@ -91,7 +116,6 @@ export async function invoke(cmd: string, args?: InvokeArgs): Promise<unknown> {
     case "resolve_artifact":
       return null;
     case "watch_artifact":
-    case "set_ui_zoom":
       return null;
     case "dialog_native":
       return null;

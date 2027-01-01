@@ -14,7 +14,7 @@ import { enhanceSelects, refreshSelects, resetSelect } from "../selects";
 import { applyTranslations, setLocale, t, type Locale } from "../i18n";
 import { ABOUT_LICENSE, CREDIT_GROUPS } from "../about";
 import { completionResult, syntaxExtension, type PluginSyntax } from "../syntax";
-import { $, accentSwatches, editorPane, previewPane, settingZoom, sidebar, workspace } from "./dom";
+import { $, accentSwatches, editorPane, previewPane, settingFontSize, settingUiFontSize, sidebar, workspace } from "./dom";
 import { ACCENTS, DEFAULT_SETTINGS, PDF_BACKGROUNDS, accentForeground, clampFloat, clampNumber, isHexAccent, isPresetAccent, persistSettings, settings } from "./settings";
 import { state } from "./state";
 import { setStatus } from "./ui";
@@ -37,10 +37,21 @@ export function applySplit() {
   }
 }
 
+export const SIDEBAR_MIN_WIDTH = 160;
+export const BUILD_PANEL_MIN_HEIGHT = 80;
+
 export function setSidebarWidth(width: number) {
   const workspaceWidth = workspace.getBoundingClientRect().width || 1000;
-  const max = Math.max(160, Math.min(520, Math.round(workspaceWidth * 0.6)));
-  settings.sidebarWidth = clampNumber(width, 160, max, DEFAULT_SETTINGS.sidebarWidth);
+  const max = Math.max(
+    SIDEBAR_MIN_WIDTH,
+    Math.min(520, Math.round(workspaceWidth * 0.6)),
+  );
+  settings.sidebarWidth = clampNumber(
+    width,
+    SIDEBAR_MIN_WIDTH,
+    max,
+    DEFAULT_SETTINGS.sidebarWidth,
+  );
   document.documentElement.style.setProperty(
     "--sidebar-width",
     `${settings.sidebarWidth}px`,
@@ -48,31 +59,71 @@ export function setSidebarWidth(width: number) {
 }
 
 export function setSplitRatio(ratio: number) {
-  settings.splitRatio = clampFloat(ratio, 0.2, 0.8, DEFAULT_SETTINGS.splitRatio);
+  settings.splitRatio = clampFloat(ratio, 0.2, 0.95, DEFAULT_SETTINGS.splitRatio);
   applySplit();
 }
 
 export function setBuildPanelHeight(height: number) {
-  const max = Math.max(80, Math.min(600, Math.round(window.innerHeight * 0.6)));
-  settings.buildPanelHeight = clampNumber(height, 80, max, DEFAULT_SETTINGS.buildPanelHeight);
+  const max = Math.max(
+    BUILD_PANEL_MIN_HEIGHT,
+    Math.min(600, Math.round(window.innerHeight * 0.6)),
+  );
+  settings.buildPanelHeight = clampNumber(
+    height,
+    BUILD_PANEL_MIN_HEIGHT,
+    max,
+    DEFAULT_SETTINGS.buildPanelHeight,
+  );
   document.documentElement.style.setProperty(
     "--build-panel-height",
     `${settings.buildPanelHeight}px`,
   );
 }
 
+export interface ResizerCollapse {
+  armClass: string;
+  capture: () => void;
+  isArmed: (event: PointerEvent) => boolean;
+  restore: () => void;
+  collapse: () => void;
+}
+
 export function attachResizer(
   handle: HTMLElement,
   onDrag: (event: PointerEvent) => void,
   onEnd: () => void,
+  collapse?: ResizerCollapse,
 ) {
   handle.addEventListener("pointerdown", (event) => {
     if (event.button !== 0) return;
     event.preventDefault();
     handle.setPointerCapture(event.pointerId);
     handle.classList.add("dragging");
-    document.documentElement.classList.add("resizing");
-    const move = (ev: PointerEvent) => onDrag(ev);
+    const root = document.documentElement;
+    root.classList.add("resizing");
+    root.classList.add(handle.classList.contains("horizontal") ? "resizing-row" : "resizing-col");
+    collapse?.capture();
+    let armed = false;
+    const move = (ev: PointerEvent) => {
+      if (collapse) {
+        armed = collapse.isArmed(ev);
+        document.body.classList.toggle(collapse.armClass, armed);
+        if (armed) {
+          const guide = document.getElementById("collapse-guide");
+          const rect = handle.getBoundingClientRect();
+          if (guide) {
+            if (handle.classList.contains("horizontal")) {
+              guide.style.setProperty("--guide-left", `${Math.round(rect.left)}px`);
+              guide.style.setProperty("--guide-width", `${Math.round(rect.width)}px`);
+            } else {
+              guide.style.setProperty("--guide-top", `${Math.round(rect.top)}px`);
+              guide.style.setProperty("--guide-height", `${Math.round(rect.height)}px`);
+            }
+          }
+        }
+      }
+      onDrag(ev);
+    };
     const finish = (ev: PointerEvent) => {
       try {
         handle.releasePointerCapture(ev.pointerId);
@@ -80,10 +131,22 @@ export function attachResizer(
         // pointer capture already released
       }
       handle.classList.remove("dragging");
-      document.documentElement.classList.remove("resizing");
+      root.classList.remove("resizing", "resizing-col", "resizing-row");
+      if (collapse) document.body.classList.remove(collapse.armClass);
       handle.removeEventListener("pointermove", move);
       handle.removeEventListener("pointerup", finish);
       handle.removeEventListener("pointercancel", finish);
+      if (collapse) {
+        if (ev.type === "pointerup" && armed) {
+          collapse.restore();
+          collapse.collapse();
+          return;
+        }
+        if (ev.type === "pointercancel") {
+          collapse.restore();
+          return;
+        }
+      }
       onEnd();
     };
     handle.addEventListener("pointermove", move);
@@ -92,23 +155,31 @@ export function attachResizer(
   });
 }
 
-export function applyUiZoom() {
-  if (state.appliedUiZoom === settings.zoom) return;
-  state.appliedUiZoom = settings.zoom;
-  void invoke("set_ui_zoom", { scale: settings.zoom / 100 }).catch(() => {});
+export function applyUiFontSize() {
+  document.documentElement.style.fontSize = `${settings.uiFontSize}px`;
 }
 
-export function setUiZoom(value: number) {
-  const next = clampNumber(value, 50, 300, DEFAULT_SETTINGS.zoom);
-  settings.zoom = next;
+export function setEditorFontSize(value: number) {
+  const next = clampNumber(value, 10, 24, DEFAULT_SETTINGS.fontSize);
+  if (next === settings.fontSize) return;
+  settings.fontSize = next;
   persistSettings();
-  applyUiZoom();
-  settingZoom.value = String(next);
-  setStatus(t("status.zoom", { zoom: next }));
+  document.documentElement.style.setProperty("--editor-font-size", `${next}px`);
+  settingFontSize.value = String(next);
+  setStatus(t("status.editorFontSize", { size: next }));
 }
 
-export function adjustUiZoom(delta: number) {
-  setUiZoom(settings.zoom + delta);
+export function setUiFontSize(value: number) {
+  const next = clampNumber(value, 10, 20, DEFAULT_SETTINGS.uiFontSize);
+  settings.uiFontSize = next;
+  persistSettings();
+  applyUiFontSize();
+  settingUiFontSize.value = String(next);
+  setStatus(t("status.uiFontSize", { size: next }));
+}
+
+export function adjustUiFontSize(delta: number) {
+  setUiFontSize(settings.uiFontSize + delta);
 }
 
 export function applyVisualSettings() {
@@ -122,6 +193,8 @@ export function applyVisualSettings() {
   root.style.setProperty("--build-panel-height", `${settings.buildPanelHeight}px`);
   applySplit();
   root.style.setProperty("--editor-font-size", `${settings.fontSize}px`);
+  root.style.setProperty("--editor-cursor-width", `${settings.cursorWidth}px`);
+  applyUiFontSize();
   if (settings.fontFamily.trim()) {
     root.style.setProperty("--editor-font", settings.fontFamily.trim());
   } else {
@@ -151,7 +224,6 @@ export function applyVisualSettings() {
   else root.style.removeProperty("--pdf-bg");
   applyEditorExtensions();
   void viewer.applyDefaultZoom(settings.pdfZoom);
-  applyUiZoom();
 }
 
 export const ACCENT_LABEL_KEYS: Record<string, string> = {

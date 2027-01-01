@@ -33,7 +33,7 @@ import { syncSupported, viewer } from "./viewer";
 import { baseName, effectiveRoot, openPath, saveTab } from "./docs";
 import { setPreviews } from "./previews";
 import { profileOverride } from "./profile";
-import { goToLine, renderLog, severityKind, showBuildPanel } from "./sidebar";
+import { goToLine, renderLog, setRawVisible, severityKind, showBuildPanel } from "./sidebar";
 
 export async function cancelBuild() {
   setStatus(t("status.stopping"));
@@ -87,8 +87,8 @@ export async function build() {
   state.buildSummaryState = { key: "build.building" };
   buildSummary.textContent = t("build.building");
   buildList.replaceChildren();
-  buildRaw.hidden = false;
   buildRaw.textContent = "";
+  setRawVisible(true);
   if (showLog === "always") showBuildPanel();
   try {
     const res = await invoke<BuildResult>("build", {

@@ -4,6 +4,10 @@
   --editor-font: var(--doc-editor-font, ui-monospace, "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace);
   --ui-font: system-ui, -apple-system, "Segoe UI", "Noto Sans CJK SC", sans-serif;
   --editor-line-height: 1.65;
+  --radius-sm: 5px;
+  --radius: 6px;
+  --radius-lg: 10px;
+  --control-height: 32px;
   --bg: #ecece8;
   --pane: #ffffff;
   --editor-bg: #ffffff;
@@ -90,7 +94,7 @@ button {
   color: inherit;
   background: transparent;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--radius);
   cursor: pointer;
 }
 
@@ -143,7 +147,7 @@ input:focus-visible {
 }
 
 #doc-title {
-  font-size: 13px;
+  font-size: 1rem;
   font-weight: 600;
   color: var(--fg);
   white-space: nowrap;
@@ -152,7 +156,7 @@ input:focus-visible {
 }
 
 #doc-path {
-  font-size: 10.5px;
+  font-size: 0.8077rem;
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
@@ -170,7 +174,7 @@ input:focus-visible {
   width: 30px;
   height: 30px;
   padding: 0;
-  font-size: 14px;
+  font-size: 1.0769rem;
   line-height: 1;
   transition: background-color 140ms ease, transform 90ms ease;
 }
@@ -187,17 +191,17 @@ input:focus-visible {
 .text-btn {
   width: auto;
   padding: 0 8px;
-  font-size: 12px;
+  font-size: 0.9231rem;
 }
 
 .hb-btn {
   padding: 5px 10px;
-  font-size: 13px;
+  font-size: 1rem;
 }
 
 .suggested {
   padding: 5px 15px;
-  font-size: 13px;
+  font-size: 1rem;
   font-weight: 600;
   color: var(--accent-fg);
   background: var(--accent);
@@ -217,7 +221,7 @@ input:focus-visible {
 
 .segmented button {
   padding: 4px 10px;
-  font-size: 12px;
+  font-size: 0.9231rem;
   border: none;
   border-radius: 0;
 }
@@ -260,7 +264,7 @@ input:focus-visible {
 
 .hint {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 0.8462rem;
   padding-right: 4px;
 }
 

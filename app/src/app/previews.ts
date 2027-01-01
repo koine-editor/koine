@@ -224,5 +224,6 @@ export function clearPreviews() {
 }
 
 export function handleArtifactChanged(path: string) {
+  if (state.buildRunning) return;
   if (state.activePreviewPath === path) void loadActivePreview();
 }

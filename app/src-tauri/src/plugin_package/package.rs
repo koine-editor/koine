@@ -9,9 +9,8 @@ use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::{
-    hex, parse_manifest_text, validate_relative_path, validate_update_url, ManifestFile,
-    PluginMeta, SignatureBlock, SignatureInfo, MANIFEST_FILE, PACKAGE_ENTRY_LIMIT,
-    PACKAGE_FILE_LIMIT, PACKAGE_TOTAL_LIMIT, SIGNATURE_FILE,
+    hex, parse_manifest_text, validate_relative_path, ManifestFile, SignatureBlock, SignatureInfo,
+    MANIFEST_FILE, PACKAGE_ENTRY_LIMIT, PACKAGE_FILE_LIMIT, PACKAGE_TOTAL_LIMIT, SIGNATURE_FILE,
 };
 
 pub fn payload_digest(files: &[(String, Vec<u8>)]) -> [u8; 32] {

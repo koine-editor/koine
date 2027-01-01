@@ -1,15 +1,14 @@
-use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc};
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 use tauri::Emitter;
 
 use crate::build::{
-    child_path, expand, kill_group, load_profile, source_ctx, spawn_reader, terminate_group,
-    BuildEvent, Ctx, PreviewOutput, Profile,
+    child_path, ensure_out_for_argv, expand, kill_group, load_profile, source_ctx, spawn_reader,
+    terminate_group, BuildEvent, Ctx, PreviewOutput, Profile,
 };
 use crate::plugin_lua::PreviewSpec;
 
@@ -91,6 +90,7 @@ pub(crate) fn run_preview_extra(
     } else {
         command.stdout(Stdio::piped());
     }
+    ensure_out_for_argv(ctx, &argv);
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
@@ -189,6 +189,8 @@ mod tests {
             watch_rebuild: false,
             timeout_secs: 60,
             previews: Vec::new(),
+            rerun: false,
+            cleanup: Vec::new(),
         };
         normalize_profile(&mut profile);
         assert_eq!(profile.previews.len(), 1);
@@ -209,6 +211,8 @@ mod tests {
             watch: false,
             watch_rebuild: false,
             timeout_secs: 60,
+            rerun: false,
+            cleanup: Vec::new(),
             previews: vec![
                 PreviewSpec {
                     kind: "html".into(),
