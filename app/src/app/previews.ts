@@ -93,6 +93,8 @@ function wireHtmlLinks() {
 async function loadActivePreview() {
   const token = ++state.previewLoadToken;
   state.previews = [...state.previews];
+  const previousKind = state.previewKind;
+  const previousPath = state.activePreviewPath;
   let active = activePreview();
   if (active && state.activePreviewPath !== active.path) {
     state.activePreviewPath = active.path;
@@ -105,6 +107,7 @@ async function loadActivePreview() {
     return;
   }
   const kind = active.kind;
+  const isReload = previousKind === kind && previousPath === active.path;
   state.previewKind = kind;
   state.activePreviewPath = active.path;
   document.documentElement.dataset.previewKind = kind;
@@ -113,8 +116,10 @@ async function loadActivePreview() {
   reloadPdfBtn.disabled = false;
   try {
     if (kind === "pdf") {
-      hideAllPreviewSurfaces();
-      pdfPane.hidden = false;
+      if (!isReload) {
+        hideAllPreviewSurfaces();
+        pdfPane.hidden = false;
+      }
       state.currentArtifact = active.path;
       updateSyncButton();
       const bytes = await invoke<number[]>("read_bytes", { path: active.path });
@@ -133,25 +138,43 @@ async function loadActivePreview() {
       return;
     }
     if (kind === "html") {
-      hideAllPreviewSurfaces();
-      htmlPreview.hidden = false;
+      if (!isReload) {
+        hideAllPreviewSurfaces();
+        previewEmpty.hidden = false;
+      }
       state.currentArtifact = null;
       updateSyncButton();
       const html = await invoke<string>("read_text", { path: active.path });
       if (token !== state.previewLoadToken) return;
-      htmlPreview.onload = wireHtmlLinks;
+      const scroll =
+        isReload && !htmlPreview.hidden ? htmlPreview.contentWindow?.scrollY ?? 0 : 0;
+      if (!isReload) {
+        previewEmpty.hidden = true;
+        htmlPreview.hidden = false;
+      }
+      htmlPreview.onload = () => {
+        wireHtmlLinks();
+        if (scroll > 0) htmlPreview.contentWindow?.scrollTo(0, scroll);
+      };
       htmlPreview.srcdoc = html;
       return;
     }
     if (kind === "text" || kind === "terminal") {
-      hideAllPreviewSurfaces();
-      textPreview.hidden = false;
+      if (!isReload) {
+        hideAllPreviewSurfaces();
+        previewEmpty.hidden = false;
+      }
       state.currentArtifact = null;
       updateSyncButton();
       const text = await invoke<string>("read_text", { path: active.path });
       if (token !== state.previewLoadToken) return;
+      const scroll = isReload ? textPreview.scrollTop : 0;
+      if (!isReload) {
+        previewEmpty.hidden = true;
+        textPreview.hidden = false;
+      }
       renderTerminalText(textPreview, text);
-      textPreview.scrollTop = 0;
+      textPreview.scrollTop = scroll;
       return;
     }
     showEmptyPreview();
