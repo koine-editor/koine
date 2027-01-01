@@ -21,6 +21,16 @@ pub struct BuildCtx {
     pub out: String,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PreviewSpec {
+    pub kind: String,
+    pub artifact: String,
+    #[serde(default)]
+    pub cmd: Option<Vec<String>>,
+    #[serde(default)]
+    pub stdout: Option<String>,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct BuildSpec {
     pub cmd: Vec<String>,
@@ -36,6 +46,8 @@ pub struct BuildSpec {
     pub log_format: Option<String>,
     #[serde(default)]
     pub watch: bool,
+    #[serde(default)]
+    pub previews: Vec<PreviewSpec>,
 }
 
 #[derive(Default)]
@@ -388,6 +400,7 @@ fn parse_build_spec(value: Value) -> Result<BuildSpec, String> {
         return Err("build hook returned an empty command".into());
     }
     let artifact = lua_string(table.get("artifact").map_err(|e| e.to_string())?, "artifact")?;
+    let previews = parse_previews(table.get("previews").map_err(|e| e.to_string())?)?;
     let log = lua_string(table.get("log").map_err(|e| e.to_string())?, "log")?;
     let stdout = lua_string(table.get("stdout").map_err(|e| e.to_string())?, "stdout")?;
     let log_format = lua_string(
@@ -413,7 +426,68 @@ fn parse_build_spec(value: Value) -> Result<BuildSpec, String> {
         timeout_secs,
         log_format,
         watch,
+        previews,
     })
+}
+
+fn parse_previews(value: Value) -> Result<Vec<PreviewSpec>, String> {
+    let table = match value {
+        Value::Nil => return Ok(Vec::new()),
+        Value::Table(table) => table,
+        _ => return Err("build hook field 'previews' must be an array of tables".into()),
+    };
+    let mut out = Vec::new();
+    for item in table.sequence_values::<Value>() {
+        let preview = match item.map_err(|e| e.to_string())? {
+            Value::Table(table) => table,
+            _ => return Err("build hook field 'previews' must contain tables".into()),
+        };
+        let kind = lua_string(preview.get("kind").map_err(|e| e.to_string())?, "kind")?
+            .ok_or_else(|| "preview entry is missing 'kind'".to_string())?;
+        if !matches!(kind.as_str(), "pdf" | "html" | "text" | "terminal") {
+            return Err(format!(
+                "unknown preview kind '{kind}' (expected pdf, html, text or terminal)"
+            ));
+        }
+        let artifact = lua_string(
+            preview.get("artifact").map_err(|e| e.to_string())?,
+            "artifact",
+        )?
+        .filter(|value| !value.trim().is_empty())
+        .ok_or_else(|| format!("preview '{kind}' is missing 'artifact'"))?;
+        let cmd = match preview.get::<Value>("cmd").map_err(|e| e.to_string())? {
+            Value::Nil => None,
+            Value::String(s) => Some(shell_split(&s.to_string_lossy())?),
+            Value::Table(list) => {
+                let mut args = Vec::new();
+                for item in list.sequence_values::<Value>() {
+                    match item.map_err(|e| e.to_string())? {
+                        Value::String(s) => args.push(s.to_string_lossy().to_string()),
+                        _ => return Err("preview cmd array must contain only strings".into()),
+                    }
+                }
+                if args.is_empty() || args[0].trim().is_empty() {
+                    return Err("preview cmd cannot be empty".into());
+                }
+                Some(args)
+            }
+            _ => return Err("preview cmd must be a string or array of strings".into()),
+        };
+        let stdout = lua_string(
+            preview.get("stdout").map_err(|e| e.to_string())?,
+            "stdout",
+        )?;
+        out.push(PreviewSpec {
+            kind,
+            artifact,
+            cmd,
+            stdout,
+        });
+        if out.len() > 16 {
+            return Err("build hook returned too many previews".into());
+        }
+    }
+    Ok(out)
 }
 
 pub fn shell_split(input: &str) -> Result<Vec<String>, String> {
@@ -484,5 +558,42 @@ mod tests {
         );
         assert!(shell_split("   ").is_err());
         assert!(shell_split("echo \"oops").is_err());
+    }
+
+    #[test]
+    fn parses_build_preview_specs() {
+        let lua = Lua::new();
+        let table = lua.create_table().unwrap();
+        table.set("cmd", "mandoc -T html {file}").unwrap();
+        table.set("artifact", "{out}/{stem}.html").unwrap();
+        let previews = lua.create_table().unwrap();
+        let html = lua.create_table().unwrap();
+        html.set("kind", "html").unwrap();
+        html.set("artifact", "{out}/{stem}.html").unwrap();
+        let text = lua.create_table().unwrap();
+        text.set("kind", "text").unwrap();
+        text.set("artifact", "{out}/{stem}.txt").unwrap();
+        text.set("cmd", "mandoc -T utf8 {file}").unwrap();
+        text.set("stdout", "{out}/{stem}.txt").unwrap();
+        previews.set(1, html).unwrap();
+        previews.set(2, text).unwrap();
+        table.set("previews", previews).unwrap();
+        let spec = parse_build_spec(Value::Table(table)).unwrap();
+        assert_eq!(spec.previews.len(), 2);
+        assert_eq!(spec.previews[0].kind, "html");
+        assert_eq!(spec.previews[1].kind, "text");
+        assert_eq!(
+            spec.previews[1].cmd.as_deref(),
+            Some(&["mandoc".to_string(), "-T".to_string(), "utf8".to_string(), "{file}".to_string()][..])
+        );
+        let bad = lua.create_table().unwrap();
+        bad.set("cmd", "true").unwrap();
+        let list = lua.create_table().unwrap();
+        let entry = lua.create_table().unwrap();
+        entry.set("kind", "video").unwrap();
+        entry.set("artifact", "out.mp4").unwrap();
+        list.set(1, entry).unwrap();
+        bad.set("previews", list).unwrap();
+        assert!(parse_build_spec(Value::Table(bad)).unwrap_err().contains("unknown preview kind"));
     }
 }

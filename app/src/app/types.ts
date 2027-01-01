@@ -4,6 +4,11 @@ import type { OutlineRule } from "../analysis";
 import type { Locale } from "../i18n";
 import type { PluginSyntax } from "../syntax";
 
+export interface PreviewOutput {
+  kind: string;
+  path: string;
+}
+
 export interface BuildResult {
   ok: boolean;
   code: number;
@@ -14,6 +19,7 @@ export interface BuildResult {
   cancelled?: boolean;
   timed_out?: boolean;
   watching?: boolean;
+  previews?: PreviewOutput[];
 }
 export interface WatchStateEvent {
   running: boolean;

@@ -22,6 +22,7 @@ import { activePlugin } from "./profile";
 import { syncFullscreenMark } from "./window";
 
 export function syncSupported(): boolean {
+  if (state.previewKind !== "pdf") return false;
   const target = effectiveRoot() ?? state.currentPath;
   const plugin = activePlugin(target);
   return !!plugin && plugin.capabilities.includes("synctex");

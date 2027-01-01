@@ -11,6 +11,7 @@ use crate::build::{
     active_build, child_path, expand, kill_group, spawn_reader, terminate_group, BuildEvent,
     BuildResult, Ctx, Profile,
 };
+use crate::build_preview::expand_previews;
 
 pub(crate) struct ActiveWatch {
     pub(crate) pid: u32,
@@ -56,6 +57,7 @@ pub(crate) fn watch_start_sync(
     stop_active_watch();
     let argv: Vec<String> = profile.cmd.iter().map(|s| expand(s, ctx)).collect();
     let artifact = profile.artifact.as_ref().map(|t| expand(t, ctx));
+    let previews = expand_previews(profile, ctx);
     let mut command = Command::new(&argv[0]);
     command
         .args(&argv[1..])
@@ -190,20 +192,34 @@ pub(crate) fn watch_start_sync(
         cancelled: false,
         timed_out: false,
         watching: true,
+        previews,
     })
 }
 
-static ARTIFACT_TARGET: OnceLock<Mutex<Option<String>>> = OnceLock::new();
+static ARTIFACT_TARGET: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
 
-pub(crate) fn artifact_target() -> &'static Mutex<Option<String>> {
-    ARTIFACT_TARGET.get_or_init(|| Mutex::new(None))
+pub(crate) fn artifact_target() -> &'static Mutex<Vec<String>> {
+    ARTIFACT_TARGET.get_or_init(|| Mutex::new(Vec::new()))
+}
+
+fn set_watched_targets(paths: Vec<String>) {
+    if let Ok(mut guard) = artifact_target().lock() {
+        let mut seen = std::collections::HashSet::new();
+        *guard = paths
+            .into_iter()
+            .filter(|path| !path.is_empty() && seen.insert(path.clone()))
+            .collect();
+    }
 }
 
 #[tauri::command]
 pub fn watch_artifact(path: Option<String>) {
-    if let Ok(mut guard) = artifact_target().lock() {
-        *guard = path;
-    }
+    set_watched_targets(path.into_iter().collect());
+}
+
+#[tauri::command]
+pub fn watch_previews(paths: Vec<String>) {
+    set_watched_targets(paths);
 }
 
 pub(crate) fn artifact_fingerprint(path: &str) -> Option<(u64, u128)> {
@@ -222,28 +238,27 @@ pub(crate) fn artifact_fingerprint(path: &str) -> Option<(u64, u128)> {
 
 pub(crate) fn watch_artifacts(app: tauri::AppHandle) {
     std::thread::spawn(move || {
-        let mut current_path: Option<String> = None;
-        let mut last: Option<(u64, u128)> = None;
+        let mut last: std::collections::HashMap<String, Option<(u64, u128)>> =
+            std::collections::HashMap::new();
         loop {
             std::thread::sleep(Duration::from_millis(500));
-            let target = artifact_target().lock().ok().and_then(|guard| guard.clone());
-            match target {
-                None => {
-                    current_path = None;
-                    last = None;
-                }
-                Some(path) if current_path.as_deref() != Some(path.as_str()) => {
-                    last = artifact_fingerprint(&path);
-                    current_path = Some(path);
-                }
-                Some(path) => {
-                    let fingerprint = artifact_fingerprint(&path);
-                    if fingerprint != last {
-                        last = fingerprint;
+            let targets = artifact_target()
+                .lock()
+                .ok()
+                .map(|guard| guard.clone())
+                .unwrap_or_default();
+            last.retain(|path, _| targets.iter().any(|target| target == path));
+            for path in targets {
+                let fingerprint = artifact_fingerprint(&path);
+                if let Some(previous) = last.get(&path) {
+                    if *previous != fingerprint {
                         if fingerprint.is_some() {
                             let _ = app.emit("artifact-changed", &path);
                         }
+                        last.insert(path, fingerprint);
                     }
+                } else {
+                    last.insert(path, fingerprint);
                 }
             }
         }

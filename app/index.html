@@ -147,26 +147,32 @@
 
         <section id="preview-pane">
           <div id="preview-toolbar">
-            <div class="pt-group">
+            <div class="pt-group pdf-only">
               <button id="page-prev" class="flat icon-btn" title="Previous page" disabled data-i18n-title="preview.prev">&lsaquo;</button>
               <input id="page-input" type="number" min="1" value="1" title="Page number" disabled data-i18n-title="preview.page" />
               <span id="page-total">/ 0</span>
               <button id="page-next" class="flat icon-btn" title="Next page" disabled data-i18n-title="preview.next">&rsaquo;</button>
             </div>
+            <div id="preview-tabs" class="preview-tabs" hidden></div>
             <span class="spacer"></span>
             <div class="pt-group pt-tools">
-              <button id="zoom-out" class="flat icon-btn" title="Zoom out" disabled data-i18n-title="preview.zoomOut">&minus;</button>
-              <span id="zoom-label">100%</span>
-              <button id="zoom-in" class="flat icon-btn" title="Zoom in" disabled data-i18n-title="preview.zoomIn">+</button>
-              <button id="fit-width" class="flat icon-btn text-btn" title="Fit width" disabled data-i18n="preview.fit" data-i18n-title="preview.fit">Fit width</button>
-              <button id="present" class="flat icon-btn text-btn" title="Present (F5)" disabled data-i18n="present.start" data-i18n-title="present.startTitle">Present</button>
-              <button id="sync-forward" class="flat icon-btn text-btn" title="Forward search (SyncTeX)" disabled data-i18n="preview.sync" data-i18n-title="preview.syncTitle">Sync</button>
-            <button id="reload-pdf" class="flat icon-btn" title="Reload PDF" disabled data-i18n-title="preview.reload">&#8635;</button>
+              <button id="zoom-out" class="flat icon-btn pdf-only" title="Zoom out" disabled data-i18n-title="preview.zoomOut">&minus;</button>
+              <span id="zoom-label" class="pdf-only">100%</span>
+              <button id="zoom-in" class="flat icon-btn pdf-only" title="Zoom in" disabled data-i18n-title="preview.zoomIn">+</button>
+              <button id="fit-width" class="flat icon-btn text-btn pdf-only" title="Fit width" disabled data-i18n="preview.fit" data-i18n-title="preview.fit">Fit width</button>
+              <button id="present" class="flat icon-btn text-btn pdf-only" title="Present (F5)" disabled data-i18n="present.start" data-i18n-title="present.startTitle">Present</button>
+              <button id="sync-forward" class="flat icon-btn text-btn pdf-only" title="Forward search (SyncTeX)" disabled data-i18n="preview.sync" data-i18n-title="preview.syncTitle">Sync</button>
+            <button id="reload-pdf" class="flat icon-btn" title="Reload preview" disabled data-i18n-title="preview.reload">&#8635;</button>
             </div>
           </div>
-          <div id="pdf-pane">
-            <div id="pdf-pages"></div>
-            <div id="pdf-empty" data-i18n="preview.empty">Build to preview the PDF here</div>
+          <div id="preview-body">
+            <div id="pdf-pane">
+              <div id="pdf-pages"></div>
+              <div id="pdf-empty" data-i18n="preview.empty">Build to preview here</div>
+            </div>
+            <iframe id="html-preview" title="HTML preview" sandbox="allow-same-origin" hidden></iframe>
+            <pre id="text-preview" hidden></pre>
+            <div id="preview-empty" data-i18n="preview.empty" hidden>Build to preview here</div>
           </div>
         </section>
       </main>

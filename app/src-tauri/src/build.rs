@@ -9,6 +9,8 @@ use std::sync::{mpsc, Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tauri::Emitter;
 
+use crate::plugin_lua::PreviewSpec;
+use crate::build_preview::{expand_previews, normalize_profile, run_preview_extra};
 use crate::watch::{stop_active_watch, watch_start_sync};
 
 
@@ -34,6 +36,14 @@ pub(crate) struct Profile {
     pub(crate) watch: bool,
     #[serde(default = "default_timeout_secs")]
     pub(crate) timeout_secs: u64,
+    #[serde(default)]
+    pub(crate) previews: Vec<PreviewSpec>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub(crate) struct PreviewOutput {
+    pub(crate) kind: String,
+    pub(crate) path: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -47,6 +57,7 @@ pub(crate) struct BuildResult {
     pub(crate) cancelled: bool,
     pub(crate) timed_out: bool,
     pub(crate) watching: bool,
+    pub(crate) previews: Vec<PreviewOutput>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -142,8 +153,9 @@ pub(crate) fn project_profile(source: &Path) -> Result<Option<Profile>, String> 
         if config.is_file() {
             let text =
                 fs::read_to_string(&config).map_err(|e| format!("{}: {e}", config.display()))?;
-            let profile: Profile =
+            let mut profile: Profile =
                 toml::from_str(&text).map_err(|e| format!("{}: {e}", config.display()))?;
+            normalize_profile(&mut profile);
             return Ok(Some(profile));
         }
         dir = d.parent();
@@ -161,7 +173,7 @@ pub(crate) fn plugin_profile(plugin_id: &str, source: &Path) -> Result<Profile, 
         out: ctx.out.clone(),
     };
     let spec = crate::plugins::build_spec(plugin_id, &build_ctx)?;
-    Ok(Profile {
+    let mut profile = Profile {
         id: plugin_id.to_string(),
         cmd: spec.cmd,
         artifact: spec.artifact,
@@ -170,7 +182,10 @@ pub(crate) fn plugin_profile(plugin_id: &str, source: &Path) -> Result<Profile, 
         log_format: spec.log_format,
         watch: spec.watch,
         timeout_secs: spec.timeout_secs.unwrap_or_else(default_timeout_secs),
-    })
+        previews: spec.previews,
+    };
+    normalize_profile(&mut profile);
+    Ok(profile)
 }
 
 pub(crate) fn load_profile(source: &Path, profile_override: Option<&str>) -> Result<Profile, String> {
@@ -248,6 +263,7 @@ pub(crate) fn build_sync(
     stop_active_watch();
     let argv: Vec<String> = profile.cmd.iter().map(|s| expand(s, &ctx)).collect();
     let artifact = profile.artifact.as_ref().map(|t| expand(t, &ctx));
+    let preview_outputs = expand_previews(&profile, &ctx);
 
     if active_build()
         .lock()
@@ -390,17 +406,50 @@ pub(crate) fn build_sync(
         log_text.push_str("\n[build cancelled]\n");
     }
 
-    let ok = status.success() && !cancelled && !timed_out;
+    let mut extra_failed = false;
+    if status.success() && !cancelled && !timed_out {
+        let extra_timeout = timeout;
+        for preview in profile.previews.iter().filter(|preview| preview.cmd.is_some()) {
+            match run_preview_extra(&app, &ctx, preview, extra_timeout, &cancel) {
+                Ok((true, text)) => {
+                    if !text.trim().is_empty() {
+                        log_text.push_str(&text);
+                        if !log_text.ends_with('\n') {
+                            log_text.push('\n');
+                        }
+                    }
+                }
+                Ok((false, text)) => {
+                    extra_failed = true;
+                    log_text.push_str(&format!("\n[preview '{}' failed]\n", preview.kind));
+                    if !text.trim().is_empty() {
+                        log_text.push_str(&text);
+                    }
+                }
+                Err(error) => {
+                    extra_failed = true;
+                    log_text.push_str(&format!("\n[preview '{}' failed: {error}]\n", preview.kind));
+                }
+            }
+        }
+    }
+
+    let ok = status.success() && !cancelled && !timed_out && !extra_failed;
+    let available: Vec<PreviewOutput> = preview_outputs
+        .into_iter()
+        .filter(|preview| Path::new(&preview.path).is_file())
+        .collect();
+    let artifact_path = available.first().map(|preview| preview.path.clone());
     Ok(BuildResult {
         ok,
         code: status.code().unwrap_or(-1),
         log: log_text,
-        artifact: artifact.clone().filter(|p| Path::new(p).is_file()),
-        artifact_path: artifact,
+        artifact: artifact_path.clone().filter(|p| Path::new(p).is_file()),
+        artifact_path,
         diagnostics,
         cancelled,
         timed_out,
         watching: false,
+        previews: available,
     })
 }
-

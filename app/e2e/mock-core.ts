@@ -61,7 +61,33 @@ export async function invoke(cmd: string, args?: InvokeArgs): Promise<unknown> {
     case "initial_file":
       return "/e2e/demo.demo";
     case "read_text":
+      if (args?.path === "/e2e/preview.html") {
+        return "<!doctype html><html><body><h1 id=\"e2e-html\">Man page preview</h1><p><a href=\"https://example.com\">link</a></p></body></html>";
+      }
+      if (args?.path === "/e2e/preview.txt") {
+        return "KOINE(1)\nN\bNA\bAM\bME\bE\nBold: \u001b[1mkoine\u001b[0m\n";
+      }
       return fileText;
+    case "resolve_previews":
+      return [];
+    case "watch_previews":
+      return null;
+    case "build":
+      return {
+        ok: true,
+        code: 0,
+        log: "",
+        artifact: null,
+        artifact_path: null,
+        diagnostics: [],
+        cancelled: false,
+        timed_out: false,
+        watching: false,
+        previews: [
+          { kind: "html", path: "/e2e/preview.html" },
+          { kind: "text", path: "/e2e/preview.txt" },
+        ],
+      };
     case "resolve_artifact":
       return null;
     case "watch_artifact":

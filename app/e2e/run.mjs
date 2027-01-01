@@ -225,8 +225,38 @@ async function main() {
       `(window.__KOINE_E2E_CALLS__ || []).filter(([cmd]) => cmd === "plugin_trust").length`,
     );
     if (trustCalls !== 0) throw new Error(`plugin trust was granted automatically (${trustCalls} calls)`);
+    await client.evaluate(`document.querySelector("#settings-done").click()`);
+    await waitFor(client, "settings closed", `document.querySelector("#settings-backdrop")?.hidden === true`);
+    await client.evaluate(`document.querySelector("#build").click()`);
+    await waitFor(
+      client,
+      "preview tabs",
+      `document.querySelectorAll("#preview-tabs .preview-tab").length === 2`,
+    );
+    const labels = await client.evaluate(
+      `Array.from(document.querySelectorAll("#preview-tabs .preview-tab")).map((btn) => btn.textContent)`,
+    );
+    if (labels.join(",") !== "HTML,Terminal") throw new Error(`unexpected preview tabs: ${labels}`);
+    const htmlText = await waitFor(
+      client,
+      "html preview",
+      `document.querySelector("#html-preview")?.contentDocument?.querySelector("#e2e-html")?.textContent || ""`,
+    );
+    if (htmlText !== "Man page preview") throw new Error(`unexpected html preview: ${htmlText}`);
+    await client.evaluate(`document.querySelectorAll("#preview-tabs .preview-tab")[1].click()`);
+    await waitFor(
+      client,
+      "terminal preview",
+      `document.querySelector("#text-preview")?.hidden === false && document.querySelector("#text-preview")?.textContent?.includes("Bold: koine")`,
+    );
+    const forms = await client.evaluate(`({
+      pageHidden: document.querySelector("#page-prev").getBoundingClientRect().width === 0,
+      iframeHidden: document.querySelector("#html-preview").hidden,
+      mono: /monospace|Typewriter/i.test(getComputedStyle(document.querySelector("#text-preview")).fontFamily),
+    })`);
+    if (!forms.pageHidden || !forms.iframeHidden || !forms.mono) throw new Error(`preview surfaces not isolated: ${JSON.stringify(forms)}`);
     if (client.errors.length) throw new Error(`browser errors: ${client.errors.join(" | ")}`);
-    console.log("e2e: ok (open document, plugin syntax, completion, settings, explicit trust)");
+    console.log("e2e: ok (open document, plugin syntax, completion, settings, explicit trust, HTML and terminal previews)");
   } finally {
     client?.close();
     chrome.kill("SIGKILL");

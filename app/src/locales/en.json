@@ -106,12 +106,12 @@
   "plugins.verified": "Verified",
   "present.start": "Present",
   "present.startTitle": "Present (F5)",
-  "preview.empty": "Build to preview the PDF here",
+  "preview.empty": "Build to preview here",
   "preview.fit": "Fit width",
   "preview.next": "Next page",
   "preview.page": "Page number",
   "preview.prev": "Previous page",
-  "preview.reload": "Reload PDF",
+  "preview.reload": "Reload preview",
   "preview.sync": "Sync",
   "preview.syncTitle": "Forward search with SyncTeX (Ctrl+click PDF for inverse search)",
   "preview.zoomIn": "Zoom in",
@@ -340,5 +340,6 @@
   "status.updateRestart": "Restarting to install the update...",
   "credits.group.theme": "Interface theme assets",
   "credits.purpose.plex": "Interface fonts in the Carbon theme",
-  "credits.purpose.carbonIcons": "Icon set in the Carbon theme"
+  "credits.purpose.carbonIcons": "Icon set in the Carbon theme",
+  "status.previewFailed": "Preview failed: {error}"
 }

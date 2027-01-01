@@ -18,10 +18,11 @@ import { $, docPath, docRootBadge, docRootChoices, docRootUnset, docTabButton, d
 import { settings } from "./settings";
 import { state } from "./state";
 import { RECENT_FILES_KEY } from "./storage";
-import type { DocTab } from "./types";
+import type { DocTab, PreviewOutput } from "./types";
 import { setBuildState, setStatus } from "./ui";
 import { makeState, view } from "./editor";
-import { updateSyncButton, viewer } from "./viewer";
+import { updateSyncButton } from "./viewer";
+import { clearPreviews, setPreviews } from "./previews";
 import { profileOverride, updateProfileChip } from "./profile";
 import { clearLog, runAnalysis, setDocumentOpen, updateCursorPos } from "./sidebar";
 import { build, stopWatch } from "./build";
@@ -254,40 +255,22 @@ export async function save(triggerAutoBuild = true): Promise<boolean> {
   return true;
 }
 
-export async function loadPdfFromPath(path: string): Promise<boolean> {
-  try {
-    const page = viewer.currentPage;
-    const hadDoc = state.currentArtifact !== null;
-    const bytes = await invoke<number[]>("read_bytes", { path });
-    await viewer.load(new Uint8Array(bytes));
-    if (hadDoc && page > 1) await viewer.setPage(page);
-    state.currentArtifact = path;
-    state.watchArtifact = path;
-    void invoke("watch_artifact", { path }).catch(() => {});
-    return true;
-  } catch (e) {
-    setStatus(t("status.pdfFailed", { error: String(e) }));
-    console.error(e);
-    return false;
+export async function refreshDocumentPreviews() {
+  if (!state.currentPath) {
+    clearPreviews();
+    return;
   }
-}
-
-export async function refreshDocumentArtifact() {
-  if (!state.currentPath) return;
-  state.currentArtifact = null;
   const target = effectiveRoot() ?? state.currentPath;
   try {
-    const existing = await invoke<string | null>("resolve_artifact", {
+    const previews = await invoke<PreviewOutput[]>("resolve_previews", {
       path: target,
       profileId: profileOverride(target),
     });
-    if (existing) {
+    if (previews.length > 0) {
+      setPreviews(previews, true);
       setStatus(t("status.opened"));
-      await loadPdfFromPath(existing);
     } else {
-      viewer.clear();
-      state.watchArtifact = null;
-      void invoke("watch_artifact", { path: null }).catch(() => {});
+      clearPreviews();
       setStatus(t("status.openedNoBuild"));
     }
   } catch (e) {
@@ -323,7 +306,7 @@ export async function switchDoc(path: string) {
     return;
   }
   activateTab(path);
-  await refreshDocumentArtifact();
+  await refreshDocumentPreviews();
 }
 
 export async function closeDoc(path: string) {
@@ -357,15 +340,12 @@ export async function closeDoc(path: string) {
     setBuildState("");
     runAnalysis();
     updateCursorPos();
-    state.currentArtifact = null;
-    state.watchArtifact = null;
-    viewer.clear();
-    void invoke("watch_artifact", { path: null }).catch(() => {});
+    clearPreviews();
     return;
   }
   const next = state.docTabs[Math.min(index, state.docTabs.length - 1)];
   activateTab(next.path);
-  await refreshDocumentArtifact();
+  await refreshDocumentPreviews();
 }
 
 export async function openPath(path: string) {
@@ -383,7 +363,7 @@ export async function openPath(path: string) {
     persistActiveTab();
     activateTab(path);
     rememberRecent(path);
-    await refreshDocumentArtifact();
+    await refreshDocumentPreviews();
   } catch (e) {
     setStatus(t("status.openFailed", { error: String(e) }));
   }

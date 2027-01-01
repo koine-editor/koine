@@ -30,7 +30,8 @@ import type { BuildResult, SynctexLocation, SynctexPoint } from "./types";
 import { setBuildState, setStatus } from "./ui";
 import { view } from "./editor";
 import { syncSupported, viewer } from "./viewer";
-import { baseName, effectiveRoot, loadPdfFromPath, openPath, saveTab } from "./docs";
+import { baseName, effectiveRoot, openPath, saveTab } from "./docs";
+import { setPreviews } from "./previews";
 import { profileOverride } from "./profile";
 import { goToLine, renderLog, severityKind, showBuildPanel } from "./sidebar";
 
@@ -102,18 +103,7 @@ export async function build() {
       buildSummary.textContent = t("build.watching");
       setBuildState(t("build.watching"));
       setStatus(t("status.watching"));
-      if (res.artifact_path) {
-        state.watchArtifact = res.artifact_path;
-        void invoke("watch_artifact", { path: res.artifact_path }).catch(() => {});
-      }
-      if (res.artifact) await loadPdfFromPath(res.artifact);
-      else {
-        const existing = await invoke<string | null>("resolve_artifact", {
-          path: target,
-          profileId: profileOverride(target),
-        });
-        if (existing) await loadPdfFromPath(existing);
-      }
+      setPreviews(res.previews ?? [], true);
       return;
     }
     const entries =
@@ -158,11 +148,8 @@ export async function build() {
     if (showLog === "always" || (showLog === "problems" && hasProblems)) {
       showBuildPanel();
     }
-    if (res.artifact_path) {
-      state.watchArtifact = res.artifact_path;
-      void invoke("watch_artifact", { path: res.artifact_path }).catch(() => {});
-    }
-    const loaded = res.artifact ? await loadPdfFromPath(res.artifact) : false;
+    setPreviews(res.previews ?? [], true);
+    const loaded = (res.previews ?? []).length > 0;
     if (res.ok) {
       setBuildState(t("build.ok"));
       setStatus(loaded ? t("status.buildOk") : t("status.buildOkNoPdf"));

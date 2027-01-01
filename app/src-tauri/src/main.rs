@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod build;
+mod build_preview;
 mod log_parser;
 mod native_dialog;
 mod paths;
@@ -15,7 +16,8 @@ mod watch;
 #[cfg(target_os = "linux")]
 mod gtk4_dialogs;
 
-use build::{active_build, artifact_path, build_sync, terminate_group, BuildResult};
+use build::{active_build, artifact_path, build_sync, terminate_group, BuildResult, PreviewOutput};
+use build_preview::resolved_previews;
 use std::sync::atomic::Ordering;
 use std::fs;
 use std::path::Path;
@@ -40,6 +42,15 @@ fn read_bytes(path: String) -> Result<Vec<u8>, String> {
 fn resolve_artifact(path: String, profile_id: Option<String>) -> Result<Option<String>, String> {
     Ok(artifact_path(Path::new(&path), profile_id.as_deref())?
         .filter(|p| Path::new(p).is_file()))
+}
+
+#[tauri::command]
+fn resolve_previews(path: String, profile_id: Option<String>) -> Result<Vec<PreviewOutput>, String> {
+    let outputs = resolved_previews(Path::new(&path), profile_id.as_deref())?;
+    Ok(outputs
+        .into_iter()
+        .filter(|preview| Path::new(&preview.path).is_file())
+        .collect())
 }
 
 #[tauri::command]
@@ -200,6 +211,8 @@ fn main() {
             native_dialog::dialog_native,
             set_ui_zoom,
             watch::watch_artifact,
+            watch::watch_previews,
+            resolve_previews,
             synctex_forward,
             synctex_inverse,
             ui_themes::ui_themes_list,

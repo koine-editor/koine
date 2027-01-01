@@ -33,6 +33,7 @@ import { hideBuildPanel, setDocumentOpen, setViewMode, showBuildPanel, switchTab
 import { build, cancelBuild, forwardSync, inverseSync, stopWatch } from "./build";
 import { applyFormat } from "./format";
 import { initWindow } from "./window";
+import { handleArtifactChanged, reloadActivePreview } from "./previews";
 
 export function initApp(): void {
   applyVisualSettings();
@@ -205,20 +206,8 @@ export function initApp(): void {
     }
   });
   void listen<string>("artifact-changed", (event) => {
-    const path = event.payload;
-    if (path !== state.watchArtifact) return;
-    void (async () => {
-      const page = viewer.currentPage;
-      try {
-        const bytes = await invoke<number[]>("read_bytes", { path });
-        await viewer.load(new Uint8Array(bytes));
-        if (page > 1) await viewer.setPage(page);
-        state.currentArtifact = path;
-        setStatus(t("status.reloaded"));
-      } catch (e) {
-        setStatus(t("status.pdfFailed", { error: String(e) }));
-      }
-    })();
+    handleArtifactChanged(event.payload);
+    setStatus(t("status.reloaded"));
   });
   void listen("ui-themes-changed", () => {
     void refreshUiThemes(true);
@@ -235,7 +224,7 @@ export function initApp(): void {
   window.addEventListener("resize", () => {
     if (state.presenting) void presenter.rerender();
   });
-  reloadPdfBtn.addEventListener("click", () => void viewer.reload());
+  reloadPdfBtn.addEventListener("click", () => void reloadActivePreview());
   pageInput.addEventListener("change", async () => {
     await viewer.setPage(Number(pageInput.value));
     pageInput.value = String(viewer.currentPage);

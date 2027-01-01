@@ -5,6 +5,7 @@ import type {
   DocTab,
   PluginInfo,
   PluginUpdateState,
+  PreviewOutput,
   Tab,
 } from "./types";
 import { loadProfileOverrides, loadRecentFiles, loadRecentSymbols } from "./storage";
@@ -22,7 +23,6 @@ export const state = {
   rootPath: null as string | null,
   watchRunning: false,
   watchPath: null as string | null,
-  watchArtifact: null as string | null,
   watchSaveTimer: undefined as number | undefined,
   recentFiles: loadRecentFiles(),
   plugins: [] as PluginInfo[],
@@ -37,6 +37,10 @@ export const state = {
   liveLog: "",
   presenting: false,
   currentArtifact: null as string | null,
+  previews: [] as PreviewOutput[],
+  activePreviewPath: null as string | null,
+  previewKind: null as string | null,
+  previewLoadToken: 0,
   viewerHasDoc: false,
   appliedUiZoom: -1,
   uiThemes: [] as { id: string; name: string }[],
