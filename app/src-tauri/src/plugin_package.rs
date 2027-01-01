@@ -105,6 +105,84 @@ pub struct PluginMeta {
     pub extensions: Vec<String>,
     #[serde(default)]
     pub capabilities: Vec<String>,
+    #[serde(default)]
+    pub completion: Option<String>,
+    #[serde(default)]
+    pub icon: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+pub struct CompletionItem {
+    pub label: String,
+    #[serde(default)]
+    pub insert: Option<String>,
+    #[serde(default)]
+    pub detail: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct CompletionFile {
+    #[serde(default)]
+    pub items: Vec<CompletionItem>,
+}
+
+pub fn load_completions(
+    plugin_dir: &Path,
+    manifest: &ManifestFile,
+) -> Result<Vec<CompletionItem>, String> {
+    let Some(relative) = &manifest.plugin.completion else {
+        return Ok(Vec::new());
+    };
+    let path = plugin_dir.join(relative);
+    let metadata = fs::metadata(&path)
+        .map_err(|e| format!("cannot read completion file '{relative}': {e}"))?;
+    if metadata.len() > 2 * 1024 * 1024 {
+        return Err(format!("completion file '{relative}' is too large"));
+    }
+    let text = fs::read_to_string(&path)
+        .map_err(|e| format!("cannot read completion file '{relative}': {e}"))?;
+    let file: CompletionFile =
+        toml::from_str(&text).map_err(|e| format!("invalid completion file '{relative}': {e}"))?;
+    if file.items.len() > 5000 {
+        return Err(format!("completion file '{relative}' has too many items"));
+    }
+    for item in &file.items {
+        if item.label.trim().is_empty() {
+            return Err(format!(
+                "completion file '{relative}' has an item with an empty label"
+            ));
+        }
+    }
+    Ok(file.items)
+}
+
+pub fn load_icon(plugin_dir: &Path, manifest: &ManifestFile) -> Result<Option<String>, String> {
+    let Some(relative) = &manifest.plugin.icon else {
+        return Ok(None);
+    };
+    let mime = match relative.rsplit('.').next().map(|ext| ext.to_ascii_lowercase()) {
+        Some(ext) if ext == "svg" => "image/svg+xml",
+        Some(ext) if ext == "png" => "image/png",
+        Some(ext) if ext == "jpg" || ext == "jpeg" => "image/jpeg",
+        Some(ext) if ext == "webp" => "image/webp",
+        _ => {
+            return Err(format!(
+                "icon '{relative}' must be an .svg, .png, .jpg or .webp file"
+            ))
+        }
+    };
+    let path = plugin_dir.join(relative);
+    let metadata = fs::metadata(&path)
+        .map_err(|e| format!("cannot read icon file '{relative}': {e}"))?;
+    if !metadata.is_file() || metadata.len() > 512 * 1024 {
+        return Err(format!("icon file '{relative}' is missing or too large"));
+    }
+    let bytes =
+        fs::read(&path).map_err(|e| format!("cannot read icon file '{relative}': {e}"))?;
+    Ok(Some(format!(
+        "data:{mime};base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    )))
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -391,6 +469,22 @@ pub fn validate_manifest(manifest: &ManifestFile) -> Result<(), String> {
     for rule in &manifest.outline {
         regex::Regex::new(&rule.pattern)
             .map_err(|e| format!("plugin '{id}': invalid outline pattern: {e}"))?;
+    }
+    if let Some(completion) = &meta.completion {
+        if !validate_relative_path(completion) {
+            return Err(format!(
+                "plugin '{id}': completion '{}' must be a relative path inside the plugin directory",
+                completion
+            ));
+        }
+    }
+    if let Some(icon) = &meta.icon {
+        if !validate_relative_path(icon) {
+            return Err(format!(
+                "plugin '{id}': icon '{}' must be a relative path inside the plugin directory",
+                icon
+            ));
+        }
     }
     if let Some(update) = &manifest.update {
         validate_update_url(&update.manifest)?;

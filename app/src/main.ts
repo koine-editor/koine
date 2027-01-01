@@ -2,9 +2,11 @@ import "./styles.css";
 import { basicSetup } from "codemirror";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
+import { autocompletion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
 import { StreamLanguage, indentUnit } from "@codemirror/language";
 import { stex } from "@codemirror/legacy-modes/mode/stex";
 import { troff } from "@codemirror/legacy-modes/mode/troff";
+import { asciidocMode, bibtexMode } from "./modes";
 import { typst_lezer } from "codemirror-lang-typst/lezer";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -30,9 +32,45 @@ interface BuildResult {
   code: number;
   log: string;
   artifact: string | null;
+  artifact_path?: string | null;
   diagnostics?: LogEntry[];
   cancelled?: boolean;
   timed_out?: boolean;
+  watching?: boolean;
+}
+
+interface WatchStateEvent {
+  running: boolean;
+  path: string;
+  code: number | null;
+  cancelled: boolean;
+  error: string | null;
+}
+
+interface SynctexPoint {
+  page: number;
+  x: number;
+  y: number;
+  width: number | null;
+  height: number | null;
+}
+
+interface SynctexLocation {
+  file: string;
+  line: number;
+  column: number | null;
+}
+
+interface CompletionItem {
+  label: string;
+  insert: string | null;
+  detail: string | null;
+}
+
+interface DocTab {
+  path: string;
+  state: EditorState;
+  dirty: boolean;
 }
 
 interface BuildLineEvent {
@@ -87,6 +125,8 @@ interface PluginInfo {
   hooks: PluginHooks;
   outline: OutlineRule[];
   settings: PluginSetting[];
+  completion: CompletionItem[];
+  icon: string | null;
   updateManifest: string | null;
 }
 
@@ -195,10 +235,25 @@ const presentCanvas = $<HTMLCanvasElement>("#present-canvas");
 const presentHud = $<HTMLDivElement>("#present-hud");
 const reloadPdfBtn = $<HTMLButtonElement>("#reload-pdf");
 const pdfPane = $<HTMLDivElement>("#pdf-pane");
-const pdfCanvas = $<HTMLCanvasElement>("#pdf-canvas");
+const pdfPages = $<HTMLDivElement>("#pdf-pages");
 const pdfEmpty = $<HTMLDivElement>("#pdf-empty");
+const syncForwardBtn = $<HTMLButtonElement>("#sync-forward");
+const recentSep = $<HTMLDivElement>("#recent-sep");
+const recentLabel = $<HTMLDivElement>("#recent-label");
+const recentList = $<HTMLDivElement>("#recent-list");
+const docTabbar = $<HTMLDivElement>("#doc-tabbar");
+const docTabButton = $<HTMLButtonElement>("#doc-tab-button");
+const docTabLabel = $<HTMLSpanElement>("#doc-tab-label");
+const docRootBadge = $<HTMLSpanElement>("#doc-root-badge");
+const docTabNew = $<HTMLButtonElement>("#doc-tab-new");
+const docTabPopup = $<HTMLDivElement>("#doc-tab-popup");
+const docTabList = $<HTMLDivElement>("#doc-tab-list");
+const docRootSet = $<HTMLButtonElement>("#doc-root-set");
+const docRootChoices = $<HTMLDivElement>("#doc-root-choices");
+const docRootUnset = $<HTMLButtonElement>("#doc-root-unset");
 const profileChip = $<HTMLButtonElement>("#profile-chip");
 const profileChipLabel = $<HTMLSpanElement>("#profile-chip-label");
+const profileChipIcon = $<HTMLImageElement>("#profile-chip-icon");
 const profileMenu = $<HTMLDivElement>("#profile-menu");
 const openSettingsBtn = $<HTMLButtonElement>("#open-settings");
 const settingsBackdrop = $<HTMLDivElement>("#settings-backdrop");
@@ -510,10 +565,18 @@ function languageExtension(path: string | null): Extension {
   if (syntax === "typst") return typst_lezer();
   if (syntax === "latex") return StreamLanguage.define(stex);
   if (syntax === "roff") return StreamLanguage.define(troff);
+  if (syntax === "bibtex") return StreamLanguage.define(bibtexMode);
+  if (syntax === "asciidoc") return StreamLanguage.define(asciidocMode);
   return [];
 }
 
 let currentPath: string | null = null;
+let docTabs: DocTab[] = [];
+let rootPath: string | null = null;
+let watchRunning = false;
+let watchPath: string | null = null;
+let watchArtifact: string | null = null;
+let recentFiles: string[] = loadRecentFiles();
 let plugins: PluginInfo[] = [];
 const pluginUpdateStates: Record<string, PluginUpdateState> = {};
 let dirty = false;
@@ -535,11 +598,48 @@ const setBuildState = (text: string) => {
   buildStateEl.textContent = text;
 };
 
+function pluginCompletionSource(context: CompletionContext): CompletionResult | null {
+  const plugin = activePlugin(currentPath);
+  const items = plugin?.completion ?? [];
+  if (!items.length) return null;
+  const syntax = plugin?.syntax ?? "";
+  const word = context.matchBefore(/[\\@#:]?[A-Za-z0-9_.*:-]*$/);
+  if (!word) return null;
+  const raw = word.text;
+  let prefix = raw;
+  if (syntax === "typst" && prefix.startsWith("#")) prefix = prefix.slice(1);
+  if (syntax === "bibtex" && prefix.startsWith("@")) prefix = prefix.slice(1);
+  if (syntax === "latex" && prefix.startsWith("\\")) prefix = prefix.slice(1);
+  if (!raw && !context.explicit) return null;
+  if (!prefix && !context.explicit && !raw) return null;
+  if (syntax === "typst" && !raw.startsWith("#") && !context.explicit) return null;
+  if (syntax === "bibtex" && !raw.startsWith("@") && !context.explicit) return null;
+  if (syntax === "latex" && !raw.startsWith("\\") && !context.explicit) return null;
+  const lower = prefix.toLowerCase();
+  const options = items
+    .filter((item) => item.label.toLowerCase().startsWith(lower))
+    .slice(0, 80)
+    .map((item) => ({
+      label: item.label,
+      detail: item.detail ?? undefined,
+      apply: item.insert ?? item.label,
+      type: "keyword",
+    }));
+  if (!options.length) return null;
+  return {
+    from: word.from,
+    options,
+    filter: false,
+    validFor: /^[\\@#:]?[A-Za-z0-9_.*:-]*$/,
+  };
+}
+
 function makeState(doc: string, path: string | null): EditorState {
   return EditorState.create({
     doc,
     extensions: [
       basicSetup,
+      autocompletion({ override: [pluginCompletionSource] }),
       languageCompartment.of(languageExtension(path)),
       themeCompartment.of(themeExtensions()),
       wrapCompartment.of(settings.lineWrap ? EditorView.lineWrapping : []),
@@ -563,6 +663,17 @@ const view = new EditorView({
   parent: $("#editor"),
 });
 
+function applyEditorExtensions() {
+  view.dispatch({
+    effects: [
+      themeCompartment.reconfigure(themeExtensions()),
+      wrapCompartment.reconfigure(settings.lineWrap ? EditorView.lineWrapping : []),
+      tabCompartment.reconfigure(tabExtensions()),
+      languageCompartment.reconfigure(languageExtension(currentPath)),
+    ],
+  });
+}
+
 function applyEditorLanguage() {
   view.dispatch({
     effects: languageCompartment.reconfigure(languageExtension(currentPath)),
@@ -577,7 +688,7 @@ darkQuery.addEventListener("change", () => {
   }
 });
 
-const viewer = new PdfViewer(pdfCanvas, pdfPane, pdfEmpty);
+const viewer = new PdfViewer(pdfPages, pdfPane, pdfEmpty);
 const presenter = new Presenter(presentCanvas, presentation, presentHud);
 viewer.onChange = (state: PdfState) => {
   pageInput.value = String(state.page);
@@ -590,6 +701,7 @@ viewer.onChange = (state: PdfState) => {
   zoomInBtn.disabled = !state.hasDoc;
   fitWidthBtn.disabled = !state.hasDoc;
   presentBtn.disabled = !state.hasDoc;
+  syncForwardBtn.disabled = !state.hasDoc;
   reloadPdfBtn.disabled = !state.hasDoc;
 };
 viewer.clear();
@@ -711,13 +823,7 @@ function applyVisualSettings() {
   const pdfBg = PDF_BACKGROUNDS[settings.pdfBackground];
   if (pdfBg) root.style.setProperty("--pdf-bg", pdfBg);
   else root.style.removeProperty("--pdf-bg");
-  view.dispatch({
-    effects: [
-      themeCompartment.reconfigure(themeExtensions()),
-      wrapCompartment.reconfigure(settings.lineWrap ? EditorView.lineWrapping : []),
-      tabCompartment.reconfigure(tabExtensions()),
-    ],
-  });
+  applyEditorExtensions();
   void viewer.applyDefaultZoom(settings.pdfZoom);
   applyUiZoom();
 }
@@ -989,12 +1095,36 @@ function pluginInitial(name: string): string {
   return (Array.from(name.trim())[0] ?? "?").toUpperCase();
 }
 
-function pluginMark(name: string): HTMLSpanElement {
+function pluginMark(name: string, icon: string | null = null): HTMLSpanElement {
   const mark = document.createElement("span");
   mark.className = "plugin-mark";
   mark.setAttribute("aria-hidden", "true");
-  mark.textContent = pluginInitial(name);
+  if (icon) {
+    const img = document.createElement("img");
+    img.src = icon;
+    img.alt = "";
+    mark.appendChild(img);
+  } else {
+    mark.textContent = pluginInitial(name);
+  }
   return mark;
+}
+
+function setPluginMark(
+  mark: HTMLElement,
+  name: string,
+  icon: string | null = null,
+) {
+  mark.replaceChildren();
+  mark.textContent = "";
+  if (icon) {
+    const img = document.createElement("img");
+    img.src = icon;
+    img.alt = "";
+    mark.appendChild(img);
+  } else {
+    mark.textContent = pluginInitial(name);
+  }
 }
 
 function signatureLabel(plugin: PluginInfo): string {
@@ -1100,7 +1230,7 @@ function renderPluginInstalled() {
     card.dataset.search = `${plugin.id} ${plugin.name}`;
     const head = document.createElement("div");
     head.className = "plugin-card-head";
-    head.appendChild(pluginMark(plugin.name));
+    head.appendChild(pluginMark(plugin.name, plugin.icon));
     const copy = document.createElement("div");
     copy.className = "plugin-card-copy";
     const title = document.createElement("div");
@@ -1240,7 +1370,7 @@ function renderPluginSettingsView() {
     renderPluginPage();
     return;
   }
-  pluginSettingsMark.textContent = pluginInitial(plugin.name);
+  setPluginMark(pluginSettingsMark, plugin.name, plugin.icon);
   pluginSettingsName.textContent = plugin.name;
   pluginSettingsVersion.textContent = plugin.version;
   pluginSettingsForm.replaceChildren();
@@ -1903,6 +2033,8 @@ function applyLocale() {
   renderAccentSwatches();
   renderUiThemeOptions();
   renderSymbols();
+  renderDocTabList();
+  renderRecentMenu();
   refreshSelects();
   if (buildSummaryState) {
     buildSummary.textContent = t(buildSummaryState.key, buildSummaryState.vars);
@@ -1912,24 +2044,212 @@ function applyLocale() {
   if (!settingsBackdrop.hidden && settingsPage === "plugins") renderPluginPage();
 }
 
+function baseName(path: string): string {
+  return path.split("/").pop() ?? path;
+}
+
 function updateTitle() {
   if (!currentPath) {
+    docTitle.hidden = false;
+    docPath.hidden = false;
     docTitle.textContent = "Koine";
     docPath.textContent = "";
     document.title = "Koine";
+    docTabLabel.textContent = "";
     return;
   }
-  const name = currentPath.split("/").pop() ?? currentPath;
+  const name = baseName(currentPath);
   const dir = currentPath.slice(0, Math.max(0, currentPath.length - name.length - 1));
+  docTitle.hidden = true;
+  docPath.hidden = true;
   docTitle.textContent = `${dirty ? "* " : ""}${name}`;
   docPath.textContent = dir;
   document.title = `${dirty ? "* " : ""}${name} - Koine`;
+  docTabLabel.textContent = `${dirty ? "* " : ""}${name}`;
+  const root = effectiveRoot();
+  const magic = magicRootFor(currentPath);
+  const specialRoot =
+    (rootPath !== null && root === rootPath) ||
+    (magic !== null && magic !== currentPath && root === magic);
+  docRootBadge.hidden = !specialRoot || root !== currentPath;
 }
 
 function setDirty(value: boolean) {
   if (dirty === value) return;
   dirty = value;
+  const tab = docTabs.find((item) => item.path === currentPath);
+  if (tab) {
+    tab.dirty = value;
+    tab.state = view.state;
+  }
   updateTitle();
+  renderDocTabList();
+}
+
+function normalizePath(path: string): string {
+  const parts = path.split("/");
+  const out: string[] = [];
+  for (const part of parts) {
+    if (!part || part === ".") continue;
+    if (part === "..") out.pop();
+    else out.push(part);
+  }
+  return `${path.startsWith("/") ? "/" : ""}${out.join("/")}`;
+}
+
+function magicRootFor(path: string | null): string | null {
+  if (!path) return null;
+  const tab = docTabs.find((item) => item.path === path);
+  if (!tab) return null;
+  const text = tab.state.doc.sliceString(0, Math.min(4096, tab.state.doc.length));
+  const match = text.match(/^[ \t]*%+\s*!TEX\s+root\s*=\s*(.+?)\s*$/mi);
+  if (!match) return null;
+  const value = match[1].replace(/^["']|["']$/g, "").trim();
+  if (!value) return null;
+  if (value.startsWith("/")) return normalizePath(value);
+  const base = path.slice(0, path.lastIndexOf("/") + 1);
+  return normalizePath(base + value);
+}
+
+function effectiveRoot(): string | null {
+  if (!currentPath) return null;
+  if (rootPath && docTabs.some((tab) => tab.path === rootPath)) return rootPath;
+  return magicRootFor(currentPath) ?? currentPath;
+}
+
+function persistActiveTab() {
+  if (!currentPath) return;
+  const tab = docTabs.find((item) => item.path === currentPath);
+  if (tab) {
+    tab.state = view.state;
+    tab.dirty = dirty;
+  }
+}
+
+function renderDocTabbar() {
+  docTabbar.hidden = !currentPath || docTabs.length === 0;
+  docTabButton.setAttribute("aria-expanded", String(!docTabPopup.hidden));
+  docRootUnset.hidden = rootPath === null;
+  updateTitle();
+  renderDocTabList();
+}
+
+function renderDocTabList() {
+  docTabList.replaceChildren();
+  const root = effectiveRoot();
+  const magic = magicRootFor(currentPath);
+  const specialRoot =
+    rootPath !== null || (magic !== null && magic !== currentPath);
+  for (const tab of docTabs) {
+    const row = document.createElement("div");
+    row.className = `doc-tab-row${tab.path === currentPath ? " active" : ""}`;
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "doc-tab-open";
+    open.setAttribute("role", "menuitem");
+    open.textContent = `${tab.dirty ? "* " : ""}${baseName(tab.path)}`;
+    open.title = tab.path;
+    open.addEventListener("click", () => {
+      closeDocTabPopup();
+      void switchDoc(tab.path);
+    });
+    row.appendChild(open);
+    if (specialRoot && tab.path === root) {
+      const badge = document.createElement("span");
+      badge.className = "doc-tab-root";
+      badge.textContent = t("tab.root");
+      row.appendChild(badge);
+    }
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "doc-tab-close";
+    close.setAttribute("aria-label", t("tab.close"));
+    close.textContent = "\u00d7";
+    close.addEventListener("click", (event) => {
+      event.stopPropagation();
+      closeDocTabPopup();
+      void closeDoc(tab.path);
+    });
+    row.appendChild(close);
+    docTabList.appendChild(row);
+  }
+}
+
+function renderRootChoices() {
+  docRootChoices.replaceChildren();
+  for (const tab of docTabs) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "doc-tab-action";
+    btn.textContent = baseName(tab.path);
+    btn.addEventListener("click", () => {
+      rootPath = tab.path;
+      closeDocTabPopup();
+      updateTitle();
+      renderDocTabList();
+      setStatus(t("tab.rootSet", { name: baseName(tab.path) }));
+    });
+    docRootChoices.appendChild(btn);
+  }
+}
+
+function closeDocTabPopup() {
+  docTabPopup.hidden = true;
+  docRootChoices.hidden = true;
+  docTabButton.setAttribute("aria-expanded", "false");
+}
+
+function openDocTabPopup() {
+  if (!currentPath) return;
+  renderDocTabList();
+  docRootChoices.hidden = true;
+  docRootUnset.hidden = rootPath === null;
+  docTabPopup.hidden = false;
+  docTabButton.setAttribute("aria-expanded", "true");
+}
+
+const RECENT_FILES_KEY = "koine.recentFiles";
+
+function loadRecentFiles(): string[] {
+  try {
+    const raw = localStorage.getItem(RECENT_FILES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is string => typeof item === "string").slice(0, 10);
+  } catch {
+    return [];
+  }
+}
+
+function renderRecentMenu() {
+  recentList.replaceChildren();
+  const empty = recentFiles.length === 0;
+  recentSep.hidden = empty;
+  recentLabel.hidden = empty;
+  for (const path of recentFiles) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "header-popup-item recent-item";
+    btn.setAttribute("role", "menuitem");
+    btn.title = path;
+    btn.textContent = baseName(path);
+    btn.addEventListener("click", () => {
+      closeOpenPopup();
+      void openPath(path);
+    });
+    recentList.appendChild(btn);
+  }
+}
+
+function rememberRecent(path: string) {
+  recentFiles = [path, ...recentFiles.filter((value) => value !== path)].slice(0, 10);
+  try {
+    localStorage.setItem(RECENT_FILES_KEY, JSON.stringify(recentFiles));
+  } catch {
+    // storage unavailable: recent list stays in memory
+  }
+  renderRecentMenu();
 }
 
 const PROFILE_OVERRIDES_KEY = "koine.profileOverrides";
@@ -1999,7 +2319,16 @@ function renderProfileOptions() {
     option.className = "profile-option";
     option.setAttribute("role", "option");
     option.dataset.profile = plugin.id;
-    option.textContent = plugin.name;
+    if (plugin.icon) {
+      const img = document.createElement("img");
+      img.className = "profile-option-icon";
+      img.src = plugin.icon;
+      img.alt = "";
+      option.appendChild(img);
+    }
+    const label = document.createElement("span");
+    label.textContent = plugin.name;
+    option.appendChild(label);
     profileMenu.appendChild(option);
   }
   const auto = document.createElement("button");
@@ -2064,6 +2393,8 @@ function updateProfileChip() {
   if (profileOptions().length === 0) renderProfileOptions();
   if (!currentPath) {
     profileChipLabel.textContent = t("chip.noFile");
+    profileChipIcon.hidden = true;
+    profileChipIcon.removeAttribute("src");
     profileChip.disabled = true;
     updateProfileMenuSelection();
     return;
@@ -2071,6 +2402,13 @@ function updateProfileChip() {
   profileChip.disabled = languagePlugins().length === 0;
   const active = activePlugin(currentPath);
   profileChipLabel.textContent = active ? active.name : t("chip.noPlugin");
+  if (active?.icon) {
+    profileChipIcon.src = active.icon;
+    profileChipIcon.hidden = false;
+  } else {
+    profileChipIcon.hidden = true;
+    profileChipIcon.removeAttribute("src");
+  }
   updateProfileMenuSelection();
 }
 
@@ -2411,19 +2749,21 @@ async function insertSymbol(entry: SymbolItem) {
   renderSymbols();
 }
 
-async function save(triggerAutoBuild = true): Promise<boolean> {
-  if (!currentPath) return false;
+async function saveTab(path: string): Promise<boolean> {
+  const tab = docTabs.find((item) => item.path === path);
+  if (!tab) return true;
+  if (path === currentPath) tab.state = view.state;
   try {
     await invoke("write_text", {
-      path: currentPath,
-      text: view.state.doc.toString(),
+      path,
+      text: tab.state.doc.toString(),
     });
-    setDirty(false);
-    setStatus(t("status.saved"));
-    runAnalysis();
-    if (triggerAutoBuild && settings.autoBuildOnSave && !buildRunning) {
-      void build();
+    tab.dirty = false;
+    if (path === currentPath) {
+      dirty = false;
+      updateTitle();
     }
+    renderDocTabList();
     return true;
   } catch (e) {
     setStatus(t("status.saveFailed", { error: String(e) }));
@@ -2431,16 +2771,55 @@ async function save(triggerAutoBuild = true): Promise<boolean> {
   }
 }
 
+async function save(triggerAutoBuild = true): Promise<boolean> {
+  if (!currentPath) return false;
+  if (!(await saveTab(currentPath))) return false;
+  setStatus(t("status.saved"));
+  runAnalysis();
+  if (triggerAutoBuild && settings.autoBuildOnSave && !buildRunning && !watchRunning) {
+    void build();
+  }
+  return true;
+}
+
 async function loadPdfFromPath(path: string): Promise<boolean> {
   try {
+    const page = viewer.currentPage;
+    const hadDoc = currentArtifact !== null;
     const bytes = await invoke<number[]>("read_bytes", { path });
     await viewer.load(new Uint8Array(bytes));
+    if (hadDoc && page > 1) await viewer.setPage(page);
     currentArtifact = path;
+    watchArtifact = path;
+    void invoke("watch_artifact", { path }).catch(() => {});
     return true;
   } catch (e) {
     setStatus(t("status.pdfFailed", { error: String(e) }));
     console.error(e);
     return false;
+  }
+}
+
+async function refreshDocumentArtifact() {
+  if (!currentPath) return;
+  currentArtifact = null;
+  const target = effectiveRoot() ?? currentPath;
+  try {
+    const existing = await invoke<string | null>("resolve_artifact", {
+      path: target,
+      profileId: profileOverride(target),
+    });
+    if (existing) {
+      setStatus(t("status.opened"));
+      await loadPdfFromPath(existing);
+    } else {
+      viewer.clear();
+      watchArtifact = null;
+      void invoke("watch_artifact", { path: null }).catch(() => {});
+      setStatus(t("status.openedNoBuild"));
+    }
+  } catch (e) {
+    setStatus(t("status.openFailed", { error: String(e) }));
   }
 }
 
@@ -2484,33 +2863,95 @@ async function exitPresentation() {
   }
 }
 
-async function openPath(path: string) {
-  try {
-    const text = await invoke<string>("read_text", { path });
-    currentPath = path;
+function activateTab(path: string) {
+  const tab = docTabs.find((item) => item.path === path);
+  if (!tab) return;
+  currentPath = path;
+  suppressDirty = true;
+  view.setState(tab.state);
+  suppressDirty = false;
+  dirty = tab.dirty;
+  setDocumentOpen(true);
+  updateTitle();
+  updateProfileChip();
+  renderDocTabbar();
+  clearLog();
+  setBuildState("");
+  runAnalysis();
+  updateCursorPos();
+}
+
+async function switchDoc(path: string) {
+  if (path === currentPath) return;
+  if (watchRunning) await stopWatch();
+  persistActiveTab();
+  const tab = docTabs.find((item) => item.path === path);
+  if (!tab) {
+    await openPath(path);
+    return;
+  }
+  activateTab(path);
+  await refreshDocumentArtifact();
+}
+
+async function closeDoc(path: string) {
+  const tab = docTabs.find((item) => item.path === path);
+  if (!tab) return;
+  if (tab.path === currentPath) {
+    tab.state = view.state;
+    tab.dirty = dirty;
+  }
+  if (tab.dirty && !(await saveTab(path))) return;
+  const index = docTabs.findIndex((item) => item.path === path);
+  docTabs.splice(index, 1);
+  if (rootPath === path) rootPath = null;
+  if (tab.path !== currentPath) {
+    renderDocTabList();
+    return;
+  }
+  if (watchRunning) await stopWatch();
+  if (docTabs.length === 0) {
+    currentPath = null;
+    rootPath = null;
+    dirty = false;
     suppressDirty = true;
-    view.setState(makeState(text, path));
+    view.setState(makeState("", null));
     suppressDirty = false;
-    setDirty(false);
-    setDocumentOpen(true);
+    setDocumentOpen(false);
     updateTitle();
     updateProfileChip();
+    renderDocTabbar();
     clearLog();
     setBuildState("");
     runAnalysis();
     updateCursorPos();
     currentArtifact = null;
-    const existing = await invoke<string | null>("resolve_artifact", {
-      path,
-      profileId: profileOverride(path),
-    });
-    if (existing) {
-      setStatus(t("status.opened"));
-      await loadPdfFromPath(existing);
-    } else {
-      viewer.clear();
-      setStatus(t("status.openedNoBuild"));
-    }
+    watchArtifact = null;
+    viewer.clear();
+    void invoke("watch_artifact", { path: null }).catch(() => {});
+    return;
+  }
+  const next = docTabs[Math.min(index, docTabs.length - 1)];
+  activateTab(next.path);
+  await refreshDocumentArtifact();
+}
+
+async function openPath(path: string) {
+  const existing = docTabs.find((item) => item.path === path);
+  if (existing) {
+    if (path === currentPath) return;
+    await switchDoc(path);
+    return;
+  }
+  try {
+    const text = await invoke<string>("read_text", { path });
+    const tab: DocTab = { path, state: makeState(text, path), dirty: false };
+    docTabs.push(tab);
+    if (watchRunning) await stopWatch();
+    persistActiveTab();
+    activateTab(path);
+    rememberRecent(path);
+    await refreshDocumentArtifact();
   } catch (e) {
     setStatus(t("status.openFailed", { error: String(e) }));
   }
@@ -2521,13 +2962,17 @@ async function openFile() {
     const picked = await invoke<string[] | null>("dialog_native", {
       request: {
         mode: "open",
-        filters: [{ name: "Documents", extensions: ["tex", "typ", "txt"] }],
-        multiple: false,
+        filters: [
+          {
+            name: "Documents",
+            extensions: ["tex", "ltx", "typ", "roff", "bib", "adoc", "asciidoc", "ad", "txt"],
+          },
+        ],
+        multiple: true,
       },
     });
-    const selected = picked?.[0];
-    if (!selected) return;
-    await openPath(selected);
+    if (!picked) return;
+    for (const selected of picked) await openPath(selected);
   } catch (e) {
     setStatus(t("status.openFailed", { error: String(e) }));
   }
@@ -2538,7 +2983,7 @@ async function newFile() {
     const picked = await invoke<string[] | null>("dialog_native", {
       request: {
         mode: "save",
-        filters: [{ name: "Documents", extensions: ["typ", "tex", "txt"] }],
+        filters: [{ name: "Documents", extensions: ["typ", "tex", "bib", "adoc", "txt"] }],
         multiple: false,
       },
     });
@@ -2565,9 +3010,22 @@ async function cancelBuild() {
   }
 }
 
+async function stopWatch() {
+  if (!watchRunning) return;
+  setStatus(t("status.stopping"));
+  try {
+    await invoke("cancel_build");
+  } catch (e) {
+    setStatus(t("status.watchFailed", { error: String(e) }));
+  }
+}
+
 async function build() {
-  if (!currentPath || buildRunning) return;
-  if (!(await save(false))) return;
+  if (!currentPath || buildRunning || watchRunning) return;
+  const target = effectiveRoot() ?? currentPath;
+  for (const tab of docTabs) {
+    if (tab.dirty && !(await saveTab(tab.path))) return;
+  }
   const showLog = settings.autoShowLog;
   const startedAt = performance.now();
   buildRunning = true;
@@ -2584,10 +3042,31 @@ async function build() {
   if (showLog === "always") showBuildPanel();
   try {
     const res = await invoke<BuildResult>("build", {
-      path: currentPath,
+      path: target,
       timeoutSecs: settings.buildTimeout,
-      profileId: profileOverride(currentPath),
+      profileId: profileOverride(target),
     });
+    if (res.watching) {
+      watchRunning = true;
+      watchPath = target;
+      buildSummaryState = { key: "build.watching" };
+      buildSummary.textContent = t("build.watching");
+      setBuildState(t("build.watching"));
+      setStatus(t("status.watching"));
+      if (res.artifact_path) {
+        watchArtifact = res.artifact_path;
+        void invoke("watch_artifact", { path: res.artifact_path }).catch(() => {});
+      }
+      if (res.artifact) await loadPdfFromPath(res.artifact);
+      else {
+        const existing = await invoke<string | null>("resolve_artifact", {
+          path: target,
+          profileId: profileOverride(target),
+        });
+        if (existing) await loadPdfFromPath(existing);
+      }
+      return;
+    }
     const entries =
       res.diagnostics && res.diagnostics.length > 0
         ? res.diagnostics
@@ -2630,6 +3109,10 @@ async function build() {
     if (showLog === "always" || (showLog === "problems" && hasProblems)) {
       showBuildPanel();
     }
+    if (res.artifact_path) {
+      watchArtifact = res.artifact_path;
+      void invoke("watch_artifact", { path: res.artifact_path }).catch(() => {});
+    }
     const loaded = res.artifact ? await loadPdfFromPath(res.artifact) : false;
     if (res.ok) {
       setBuildState(t("build.ok"));
@@ -2655,7 +3138,59 @@ async function build() {
   } finally {
     buildRunning = false;
     buildBtn.disabled = !currentPath;
-    buildBtn.textContent = t("app.build");
+    buildBtn.textContent = watchRunning ? t("app.stop") : t("app.build");
+  }
+}
+
+async function forwardSync() {
+  if (!currentPath || !currentArtifact) {
+    setStatus(t("status.synctexUnavailable"));
+    return;
+  }
+  const sel = view.state.selection.main;
+  const line = view.state.doc.lineAt(sel.head);
+  const column = sel.head - line.from + 1;
+  try {
+    const point = await invoke<SynctexPoint | null>("synctex_forward", {
+      file: currentPath,
+      line: line.number,
+      column,
+      pdf: currentArtifact,
+    });
+    if (!point) {
+      setStatus(t("status.synctexNotFound"));
+      return;
+    }
+    await viewer.jumpToPoint(point.page, point.x, point.y);
+    setStatus(t("status.synctexForward", { page: point.page }));
+  } catch (e) {
+    setStatus(t("status.synctexFailed", { error: String(e) }));
+  }
+}
+
+async function inverseSync(clientX: number, clientY: number) {
+  if (!currentArtifact) {
+    setStatus(t("status.synctexUnavailable"));
+    return;
+  }
+  try {
+    const point = await viewer.pdfPointFromClient(clientX, clientY);
+    if (!point) return;
+    const result = await invoke<SynctexLocation | null>("synctex_inverse", {
+      pdf: currentArtifact,
+      page: point.page,
+      x: point.x,
+      y: point.y,
+    });
+    if (!result) {
+      setStatus(t("status.synctexNotFound"));
+      return;
+    }
+    await openPath(result.file);
+    goToLine(result.line);
+    setStatus(t("status.synctexInverse", { file: baseName(result.file), line: result.line }));
+  } catch (e) {
+    setStatus(t("status.synctexFailed", { error: String(e) }));
   }
 }
 
@@ -2838,14 +3373,78 @@ welcomeOpenBtn.addEventListener("click", () => void openFile());
 saveBtn.addEventListener("click", () => void save());
 buildBtn.addEventListener("click", () => {
   if (buildRunning) void cancelBuild();
+  else if (watchRunning) void stopWatch();
   else void build();
+});
+syncForwardBtn.addEventListener("click", () => void forwardSync());
+pdfPages.addEventListener("click", (event) => {
+  if (!(event.ctrlKey || event.metaKey)) return;
+  event.preventDefault();
+  void inverseSync(event.clientX, event.clientY);
+});
+docTabButton.addEventListener("click", (event) => {
+  event.stopPropagation();
+  if (docTabPopup.hidden) openDocTabPopup();
+  else closeDocTabPopup();
+});
+docTabNew.addEventListener("click", (event) => {
+  event.stopPropagation();
+  closeDocTabPopup();
+  void newFile();
+});
+docRootSet.addEventListener("click", () => {
+  renderRootChoices();
+  docRootChoices.hidden = !docRootChoices.hidden;
+});
+docRootUnset.addEventListener("click", () => {
+  rootPath = null;
+  closeDocTabPopup();
+  updateTitle();
+  renderDocTabList();
+  setStatus(t("tab.rootUnset"));
+});
+document.addEventListener("pointerdown", (event) => {
+  const target = event.target as HTMLElement | null;
+  if (!target?.closest("#doc-tabbar")) closeDocTabPopup();
 });
 $("#insert-link").addEventListener("click", () => applyFormat("link"));
 
 void listen<BuildLineEvent>("build-line", (event) => {
-  if (!buildRunning) return;
+  if (!buildRunning && !watchRunning) return;
   liveLog += `${event.payload.line}\n`;
   buildRaw.textContent = liveLog;
+});
+void listen<WatchStateEvent>("watch-state", (event) => {
+  const state = event.payload;
+  watchRunning = false;
+  watchPath = null;
+  buildRunning = false;
+  buildBtn.disabled = !currentPath;
+  buildBtn.textContent = t("app.build");
+  setBuildState("");
+  if (state.error) {
+    setStatus(t("status.watchFailed", { error: state.error }));
+  } else if (state.cancelled) {
+    setStatus(t("status.watchStopped"));
+  } else {
+    setStatus(t("status.watchEnded"));
+  }
+});
+void listen<string>("artifact-changed", (event) => {
+  const path = event.payload;
+  if (path !== watchArtifact) return;
+  void (async () => {
+    const page = viewer.currentPage;
+    try {
+      const bytes = await invoke<number[]>("read_bytes", { path });
+      await viewer.load(new Uint8Array(bytes));
+      if (page > 1) await viewer.setPage(page);
+      currentArtifact = path;
+      setStatus(t("status.reloaded"));
+    } catch (e) {
+      setStatus(t("status.pdfFailed", { error: String(e) }));
+    }
+  })();
 });
 void listen("ui-themes-changed", () => {
   void refreshUiThemes(true);
@@ -3128,6 +3727,7 @@ setDocumentOpen(false);
 switchTab("outline");
 enhanceSelects();
 applyLocale();
+renderRecentMenu();
 void refreshUiThemes();
 
 void (async () => {

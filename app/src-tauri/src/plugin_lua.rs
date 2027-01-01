@@ -34,6 +34,8 @@ pub struct BuildSpec {
     pub timeout_secs: Option<u64>,
     #[serde(default)]
     pub log_format: Option<String>,
+    #[serde(default)]
+    pub watch: bool,
 }
 
 #[derive(Default)]
@@ -398,6 +400,11 @@ fn parse_build_spec(value: Value) -> Result<BuildSpec, String> {
         Value::Number(f) if f > 0.0 => Some(f as u64),
         _ => return Err("build hook field 'timeout_secs' must be a positive number".into()),
     };
+    let watch = match table.get::<Value>("watch").map_err(|e| e.to_string())? {
+        Value::Nil => false,
+        Value::Boolean(value) => value,
+        _ => return Err("build hook field 'watch' must be a boolean".into()),
+    };
     Ok(BuildSpec {
         cmd,
         artifact,
@@ -405,6 +412,7 @@ fn parse_build_spec(value: Value) -> Result<BuildSpec, String> {
         stdout,
         timeout_secs,
         log_format,
+        watch,
     })
 }
 

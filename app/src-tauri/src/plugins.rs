@@ -1,10 +1,10 @@
 use crate::paths;
 use crate::plugin_lua::{BuildCtx, BuildSpec, PluginRuntime};
 use crate::plugin_package::{
-    check_api, collect_plugin_files, load_toml_file, parse_manifest_text, read_package,
-    save_toml_file, today_utc, validate_update_url, verify_signature, write_package,
-    InstalledStore, ManifestFile, PluginRecord, SettingDecl, SettingValue, SignatureInfo,
-    TrustStore, TrustedKey, MANIFEST_FILE, PACKAGE_EXT,
+    check_api, collect_plugin_files, load_completions, load_icon, load_toml_file, parse_manifest_text,
+    read_package, save_toml_file, today_utc, validate_update_url, verify_signature, write_package,
+    CompletionItem, InstalledStore, ManifestFile, PluginRecord, SettingDecl, SettingValue,
+    SignatureInfo, TrustStore, TrustedKey, MANIFEST_FILE, PACKAGE_EXT,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
@@ -68,6 +68,8 @@ pub struct PluginInfo {
     pub hooks: PluginHooks,
     pub outline: Vec<crate::plugin_package::OutlineRule>,
     pub settings: Vec<SettingView>,
+    pub completion: Vec<CompletionItem>,
+    pub icon: Option<String>,
     pub update_manifest: Option<String>,
 }
 
@@ -117,6 +119,8 @@ struct PluginEntry {
     has_format: bool,
     has_symbol: bool,
     settings: BTreeMap<String, SettingValue>,
+    completions: Vec<CompletionItem>,
+    icon: Option<String>,
 }
 
 #[derive(Default)]
@@ -243,6 +247,8 @@ fn placeholder_entry(dir: &Path, source: &'static str, error: String) -> PluginE
             syntax: None,
             extensions: Vec::new(),
             capabilities: Vec::new(),
+            completion: None,
+            icon: None,
         },
         settings: Vec::new(),
         outline: Vec::new(),
@@ -263,6 +269,8 @@ fn placeholder_entry(dir: &Path, source: &'static str, error: String) -> PluginE
         has_format: false,
         has_symbol: false,
         settings: BTreeMap::new(),
+        completions: Vec::new(),
+        icon: None,
     }
 }
 
@@ -285,6 +293,14 @@ fn load_entry(
     };
     let manifest = match parse_manifest_text(&text) {
         Ok(manifest) => manifest,
+        Err(error) => return placeholder_entry(dir, source, error),
+    };
+    let completions = match load_completions(dir, &manifest) {
+        Ok(items) => items,
+        Err(error) => return placeholder_entry(dir, source, error),
+    };
+    let icon = match load_icon(dir, &manifest) {
+        Ok(icon) => icon,
         Err(error) => return placeholder_entry(dir, source, error),
     };
     let id = manifest.plugin.id.clone();
@@ -328,6 +344,8 @@ fn load_entry(
         has_format: false,
         has_symbol: false,
         settings,
+        completions,
+        icon,
     };
     if entry.enabled {
         match PluginRuntime::load(&entry.manifest, &entry.dir, entry.settings.clone()) {
@@ -432,6 +450,8 @@ fn info_from_entry(entry: &PluginEntry) -> PluginInfo {
         },
         outline: entry.manifest.outline.clone(),
         settings,
+        completion: entry.completions.clone(),
+        icon: entry.icon.clone(),
         update_manifest: entry
             .manifest
             .update

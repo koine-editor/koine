@@ -640,13 +640,16 @@ input:focus-visible {
 
 #pdf-pages {
   display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
   min-height: 100%;
   padding: 16px;
 }
 
-#pdf-canvas {
+.pdf-page-canvas {
   display: block;
-  margin: auto;
+  flex: 0 0 auto;
   background: #ffffff;
   box-shadow: var(--page-shadow);
 }
@@ -1780,8 +1783,7 @@ input:focus-visible {
 .profile-option {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
   padding: 6px 9px;
   text-align: left;
   font-size: 12px;
@@ -1801,6 +1803,7 @@ input:focus-visible {
 
 .profile-option.selected::after {
   content: "\2713";
+  margin-left: auto;
 }
 
 /* Plugins settings page */
@@ -2214,4 +2217,243 @@ input:focus-visible {
   font-family: var(--editor-font);
   font-size: 11px;
   color: var(--muted);
+}
+
+/* Document tabs and recent menu */
+
+#doc-tabbar[hidden],
+.doc-tab-popup[hidden],
+.doc-root-choices[hidden] {
+  display: none;
+}
+
+#doc-tabbar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  height: 32px;
+  padding: 0 8px;
+  background: var(--pane);
+  border-bottom: 1px solid var(--border);
+}
+
+.doc-tab-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.doc-tab-button,
+.doc-tab-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px;
+  font-size: 12px;
+  color: var(--fg);
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+}
+
+.doc-tab-button:hover,
+.doc-tab-add:hover {
+  background: var(--hover);
+}
+
+.doc-tab-add {
+  padding: 0 8px;
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.doc-root-badge {
+  padding: 1px 5px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--hover);
+  border-radius: 4px;
+}
+
+.doc-tab-caret {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.doc-tab-popup {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 250;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 240px;
+  max-width: 420px;
+  padding: 4px;
+  background: var(--pane);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.doc-tab-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 5px;
+}
+
+.doc-tab-row:hover,
+.doc-tab-row.active {
+  background: var(--hover);
+}
+
+.doc-tab-open {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--fg);
+  background: transparent;
+  border: none;
+}
+
+.doc-tab-root {
+  padding: 1px 5px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--pane);
+  border-radius: 4px;
+}
+
+.doc-tab-close {
+  width: 22px;
+  height: 22px;
+  margin-right: 4px;
+  font-size: 14px;
+  line-height: 1;
+  color: var(--muted);
+  background: transparent;
+  border: none;
+  border-radius: 5px;
+}
+
+.doc-tab-close:hover {
+  color: var(--fg);
+  background: var(--pane);
+}
+
+.doc-tab-sep {
+  height: 1px;
+  margin: 4px 2px;
+  background: var(--border);
+}
+
+.doc-tab-action {
+  padding: 6px 8px;
+  text-align: left;
+  font-size: 12px;
+  color: var(--fg);
+  background: transparent;
+  border: none;
+  border-radius: 5px;
+}
+
+.doc-tab-action:hover {
+  background: var(--hover);
+}
+
+.doc-root-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 12px;
+}
+
+.recent-label {
+  padding: 4px 10px 2px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.header-popup-sep {
+  height: 1px;
+  margin: 3px 2px;
+  background: var(--border);
+}
+
+.recent-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.recent-item {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-option-icon {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+
+.chip-icon {
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+}
+
+.plugin-mark img {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+}
+
+#plugin-settings-mark img {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}
+
+/* Document tabs in the title bar */
+
+.hb-center #doc-tabbar {
+  height: auto;
+  padding: 0;
+  background: transparent;
+  border-bottom: none;
+  pointer-events: auto;
+}
+
+#doc-tab-label {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hb-center .doc-tab-popup {
+  top: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
 }

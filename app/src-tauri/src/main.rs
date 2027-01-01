@@ -40,6 +40,8 @@ struct Profile {
     log: Option<String>,
     #[serde(default)]
     log_format: Option<String>,
+    #[serde(default)]
+    watch: bool,
     #[serde(default = "default_timeout_secs")]
     timeout_secs: u64,
 }
@@ -50,9 +52,11 @@ struct BuildResult {
     code: i32,
     log: String,
     artifact: Option<String>,
+    artifact_path: Option<String>,
     diagnostics: Vec<Diagnostic>,
     cancelled: bool,
     timed_out: bool,
+    watching: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -79,6 +83,34 @@ impl Drop for BuildGuard {
             *guard = None;
         }
     }
+}
+
+struct ActiveWatch {
+    pid: u32,
+    cancel: Arc<AtomicBool>,
+}
+
+fn active_watch() -> &'static Mutex<Option<ActiveWatch>> {
+    static ACTIVE: OnceLock<Mutex<Option<ActiveWatch>>> = OnceLock::new();
+    ACTIVE.get_or_init(|| Mutex::new(None))
+}
+
+fn stop_active_watch() {
+    if let Ok(mut guard) = active_watch().lock() {
+        if let Some(watch) = guard.take() {
+            watch.cancel.store(true, Ordering::SeqCst);
+            terminate_group(watch.pid);
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct WatchStateEvent {
+    running: bool,
+    path: String,
+    code: Option<i32>,
+    cancelled: bool,
+    error: Option<String>,
 }
 
 #[cfg(unix)]
@@ -175,6 +207,7 @@ fn plugin_profile(plugin_id: &str, source: &Path) -> Result<Profile, String> {
         stdout: spec.stdout,
         log: spec.log,
         log_format: spec.log_format,
+        watch: spec.watch,
         timeout_secs: spec.timeout_secs.unwrap_or_else(default_timeout_secs),
     })
 }
@@ -248,6 +281,10 @@ fn build_sync(
     if profile.cmd.is_empty() {
         return Err(format!("build profile '{}' has an empty cmd", profile.id));
     }
+    if profile.watch {
+        return watch_start_sync(app, &ctx, &profile, path);
+    }
+    stop_active_watch();
     let argv: Vec<String> = profile.cmd.iter().map(|s| expand(s, &ctx)).collect();
     let artifact = profile.artifact.as_ref().map(|t| expand(t, &ctx));
 
@@ -397,10 +434,165 @@ fn build_sync(
         ok,
         code: status.code().unwrap_or(-1),
         log: log_text,
-        artifact: artifact.filter(|p| Path::new(p).is_file()),
+        artifact: artifact.clone().filter(|p| Path::new(p).is_file()),
+        artifact_path: artifact,
         diagnostics,
         cancelled,
         timed_out,
+        watching: false,
+    })
+}
+
+fn watch_start_sync(
+    app: tauri::AppHandle,
+    ctx: &Ctx,
+    profile: &Profile,
+    source_path: &str,
+) -> Result<BuildResult, String> {
+    if active_build()
+        .lock()
+        .map_err(|_| "build lock poisoned".to_string())?
+        .is_some()
+    {
+        return Err("a build is already running".into());
+    }
+    stop_active_watch();
+    let argv: Vec<String> = profile.cmd.iter().map(|s| expand(s, ctx)).collect();
+    let artifact = profile.artifact.as_ref().map(|t| expand(t, ctx));
+    let mut command = Command::new(&argv[0]);
+    command
+        .args(&argv[1..])
+        .current_dir(&ctx.dir)
+        .env("PATH", child_path())
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
+    let mut child = command
+        .spawn()
+        .map_err(|e| format!("failed to start {}: {e}", argv[0]))?;
+    let pid = child.id();
+    let cancel = Arc::new(AtomicBool::new(false));
+    {
+        let mut guard = active_watch()
+            .lock()
+            .map_err(|_| "watch lock poisoned".to_string())?;
+        if guard.is_some() {
+            terminate_group(pid);
+            let _ = child.wait();
+            return Err("a watch is already running".into());
+        }
+        *guard = Some(ActiveWatch {
+            pid,
+            cancel: cancel.clone(),
+        });
+    }
+    let (tx, rx) = mpsc::channel::<BuildEvent>();
+    let mut threads = Vec::new();
+    if let Some(stdout) = child.stdout.take() {
+        threads.push(spawn_reader(stdout, "stdout", tx.clone()));
+    }
+    if let Some(stderr) = child.stderr.take() {
+        threads.push(spawn_reader(stderr, "stderr", tx.clone()));
+    }
+    drop(tx);
+    let app_handle = app.clone();
+    let watch_path = source_path.to_string();
+    std::thread::spawn(move || {
+        let mut cancelled = false;
+        let mut hard_killed = false;
+        let mut kill_deadline: Option<Instant> = None;
+        let mut exit_code: Option<i32> = None;
+        let mut tail = String::new();
+        loop {
+            while let Ok(event) = rx.try_recv() {
+                let _ = app_handle.emit("build-line", &event);
+                tail.push_str(&event.line);
+                tail.push('\n');
+                if tail.len() > 8192 {
+                    let cut = tail.len() - 8192;
+                    let cut = (cut..tail.len())
+                        .find(|index| tail.is_char_boundary(*index))
+                        .unwrap_or(tail.len());
+                    tail.drain(..cut);
+                }
+            }
+            if !cancelled && cancel.load(Ordering::SeqCst) {
+                cancelled = true;
+                terminate_group(pid);
+                #[cfg(not(unix))]
+                {
+                    let _ = child.kill();
+                }
+                kill_deadline = Some(Instant::now() + Duration::from_secs(2));
+            }
+            if !hard_killed {
+                if let Some(deadline) = kill_deadline {
+                    if Instant::now() >= deadline {
+                        kill_group(pid);
+                        hard_killed = true;
+                    }
+                }
+            }
+            match child.try_wait() {
+                Ok(Some(status)) => {
+                    exit_code = status.code();
+                    break;
+                }
+                Ok(None) => {}
+                Err(_) => break,
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        for handle in threads {
+            let _ = handle.join();
+        }
+        while let Ok(event) = rx.try_recv() {
+            let _ = app_handle.emit("build-line", &event);
+        }
+        if let Ok(mut guard) = active_watch().lock() {
+            if guard.as_ref().is_some_and(|watch| watch.pid == pid) {
+                *guard = None;
+            }
+        }
+        let error = if cancelled {
+            None
+        } else if exit_code.is_some_and(|code| code != 0) {
+            let lines: Vec<&str> = tail.lines().rev().take(3).collect();
+            let summary = lines.into_iter().rev().collect::<Vec<_>>().join("\n");
+            Some(if summary.trim().is_empty() {
+                format!("watch exited with code {}", exit_code.unwrap_or(-1))
+            } else {
+                summary
+            })
+        } else {
+            None
+        };
+        let _ = app_handle.emit(
+            "watch-state",
+            &WatchStateEvent {
+                running: false,
+                path: watch_path,
+                code: exit_code,
+                cancelled,
+                error,
+            },
+        );
+    });
+    Ok(BuildResult {
+        ok: true,
+        code: 0,
+        log: String::new(),
+        artifact: artifact.clone().filter(|p| Path::new(p).is_file()),
+        artifact_path: artifact,
+        diagnostics: Vec::new(),
+        cancelled: false,
+        timed_out: false,
+        watching: true,
     })
 }
 
@@ -447,6 +639,12 @@ fn cancel_build() {
             terminate_group(active.pid);
         }
     }
+    if let Ok(guard) = active_watch().lock() {
+        if let Some(watch) = guard.as_ref() {
+            watch.cancel.store(true, Ordering::SeqCst);
+            terminate_group(watch.pid);
+        }
+    }
 }
 
 #[tauri::command]
@@ -481,6 +679,182 @@ fn set_ui_zoom(window: tauri::WebviewWindow, scale: f64) -> Result<(), String> {
         .map_err(|e| format!("failed to set zoom: {e}"))
 }
 
+static ARTIFACT_TARGET: OnceLock<Mutex<Option<String>>> = OnceLock::new();
+
+fn artifact_target() -> &'static Mutex<Option<String>> {
+    ARTIFACT_TARGET.get_or_init(|| Mutex::new(None))
+}
+
+#[tauri::command]
+fn watch_artifact(path: Option<String>) {
+    if let Ok(mut guard) = artifact_target().lock() {
+        *guard = path;
+    }
+}
+
+fn artifact_fingerprint(path: &str) -> Option<(u64, u128)> {
+    let meta = fs::metadata(path).ok()?;
+    if !meta.is_file() {
+        return None;
+    }
+    let modified = meta
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|duration| duration.as_nanos())
+        .unwrap_or(0);
+    Some((meta.len(), modified))
+}
+
+fn watch_artifacts(app: tauri::AppHandle) {
+    std::thread::spawn(move || {
+        let mut current_path: Option<String> = None;
+        let mut last: Option<(u64, u128)> = None;
+        loop {
+            std::thread::sleep(Duration::from_millis(500));
+            let target = artifact_target().lock().ok().and_then(|guard| guard.clone());
+            match target {
+                None => {
+                    current_path = None;
+                    last = None;
+                }
+                Some(path) if current_path.as_deref() != Some(path.as_str()) => {
+                    last = artifact_fingerprint(&path);
+                    current_path = Some(path);
+                }
+                Some(path) => {
+                    let fingerprint = artifact_fingerprint(&path);
+                    if fingerprint != last {
+                        last = fingerprint;
+                        if fingerprint.is_some() {
+                            let _ = app.emit("artifact-changed", &path);
+                        }
+                    }
+                }
+            }
+        }
+    });
+}
+
+#[derive(Debug, Serialize)]
+struct SynctexPoint {
+    page: u32,
+    x: f64,
+    y: f64,
+    width: Option<f64>,
+    height: Option<f64>,
+}
+
+#[derive(Debug, Serialize)]
+struct SynctexLocation {
+    file: String,
+    line: u32,
+    column: Option<u32>,
+}
+
+fn synctex_fields(output: &str) -> Vec<(String, String)> {
+    let mut fields = Vec::new();
+    let mut inside = false;
+    for line in output.lines() {
+        let line = line.trim();
+        if line == "SyncTeX result begin" {
+            inside = true;
+            continue;
+        }
+        if line == "SyncTeX result end" {
+            break;
+        }
+        if !inside {
+            continue;
+        }
+        if let Some((key, value)) = line.split_once(':') {
+            fields.push((key.trim().to_string(), value.trim().to_string()));
+        }
+    }
+    fields
+}
+
+#[tauri::command]
+fn synctex_forward(
+    file: String,
+    line: u32,
+    column: Option<u32>,
+    pdf: String,
+) -> Result<Option<SynctexPoint>, String> {
+    let input = format!("{}:{}:{}", line.max(1), column.unwrap_or(1).max(1), file);
+    let output = Command::new("synctex")
+        .args(["view", "-i", &input, "-o", &pdf])
+        .env("PATH", child_path())
+        .output()
+        .map_err(|e| format!("failed to run synctex: {e}"))?;
+    let text = String::from_utf8_lossy(&output.stdout);
+    let fields = synctex_fields(&text);
+    let mut page = None;
+    let mut x = None;
+    let mut y = None;
+    let mut width = None;
+    let mut height = None;
+    for (key, value) in fields {
+        match key.as_str() {
+            "Page" => page = value.parse::<u32>().ok(),
+            "x" => x = value.parse::<f64>().ok(),
+            "y" => y = value.parse::<f64>().ok(),
+            "W" => width = value.parse::<f64>().ok(),
+            "H" => height = value.parse::<f64>().ok(),
+            _ => {}
+        }
+    }
+    Ok(match (page, x, y) {
+        (Some(page), Some(x), Some(y)) => Some(SynctexPoint {
+            page,
+            x,
+            y,
+            width,
+            height,
+        }),
+        _ => None,
+    })
+}
+
+#[tauri::command]
+fn synctex_inverse(pdf: String, page: u32, x: f64, y: f64) -> Result<Option<SynctexLocation>, String> {
+    let spec = format!("{page}:{x:.3}:{y:.3}:{pdf}");
+    let output = Command::new("synctex")
+        .args(["edit", "-o", &spec])
+        .env("PATH", child_path())
+        .output()
+        .map_err(|e| format!("failed to run synctex: {e}"))?;
+    let text = String::from_utf8_lossy(&output.stdout);
+    let fields = synctex_fields(&text);
+    let mut file = None;
+    let mut line = None;
+    let mut column = None;
+    for (key, value) in fields {
+        match key.as_str() {
+            "Input" => {
+                let path = Path::new(&value);
+                file = Some(
+                    fs::canonicalize(path)
+                        .unwrap_or_else(|_| path.to_path_buf())
+                        .to_string_lossy()
+                        .into_owned(),
+                );
+            }
+            "Line" => line = value.parse::<u32>().ok(),
+            "Column" => column = value.parse::<u32>().ok().filter(|value| *value > 0),
+            _ => {}
+        }
+    }
+    Ok(match (file, line) {
+        (Some(file), Some(line)) => Some(SynctexLocation {
+            file,
+            line,
+            column,
+        }),
+        _ => None,
+    })
+}
+
 fn build_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
     let builder = tauri::WebviewWindowBuilder::new(
         app,
@@ -506,6 +880,7 @@ fn main() {
             plugins::init();
             build_main_window(&app.handle())?;
             ui_themes::watch(app.handle().clone());
+            watch_artifacts(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -519,6 +894,9 @@ fn main() {
             native_titlebar_height,
             native_dialog::dialog_native,
             set_ui_zoom,
+            watch_artifact,
+            synctex_forward,
+            synctex_inverse,
             ui_themes::ui_themes_list,
             ui_themes::ui_theme_read,
             ui_themes::ui_theme_import,

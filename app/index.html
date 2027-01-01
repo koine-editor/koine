@@ -26,6 +26,9 @@
               <button id="menu-open" role="menuitem" data-i18n="app.open">Open...</button>
               <button id="menu-new" role="menuitem" data-i18n="app.new">New file...</button>
               <button id="menu-save" role="menuitem" data-i18n="app.save">Save</button>
+              <div id="recent-sep" class="header-popup-sep" hidden></div>
+              <div id="recent-label" class="recent-label" data-i18n="menu.recent" hidden>Recent</div>
+              <div id="recent-list" class="recent-list"></div>
             </div>
           </div>
           <button id="new-file" class="flat icon-btn" title="New file" aria-label="New file" data-i18n-title="app.new" data-i18n-label="app.new">
@@ -38,6 +41,23 @@
           <button id="save" class="flat hb-btn" title="Save (Ctrl+S)" disabled data-i18n="app.save" data-i18n-title="app.saveTitle">Save</button>
         </div>
         <div class="hb-center" data-tauri-drag-region>
+          <div id="doc-tabbar" hidden>
+            <div class="doc-tab-wrap">
+              <button type="button" id="doc-tab-button" class="doc-tab-button" aria-haspopup="menu" aria-expanded="false">
+                <span id="doc-tab-label"></span>
+                <span id="doc-root-badge" class="doc-root-badge" hidden data-i18n="tab.root">root</span>
+                <span class="doc-tab-caret" aria-hidden="true">&#9662;</span>
+              </button>
+              <button type="button" id="doc-tab-new" class="doc-tab-add" title="New file" aria-label="New file" data-i18n-title="app.new" data-i18n-label="app.new">+</button>
+            </div>
+            <div id="doc-tab-popup" class="doc-tab-popup" role="menu" hidden>
+              <div id="doc-tab-list" class="doc-tab-list"></div>
+              <div class="doc-tab-sep"></div>
+              <button type="button" id="doc-root-set" class="doc-tab-action" data-i18n="tab.setRoot">Set one Document as Root</button>
+              <div id="doc-root-choices" class="doc-root-choices" hidden></div>
+              <button type="button" id="doc-root-unset" class="doc-tab-action" data-i18n="tab.unsetRoot">Unset Root Document</button>
+            </div>
+          </div>
           <div id="doc-title" data-tauri-drag-region>Koine</div>
           <div id="doc-path" data-tauri-drag-region></div>
         </div>
@@ -79,12 +99,12 @@
         <div class="sb-right">
           <div id="profile-wrap" class="profile-wrap">
             <button type="button" id="profile-chip" class="chip profile-chip" aria-haspopup="listbox" aria-expanded="false" disabled>
+              <img id="profile-chip-icon" class="chip-icon" alt="" hidden />
               <span id="profile-chip-label">No file</span>
               <span class="profile-caret" aria-hidden="true">&#9662;</span>
             </button>
             <div id="profile-menu" class="profile-menu" role="listbox" hidden>
               <button type="button" class="profile-option" role="option" data-profile="typst">Typst</button>
-              <button type="button" class="profile-option" role="option" data-profile="latex">LaTeX</button>
               <button type="button" class="profile-option" role="option" data-profile="auto" data-i18n="chip.auto">Follow extension</button>
             </div>
           </div>
@@ -127,7 +147,7 @@
           <div id="welcome">
             <img class="welcome-logo" src="/koine-icon.svg" alt="Koine" draggable="false" />
             <h1>Koine</h1>
-            <p data-i18n-html="welcome.taglineHtml">Source on the left, PDF on the right. Selected by extension: <code>.typ</code> &rarr; Typst, <code>.tex</code> &rarr; LaTeX.</p>
+            <p data-i18n-html="welcome.taglineHtml">Source on the left, PDF on the right. Selected by extension: <code>.typ</code> &rarr; Typst, <code>.tex</code> &rarr; TeX.</p>
             <button id="welcome-open" class="suggested" data-i18n="welcome.open">Open file...</button>
             <p class="welcome-hint" data-i18n-html="welcome.hintHtml">You can also pass a path on launch: <code>koine samples/typst/hello.typ</code></p>
           </div>
@@ -150,13 +170,12 @@
               <button id="zoom-in" class="flat icon-btn" title="Zoom in" disabled data-i18n-title="preview.zoomIn">+</button>
               <button id="fit-width" class="flat icon-btn text-btn" title="Fit width" disabled data-i18n="preview.fit" data-i18n-title="preview.fit">Fit width</button>
               <button id="present" class="flat icon-btn text-btn" title="Present (F5)" disabled data-i18n="present.start" data-i18n-title="present.startTitle">Present</button>
-              <button id="reload-pdf" class="flat icon-btn" title="Reload PDF" disabled data-i18n-title="preview.reload">&#8635;</button>
+              <button id="sync-forward" class="flat icon-btn text-btn" title="Forward search (SyncTeX)" disabled data-i18n="preview.sync" data-i18n-title="preview.syncTitle">Sync</button>
+            <button id="reload-pdf" class="flat icon-btn" title="Reload PDF" disabled data-i18n-title="preview.reload">&#8635;</button>
             </div>
           </div>
           <div id="pdf-pane">
-            <div id="pdf-pages">
-              <canvas id="pdf-canvas" hidden></canvas>
-            </div>
+            <div id="pdf-pages"></div>
             <div id="pdf-empty" data-i18n="preview.empty">Build to preview the PDF here</div>
           </div>
         </section>
@@ -337,7 +356,7 @@
                     </select>
                   </label>
                 </div>
-                <p class="settings-note" data-i18n-html="settings.buildNoteHtml">Build profiles are picked by file extension: <code>.typ</code> &rarr; Typst, <code>.tex</code> &rarr; LaTeX. A project <code>koine.toml</code> overrides the built-in command.</p>
+                <p class="settings-note" data-i18n-html="settings.buildNoteHtml">Build profiles are picked by file extension: <code>.typ</code> &rarr; Typst, <code>.tex</code> &rarr; TeX. A project <code>koine.toml</code> overrides the built-in command.</p>
               </div>
 
               <div class="settings-page" data-page="plugins" hidden>

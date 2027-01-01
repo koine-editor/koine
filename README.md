@@ -2,18 +2,21 @@
 
 BSD-2-Clause. A UNIX-philosophy modular editor for LaTeX, Typst, Roff and other document formats: source on the left, PDF on the right, and language support delivered by plugins.
 
-This is a runnable prototype. Language support comes entirely from `.knx` Lua plugins; the official Typst / LaTeX / Roff plugins live in the separate repository [koine-editor/koine-plugins](https://github.com/koine-editor/koine-plugins). Release builds ship with no bundled plugins.
+This is a runnable prototype. Language support comes entirely from `.knx` Lua plugins; the official Typst / TeX / Roff / BibTeX / AsciiDoc plugins live in the separate repository [koine-editor/koine-plugins](https://github.com/koine-editor/koine-plugins). Release builds ship with no bundled plugins.
 
 ## Features
 
 - Tauri 2 + Rust backend; Vite + TypeScript WebView frontend
 - Layout inspired by Setzer and TeXShop (design only, no code reused): header, format toolbar, left outline/symbols/stats sidebar, right PDF preview
-- CodeMirror 6 editor on the left, PDF.js preview on the right
-- Syntax highlighting: Typst (Lezer parser with completion/folding/indent), LaTeX (`stex` legacy mode), Roff (legacy `troff` mode)
-- Outline extraction driven by plugin manifest rules (`=` for Typst, `\section` for LaTeX, `.SH` for Roff, ...), click to jump
+- CodeMirror 6 editor on the left, continuous multi-page PDF.js preview on the right (pages stacked top to bottom with scroll-tracked current page)
+- Syntax highlighting: Typst (Lezer parser with completion/folding/indent), TeX/LaTeX (`stex` legacy mode), Roff (legacy `troff` mode), BibTeX and AsciiDoc (custom stream modes)
+- Plugin-supplied completion definitions (`completion = "completions.toml"` in the manifest) feed the CodeMirror completion popup
+- Outline extraction driven by plugin manifest rules (`=` for Typst, `\section` for TeX, `.SH` for Roff, `@entry` for BibTeX, `=` for AsciiDoc, ...), click to jump
 - Format toolbar: heading, bold, italic, code, math, list, link; insertion behavior comes from plugin `language` hooks
-- PDF preview toolbar: page navigation, page input, zoom, fit width, reload
+- PDF preview toolbar: page navigation, page input, zoom, fit width, reload, forward SyncTeX search (`Ctrl+click` on a PDF page for inverse search)
 - Build diagnostics: streaming output, cancellable process groups, timeout, LaTeX `.log` diagnostics (errors/warnings/badbox) with click-to-jump and raw log toggle
+- Continuous mode: plugins can set `watch = true` (for example Typst `typst watch`); the watch process streams output, stops on document switch/cancel, and a generic artifact watcher refreshes the preview automatically when the output file changes
+- Multi-document tabs with a Setzer-style document switcher dropdown, root document selection (`Set one Document as Root` / magic `% !TEX root = ...`), and recent files in the Open menu
 - Stats tab and status bar: line/word/character counts, cursor position, build state
 - Edit / Split / Preview view modes; `F2` toggles sidebar, `F3` opens symbols
 - Draggable splitters: sidebar|editor, editor|preview, workspace|build panel (keyboard arrows when focused, double-click reset, persisted)
@@ -25,11 +28,12 @@ This is a runnable prototype. Language support comes entirely from `.knx` Lua pl
   - Build: auto build on save, build timeout, when to show the build panel (always / problems only / never)
   - Plugins: Installed / Updates / Trust tabs
   - Settings persist in `localStorage`
-- Plugin system: one Lua plugin per language (`plugin.toml` + `main.lua`); per-plugin Lua state, capability-assembled API (`build`, `settings.own`, `language`), 20M instruction budget and 64 MiB memory cap; no plugins bundled by default
+- Plugin system: one Lua plugin per language (`plugin.toml` + `main.lua`, optional `completions.toml` and `icon.svg`); per-plugin Lua state, capability-assembled API (`build`, `settings.own`, `language`), 20M instruction budget and 64 MiB memory cap; no plugins bundled by default
+- Plugin icons: manifests can declare `icon = "icon.svg"` (`.svg` / `.png` / `.jpg` / `.webp`, max 512 KiB); shown in plugin cards, settings header, the language dropdown and the language chip
 - Per-plugin settings: manifest `[[settings]]` (`text`, `toggle`, `select`, `range`, `number` with `help`, `placeholder`, `secret`, `multiline`, range and unit); the host renders the form in Settings -> Plugins -> Settings and stores values in `~/.config/koine/plugin-settings/<id>.toml`; changes apply live
 - Plugin manager: `.knx` ZIP import/export, enable/disable, uninstall; Ed25519 payload-digest signatures, TOFU trust store `~/.config/koine/trusted-keys.toml` (rename/forget), signer continuity; `[update]` update source + `latest.json` with parallel update checks and update-all
 - Build lifecycle: plugin `koine.build.define` returns command, artifact, log, stdout and timeout; project-level `koine.toml` still works as an override
-- Symbols sidebar (F3): bordered 7-column grid, collapsible sections, search, recent symbols; Greek, arrows, math, text symbols, templates; insertion uses plugin hooks (LaTeX command / Typst character / Roff character)
+- Symbols sidebar (F3): bordered 7-column grid, collapsible sections, search, recent symbols; 340+ symbols across Greek, arrows, math, delimiters, accents, text symbols and templates; insertion uses plugin hooks to emit native syntax (TeX commands, Typst `#sym.*` names / math functions, groff `\[uXXXX]` escapes, AsciiDoc character references)
 - Platform window chrome: Linux/Windows frameless self-drawn titlebar and caption buttons (Linux also has 8-edge resize handles); macOS uses native overlay titlebar with traffic lights and adjusts insets for them; fullscreen insets handled automatically
 - Native file dialogs: Linux spawns the separate GTK4 helper `koine-gtk4-dialogs` and falls back to XDG Desktop Portal; macOS/Windows use native dialogs via `rfd`
 - Self-drawn dropdowns (all selects in settings): keyboard operable, accent highlight
@@ -86,7 +90,7 @@ During development the app discovers plugins from `KOINE_PLUGINS_DIR`, `plugins/
 
 ### Choosing a language
 
-By default Koine matches the file extension against enabled language plugins (`.typ` -> Typst, `.tex` -> LaTeX, `.roff` -> Roff, ... as declared by `extensions` in each manifest). The language dropdown at the right of the toolbar lists installed language plugins and remembers manual choices per file; pick "Follow extension" to return to automatic mode. Without a matching plugin it shows "No plugin". An explicit choice wins over project `koine.toml`; in automatic mode `koine.toml` wins over the plugin. A file path can also be passed on launch.
+By default Koine matches the file extension against enabled language plugins (`.typ` -> Typst, `.tex` -> TeX, `.roff` -> Roff, `.bib` -> BibTeX, `.adoc` -> AsciiDoc, ... as declared by `extensions` in each manifest). The language dropdown at the right of the toolbar lists installed language plugins and remembers manual choices per file; pick "Follow extension" to return to automatic mode. Without a matching plugin it shows "No plugin". An explicit choice wins over project `koine.toml`; in automatic mode `koine.toml` wins over the plugin. A file path can also be passed on launch.
 
 ## Settings and i18n
 
@@ -94,7 +98,7 @@ Click the gear icon to open settings. UI strings are in `app/src/locales/zh-CN.j
 
 ## Build configuration
 
-Builds come from language plugins: `main.lua` registers `koine.build.define(function(ctx) ... end)` returning command, artifact, log file, stdout and timeout; settings are read with `koine.settings.get(key)` (for example LaTeX renderer and command, Roff macro package). A project-level `koine.toml` (in the file's directory or any parent) still overrides the build (precedence: manually chosen language plugin > `koine.toml` > extension-matched plugin):
+Builds come from language plugins: `main.lua` registers `koine.build.define(function(ctx) ... end)` returning command, artifact, log file, stdout and timeout; settings are read with `koine.settings.get(key)` (for example TeX renderer and command, Roff macro package, Typst continuous mode). A project-level `koine.toml` (in the file's directory or any parent) still overrides the build (precedence: manually chosen language plugin > `koine.toml` > extension-matched plugin):
 
 ```toml
 id = "my-doc"
@@ -106,16 +110,11 @@ artifact = "{out}/{stem}.pdf"
 # stdout = "{out}/{stem}.pdf"
 # optional: build timeout in seconds (the settings page timeout takes precedence)
 # timeout_secs = 180
+# optional: persistent watch command (continuous mode)
+# watch = true
 ```
 
 Placeholders: `{file}` absolute path, `{name}` file name, `{stem}` stem, `{dir}` directory, `{out}` output directory (`<dir>/.koine`).
-
-## Roadmap
-
-- Continuous mode (`typst watch`, etc.) and artifact watching auto-refresh
-- SyncTeX forward/inverse search
-- Multi-document tabs, root file resolution, recent files
-- More language plugins (BibTeX, AsciiDoc, ...)
 
 ## License
 
