@@ -1,7 +1,7 @@
 #[cfg(unix)]
 use std::ffi::OsString;
 use std::fs;
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 use std::path::PathBuf;
 use std::path::Path;
 use std::process::{Command, Stdio};
