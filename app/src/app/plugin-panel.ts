@@ -95,12 +95,42 @@ function applyPanelWidth() {
   document.documentElement.style.setProperty("--plugin-panel-width", `${width}px`);
 }
 
-function applyVisibility() {
-  const visible = panels.length > 0 && settings.pluginPanelVisible;
-  sidebar.hidden = !visible;
-  resizer.hidden = !visible;
+function applyVisibility(animate = false) {
+  const hasPanels = panels.length > 0;
+  const visible = hasPanels && settings.pluginPanelVisible;
   toggleBtn.classList.toggle("active", visible);
   toggleBtn.setAttribute("aria-expanded", String(visible));
+  if (!hasPanels) {
+    sidebar.hidden = true;
+    resizer.hidden = true;
+    sidebar.classList.add("collapsed");
+    resizer.classList.add("collapsed");
+    sidebar.inert = true;
+    resizer.tabIndex = -1;
+    applyPanelWidth();
+    return;
+  }
+  const wasHidden = sidebar.hidden;
+  sidebar.hidden = false;
+  resizer.hidden = false;
+  sidebar.inert = !visible;
+  resizer.tabIndex = visible ? 0 : -1;
+  resizer.setAttribute("aria-hidden", String(!visible));
+  if (animate && visible && wasHidden) {
+    sidebar.classList.add("collapsed");
+    resizer.classList.add("collapsed");
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if (settings.pluginPanelVisible && panels.length > 0 && !sidebar.hidden) {
+          sidebar.classList.remove("collapsed");
+          resizer.classList.remove("collapsed");
+        }
+      });
+    });
+  } else {
+    sidebar.classList.toggle("collapsed", !visible);
+    resizer.classList.toggle("collapsed", !visible);
+  }
   applyPanelWidth();
 }
 
@@ -396,8 +426,8 @@ export function togglePluginPanel(): void {
   if (!panels.length) return;
   settings.pluginPanelVisible = !settings.pluginPanelVisible;
   persistSettings();
-  applyVisibility();
-  if (!sidebar.hidden) void renderActivePanel();
+  applyVisibility(true);
+  if (settings.pluginPanelVisible) void renderActivePanel();
 }
 
 export function initPluginPanel(): void {
@@ -422,10 +452,13 @@ export function initPluginPanel(): void {
   resizer.setAttribute("aria-orientation", "vertical");
   resizer.tabIndex = 0;
   resizer.hidden = true;
+  resizer.classList.add("collapsed");
 
   sidebar = createElement("aside");
   sidebar.id = "plugin-sidebar";
   sidebar.hidden = true;
+  sidebar.classList.add("collapsed");
+  sidebar.inert = true;
   const header = createElement("header", "plugin-sidebar-header");
   tabs = createElement("nav", "plugin-panel-tabs");
   tabs.setAttribute("role", "tablist");
@@ -439,7 +472,7 @@ export function initPluginPanel(): void {
   close.addEventListener("click", () => {
     settings.pluginPanelVisible = false;
     persistSettings();
-    applyVisibility();
+    applyVisibility(true);
   });
   header.append(tabs, close);
   content = createElement("div", "plugin-panel-content");
@@ -486,7 +519,7 @@ export function initPluginPanel(): void {
     settings.pluginPanelVisible = true;
     persistSettings();
     renderTabs();
-    applyVisibility();
+    applyVisibility(true);
     void renderActivePanel();
   });
   void listen<{ pluginId: string; panelId?: string | null }>("plugin-panel-refresh", (event) => {

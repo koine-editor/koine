@@ -20,6 +20,7 @@ import { state } from "./state";
 import type { PluginInfo, TrustedKeyInfo } from "./types";
 import { applyPluginUpdate, exportPluginPackage, forgetTrustedKey, refreshPlugins, saveTrustRename, trustPlugin, uninstallPlugin } from "./plugins-actions";
 import { save } from "./docs";
+import { renderPluginSettingsView } from "./plugin-settings";
 
 export function showPluginMessage(text: string, error = false) {
   pluginMessage.textContent = text;
@@ -104,50 +105,6 @@ export function updatePluginTabState() {
     available === 0 ||
     states.some((state) => state.status === "updating" || state.status === "checking");
   pluginImportBtn.disabled = state.pluginImporting;
-}
-
-export function bindDebouncedText(
-  input: HTMLInputElement | HTMLTextAreaElement,
-  commit: (value: string) => void,
-) {
-  let timer: number | undefined;
-  let lastCommitted = input.value;
-  const flush = () => {
-    window.clearTimeout(timer);
-    timer = undefined;
-    if (input.value === lastCommitted) return;
-    lastCommitted = input.value;
-    commit(input.value);
-  };
-  input.addEventListener("input", () => {
-    window.clearTimeout(timer);
-    timer = window.setTimeout(flush, 350);
-  });
-  input.addEventListener("blur", flush);
-  input.addEventListener("keydown", (event: Event) => {
-    const key = (event as KeyboardEvent).key;
-    if (key === "Enter" && !(event as KeyboardEvent).isComposing && input.tagName === "INPUT") {
-      event.preventDefault();
-      flush();
-    }
-  });
-}
-
-export async function updatePluginSetting(
-  pluginId: string,
-  key: string,
-  value: string | number | boolean,
-) {
-  try {
-    const updated = await invoke<PluginInfo>("plugin_set_setting", {
-      id: pluginId,
-      key,
-      value,
-    });
-    replacePlugin(updated);
-  } catch (e) {
-    showPluginMessage(t("plugins.settingFailed", { error: String(e) }), true);
-  }
 }
 
 export function renderPluginInstalled() {
@@ -296,115 +253,6 @@ export function renderPluginInstalled() {
     card.appendChild(actions);
     pluginList.appendChild(card);
   }
-}
-
-export function renderPluginSettingsView() {
-  const plugin = state.plugins.find((entry) => entry.id === state.pluginSettingsId);
-  if (!plugin) {
-    state.pluginSettingsId = null;
-    renderPluginPage();
-    return;
-  }
-  setPluginMark(pluginSettingsMark, plugin.name, plugin.icon);
-  pluginSettingsName.textContent = plugin.name;
-  pluginSettingsVersion.textContent = plugin.version;
-  pluginSettingsForm.replaceChildren();
-  if (plugin.settings.length === 0) {
-    const note = document.createElement("div");
-    note.className = "plugin-empty";
-    note.textContent = t("plugins.noSettings");
-    pluginSettingsForm.appendChild(note);
-    return;
-  }
-  for (const setting of plugin.settings) {
-    const row = document.createElement("label");
-    row.className = "setting-row";
-    row.dataset.search = `${plugin.id} ${plugin.name} ${setting.key} ${setting.label}`;
-    const label = document.createElement("span");
-    label.className = "plugin-setting-label";
-    label.textContent = setting.label;
-    if (setting.help) {
-      const help = document.createElement("small");
-      help.className = "plugin-setting-help";
-      help.textContent = setting.help;
-      label.appendChild(help);
-    }
-    row.appendChild(label);
-    if (setting.kind === "select") {
-      const select = document.createElement("select");
-      for (const option of setting.options) {
-        const item = document.createElement("option");
-        item.value = option;
-        item.textContent = option;
-        select.appendChild(item);
-      }
-      select.value = String(setting.value);
-      select.addEventListener("change", () => {
-        void updatePluginSetting(plugin.id, setting.key, select.value);
-      });
-      row.appendChild(select);
-    } else if (setting.kind === "toggle") {
-      const input = document.createElement("input");
-      input.type = "checkbox";
-      input.className = "switch";
-      input.checked = Boolean(setting.value);
-      input.addEventListener("change", () => {
-        void updatePluginSetting(plugin.id, setting.key, input.checked);
-      });
-      row.appendChild(input);
-    } else if (setting.kind === "range") {
-      const wrap = document.createElement("div");
-      wrap.className = "plugin-range";
-      const input = document.createElement("input");
-      input.type = "range";
-      input.min = String(setting.min ?? 0);
-      input.max = String(setting.max ?? 100);
-      input.step = String(setting.step ?? 1);
-      input.value = String(Number(setting.value));
-      const output = document.createElement("span");
-      output.className = "plugin-range-value";
-      output.textContent = `${input.value}${setting.unit}`;
-      input.addEventListener("input", () => {
-        output.textContent = `${input.value}${setting.unit}`;
-      });
-      input.addEventListener("change", () => {
-        void updatePluginSetting(plugin.id, setting.key, Number(input.value));
-      });
-      wrap.append(input, output);
-      row.appendChild(wrap);
-    } else if (setting.kind === "number") {
-      const input = document.createElement("input");
-      input.type = "number";
-      input.value = String(setting.value);
-      if (setting.min !== null && setting.min !== undefined) input.min = String(setting.min);
-      if (setting.max !== null && setting.max !== undefined) input.max = String(setting.max);
-      if (setting.step !== null && setting.step !== undefined) input.step = String(setting.step);
-      input.addEventListener("change", () => {
-        const parsed = Number(input.value);
-        void updatePluginSetting(plugin.id, setting.key, Number.isFinite(parsed) ? parsed : 0);
-      });
-      row.appendChild(input);
-    } else {
-      const input: HTMLInputElement | HTMLTextAreaElement = setting.multiline
-        ? document.createElement("textarea")
-        : document.createElement("input");
-      if (setting.multiline) {
-        (input as HTMLTextAreaElement).rows = 4;
-      } else {
-        const textInput = input as HTMLInputElement;
-        textInput.type = setting.secret ? "password" : "text";
-        if (setting.placeholder) textInput.placeholder = setting.placeholder;
-      }
-      input.className = "text-input";
-      input.value = String(setting.value);
-      bindDebouncedText(input, (value) => {
-        void updatePluginSetting(plugin.id, setting.key, value);
-      });
-      row.appendChild(input);
-    }
-    pluginSettingsForm.appendChild(row);
-  }
-  enhanceSelects(pluginSettingsForm);
 }
 
 export function renderPluginUpdates() {

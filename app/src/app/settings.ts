@@ -1,4 +1,4 @@
-import type { PdfBg, Settings } from "./types";
+import type { DocThemeColors, DocumentThemeCustom, PdfBg, Settings } from "./types";
 
 export const HEX_ACCENT_RE = /^#[0-9a-fA-F]{6}$/;
 export function isHexAccent(value: string): boolean {
@@ -23,6 +23,55 @@ export const PDF_BACKGROUNDS: Record<PdfBg, string | null> = {
   light: "#d7d7d3",
   white: "#eeeeea",
 };
+export const DOC_COLOR_KEYS: (keyof DocThemeColors)[] = [
+  "background",
+  "foreground",
+  "gutter",
+  "activeLine",
+  "selection",
+  "comment",
+  "keyword",
+  "string",
+  "number",
+  "function",
+  "attr",
+  "tag",
+];
+export function emptyDocThemeColors(): DocThemeColors {
+  return {
+    background: "",
+    foreground: "",
+    gutter: "",
+    activeLine: "",
+    selection: "",
+    comment: "",
+    keyword: "",
+    string: "",
+    number: "",
+    function: "",
+    attr: "",
+    tag: "",
+  };
+}
+export function emptyDocumentThemeCustom(): DocumentThemeCustom {
+  return { fontFamily: "", light: emptyDocThemeColors(), dark: emptyDocThemeColors() };
+}
+function normalizeDocThemeColors(value: unknown): DocThemeColors {
+  const out = emptyDocThemeColors();
+  if (!value || typeof value !== "object") return out;
+  const source = value as Record<string, unknown>;
+  for (const key of DOC_COLOR_KEYS) out[key] = normalizeAccent(source[key]);
+  return out;
+}
+function normalizeDocumentThemeCustom(value: unknown): DocumentThemeCustom {
+  const out = emptyDocumentThemeCustom();
+  if (!value || typeof value !== "object") return out;
+  const source = value as Record<string, unknown>;
+  if (typeof source.fontFamily === "string") out.fontFamily = source.fontFamily.slice(0, 200);
+  out.light = normalizeDocThemeColors(source.light);
+  out.dark = normalizeDocThemeColors(source.dark);
+  return out;
+}
 export const DEFAULT_SETTINGS: Settings = {
   theme: "system",
   locale: "system",
@@ -35,6 +84,8 @@ export const DEFAULT_SETTINGS: Settings = {
   lineHeight: 1.65,
   accent: "",
   uiStyle: "",
+  documentTheme: "latex-code",
+  documentThemeCustom: emptyDocumentThemeCustom(),
   lineWrap: false,
   showLineNumbers: true,
   highlightCurrentLine: true,
@@ -45,6 +96,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoBuildOnSave: false,
   buildTimeout: 180,
   updateChannel: "unstable",
+  downloadRules: "",
   sidebarWidth: 248,
   splitRatio: 0.5,
   buildPanelHeight: 180,
@@ -96,6 +148,13 @@ export function loadSettings(): Settings {
         /^[a-z0-9][a-z0-9._-]{0,63}$/.test(parsed.uiStyle)
           ? parsed.uiStyle
           : DEFAULT_SETTINGS.uiStyle,
+      documentTheme:
+        typeof parsed.documentTheme === "string" &&
+        (/^(latex-code)?$/.test(parsed.documentTheme) ||
+          /^[a-z0-9][a-z0-9._-]{0,63}$/.test(parsed.documentTheme))
+          ? parsed.documentTheme
+          : DEFAULT_SETTINGS.documentTheme,
+      documentThemeCustom: normalizeDocumentThemeCustom(parsed.documentThemeCustom),
       lineWrap:
         typeof parsed.lineWrap === "boolean" ? parsed.lineWrap : DEFAULT_SETTINGS.lineWrap,
       showLineNumbers:
@@ -128,6 +187,10 @@ export function loadSettings(): Settings {
           : DEFAULT_SETTINGS.autoBuildOnSave,
       buildTimeout: clampNumber(parsed.buildTimeout, 10, 3600, DEFAULT_SETTINGS.buildTimeout),
       updateChannel: parsed.updateChannel === "stable" ? "stable" : "unstable",
+      downloadRules:
+        typeof parsed.downloadRules === "string"
+          ? parsed.downloadRules.slice(0, 16000)
+          : DEFAULT_SETTINGS.downloadRules,
       sidebarWidth: clampNumber(parsed.sidebarWidth, 160, 520, DEFAULT_SETTINGS.sidebarWidth),
       splitRatio: clampFloat(parsed.splitRatio, 0.2, 0.95, DEFAULT_SETTINGS.splitRatio),
       buildPanelHeight: clampNumber(

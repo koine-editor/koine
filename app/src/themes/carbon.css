@@ -321,6 +321,13 @@
 
 /* Icon pack */
 [data-ui-style="carbon"] {
+  --icon-appearance: url("/themes/carbon/assets/icons/appearance.svg");
+  --icon-editor: url("/themes/carbon/assets/icons/editor.svg");
+  --icon-preview: url("/themes/carbon/assets/icons/focus.svg");
+  --icon-build: url("/themes/carbon/assets/icons/build.svg");
+  --icon-network: url("/themes/carbon/assets/icons/network.svg");
+  --icon-developer: url("/themes/carbon/assets/icons/terminal.svg");
+  --icon-about: url("/themes/carbon/assets/icons/info.svg");
   --icon-advanced: url("/themes/carbon/assets/icons/advanced.svg");
   --icon-bold: url("/themes/carbon/assets/icons/bold.svg");
   --icon-close: url("/themes/carbon/assets/icons/close.svg");

@@ -38,15 +38,15 @@ fn http_agent() -> ureq::Agent {
     ureq::Agent::new_with_config(config)
 }
 
-pub(super) fn http_read(url: &str, limit: u64) -> Result<Vec<u8>, String> {
-    validate_update_url(url)?;
+pub(super) fn http_read(url: &str, limit: u64, rules: &str) -> Result<Vec<u8>, String> {
+    let target = crate::download_rules::rewrite(url, rules)?;
     let mut response = http_agent()
-        .get(url)
+        .get(&target)
         .call()
-        .map_err(|e| format!("request failed for {url}: {e}"))?;
+        .map_err(|e| format!("request failed for {target}: {e}"))?;
     let status = response.status().as_u16();
     if !(200..300).contains(&status) {
-        return Err(format!("{url} returned HTTP {status}"));
+        return Err(format!("{target} returned HTTP {status}"));
     }
     let mut reader = response.body_mut().with_config().limit(limit).reader();
     let mut bytes = Vec::new();
@@ -55,20 +55,20 @@ pub(super) fn http_read(url: &str, limit: u64) -> Result<Vec<u8>, String> {
         use std::io::Read as _;
         let read = reader
             .read(&mut block)
-            .map_err(|e| format!("failed reading {url}: {e}"))?;
+            .map_err(|e| format!("failed reading {target}: {e}"))?;
         if read == 0 {
             break;
         }
         bytes.extend_from_slice(&block[..read]);
         if bytes.len() as u64 > limit {
-            return Err(format!("{url} exceeds download limit"));
+            return Err(format!("{target} exceeds download limit"));
         }
     }
     Ok(bytes)
 }
 
-fn fetch_latest(url: &str) -> Result<Vec<UpdateEntry>, String> {
-    let bytes = http_read(url, UPDATE_MANIFEST_LIMIT)?;
+fn fetch_latest(url: &str, rules: &str) -> Result<Vec<UpdateEntry>, String> {
+    let bytes = http_read(url, UPDATE_MANIFEST_LIMIT, rules)?;
     let text = String::from_utf8(bytes).map_err(|_| "update manifest is not UTF-8".to_string())?;
     let manifest: LatestManifest =
         serde_json::from_str(&text).map_err(|e| format!("invalid update manifest: {e}"))?;
@@ -122,15 +122,19 @@ fn entry_update_source(id: &str) -> Result<(String, String), String> {
 }
 
 #[tauri::command]
-pub async fn plugin_check_update(id: String) -> Result<Option<UpdateInfo>, String> {
-    tauri::async_runtime::spawn_blocking(move || check_update_blocking(&id))
+pub async fn plugin_check_update(
+    id: String,
+    rules: Option<String>,
+) -> Result<Option<UpdateInfo>, String> {
+    let rules = rules.unwrap_or_default();
+    tauri::async_runtime::spawn_blocking(move || check_update_blocking(&id, &rules))
         .await
         .map_err(|e| e.to_string())?
 }
 
-pub(super) fn check_update_blocking(id: &str) -> Result<Option<UpdateInfo>, String> {
+pub(super) fn check_update_blocking(id: &str, rules: &str) -> Result<Option<UpdateInfo>, String> {
     let (url, current_version) = entry_update_source(id)?;
-    let entries = fetch_latest(&url)?;
+    let entries = fetch_latest(&url, rules)?;
     let Some(entry) = entries.into_iter().find(|entry| entry.id == id) else {
         return Ok(None);
     };
@@ -155,15 +159,16 @@ pub(super) fn check_update_blocking(id: &str) -> Result<Option<UpdateInfo>, Stri
 }
 
 #[tauri::command]
-pub async fn plugin_update(id: String) -> Result<PluginInfo, String> {
-    tauri::async_runtime::spawn_blocking(move || update_blocking(&id))
+pub async fn plugin_update(id: String, rules: Option<String>) -> Result<PluginInfo, String> {
+    let rules = rules.unwrap_or_default();
+    tauri::async_runtime::spawn_blocking(move || update_blocking(&id, &rules))
         .await
         .map_err(|e| e.to_string())?
 }
 
-pub(super) fn update_blocking(id: &str) -> Result<PluginInfo, String> {
+pub(super) fn update_blocking(id: &str, rules: &str) -> Result<PluginInfo, String> {
     let (url, current_version) = entry_update_source(id)?;
-    let entries = fetch_latest(&url)?;
+    let entries = fetch_latest(&url, rules)?;
     let entry = entries
         .into_iter()
         .find(|entry| entry.id == id)
@@ -177,7 +182,7 @@ pub(super) fn update_blocking(id: &str) -> Result<PluginInfo, String> {
     if entry.sha256.len() != 64 || !entry.sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err("update manifest entry has an invalid sha256".into());
     }
-    let bytes = http_read(&entry.url, UPDATE_DOWNLOAD_LIMIT)?;
+    let bytes = http_read(&entry.url, UPDATE_DOWNLOAD_LIMIT, rules)?;
     use sha2::{Digest, Sha256};
     let actual = crate::plugin_package::hex(&Sha256::digest(&bytes));
     if !actual.eq_ignore_ascii_case(&entry.sha256) {

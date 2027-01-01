@@ -211,13 +211,14 @@
           <aside class="settings-sidebar">
             <input id="settings-search" class="settings-search" type="search" placeholder="Search..." data-i18n-placeholder="settings.search" />
             <nav id="settings-nav" class="settings-nav">
-              <button type="button" data-page="appearance" class="active" data-i18n="settings.appearance">Appearance</button>
-              <button type="button" data-page="editor" data-i18n="settings.groupEditor">Editor</button>
-              <button type="button" data-page="preview" data-i18n="settings.preview">Preview</button>
-              <button type="button" data-page="build" data-i18n="settings.groupBuild">Build</button>
-              <button type="button" data-page="plugins" data-i18n="settings.plugins">Plugins</button>
-              <button type="button" data-page="developer" id="settings-nav-developer" hidden data-i18n="settings.developer">Developer</button>
-              <button type="button" data-page="about" data-i18n="settings.about">About</button>
+              <button type="button" data-page="appearance" class="active" data-icon="appearance"><span class="icon-slot" aria-hidden="true"><span class="ui-icon-mask"></span><span class="ui-icon-fallback"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="5.6" cy="6" r=".9" fill="currentColor"/><circle cx="8" cy="5.1" r=".9" fill="currentColor"/><circle cx="10.4" cy="6.4" r=".9" fill="currentColor"/><path d="M8 13.3c-1.1 0-1.7-1.1-1.2-2.1.4-.8 1.6-1 2.7-.4" fill="none" stroke="currentColor" stroke-width="1.2"/></svg></span></span><span data-i18n="settings.appearance">Appearance</span></button>
+              <button type="button" data-page="editor" data-icon="editor"><span class="icon-slot" aria-hidden="true"><span class="ui-icon-mask"></span><span class="ui-icon-fallback"><svg viewBox="0 0 16 16"><path d="M3 13l.8-3.2L11 2.6l2.4 2.4L6.2 12.2 3 13z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M9.5 4.1l2.4 2.4" stroke="currentColor" stroke-width="1.3"/></svg></span></span><span data-i18n="settings.groupEditor">Editor</span></button>
+              <button type="button" data-page="preview" data-icon="preview"><span class="icon-slot" aria-hidden="true"><span class="ui-icon-mask"></span><span class="ui-icon-fallback"><svg viewBox="0 0 16 16"><path d="M1.5 8S4 3.8 8 3.8 14.5 8 14.5 8 12 12.2 8 12.2 1.5 8 1.5 8z" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="8" cy="8" r="2" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></span></span><span data-i18n="settings.preview">Preview</span></button>
+              <button type="button" data-page="build" data-icon="build"><span class="icon-slot" aria-hidden="true"><span class="ui-icon-mask"></span><span class="ui-icon-fallback"><svg viewBox="0 0 16 16"><path d="M9.8 2.8a3.3 3.3 0 0 0-3.2 4.2L2.8 10.8a1.7 1.7 0 0 0 2.4 2.4l3.8-3.8a3.3 3.3 0 0 0 4.2-3.2l-2 2-1.9-1.9 2-2a3.3 3.3 0 0 0-.5-.5z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg></span></span><span data-i18n="settings.groupBuild">Build</span></button>
+              <button type="button" data-page="network" data-icon="network"><span class="icon-slot" aria-hidden="true"><span class="ui-icon-mask"></span><span class="ui-icon-fallback"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M2.5 8h11M8 2.5c2 2 2 9 0 11M8 2.5c-2 2-2 9 0 11" fill="none" stroke="currentColor" stroke-width="1.2"/></svg></span></span><span data-i18n="settings.network">Network</span></button>
+              <button type="button" data-page="plugins" data-icon="plugin"><span class="icon-slot" aria-hidden="true"><span class="ui-icon-mask"></span><span class="ui-icon-fallback"><svg viewBox="0 0 16 16"><path d="M6 2v3M10 2v3M4 5h8v2.5a4 4 0 0 1-4 4 4 4 0 0 1-4-4V5zM8 11.5V14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg></span></span><span data-i18n="settings.plugins">Plugins</span></button>
+              <button type="button" data-page="developer" id="settings-nav-developer" hidden data-icon="developer"><span class="icon-slot" aria-hidden="true"><span class="ui-icon-mask"></span><span class="ui-icon-fallback"><svg viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M4.5 6.5 7 8.5l-2.5 2M8.5 10.5h3" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg></span></span><span data-i18n="settings.developer">Developer</span></button>
+              <button type="button" data-page="about" data-icon="about"><span class="icon-slot" aria-hidden="true"><span class="ui-icon-mask"></span><span class="ui-icon-fallback"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8 7.2V11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="8" cy="5" r=".8" fill="currentColor"/></svg></span></span><span data-i18n="settings.about">About</span></button>
             </nav>
           </aside>
           <section class="settings-main">
@@ -282,7 +283,7 @@
                 </div>
               </div>
 
-              <div class="settings-page" data-page="editor" hidden>
+              <div class="settings-page" data-page="editor" hidden><div id="document-theme-settings"></div>
                 <div class="settings-card">
                   <label class="setting-row">
                     <span data-i18n="settings.fontFamily">Editor font</span>
@@ -379,6 +380,11 @@
                 </div>
               </div>
 
+              <div class="settings-page" data-page="network" hidden>
+                <div class="settings-card">
+                  <label class="setting-row stacked"><span data-i18n="settings.downloadProxy">Download proxy</span><span class="settings-note" data-i18n="settings.downloadProxyHelp">One rule per line: literal prefix =&gt; replacement. Use /pattern/flags =&gt; replacement for a regular expression (flags: g, i, m, s, x). Applies to app updates and plugin downloads; rewritten URLs must stay HTTPS or loopback HTTP.</span><textarea id="setting-download-rules" class="text-input download-rules" rows="5" spellcheck="false" placeholder="https://api.github.com/ =&gt; https://gh-proxy.com/https://api.github.com/&#10;https://github.com/ =&gt; https://gh-proxy.com/https://github.com/"></textarea></label>
+                </div>
+              </div>
               <div class="settings-page" data-page="plugins" hidden>
                 <div class="plugin-tabs" role="tablist">
                   <button type="button" class="plugin-tab active" data-plugin-tab="installed" role="tab" data-i18n="plugins.tabInstalled">Installed</button>

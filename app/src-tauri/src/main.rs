@@ -4,11 +4,13 @@ mod build;
 mod build_preview;
 mod build_run;
 mod dev_bridge;
+mod download_rules;
 mod log_parser;
 mod native_dialog;
 mod paths;
 mod plugin_diff;
 mod plugin_host;
+mod plugin_i18n;
 mod plugin_lua;
 mod plugin_lua_build;
 mod plugin_lua_ext;
@@ -242,6 +244,14 @@ fn main() {
             ui_themes::ui_theme_import,
             ui_themes::ui_theme_remove,
             ui_themes::ui_themes_open_folder,
+            ui_themes::document_themes_list,
+            ui_themes::document_theme_read,
+            ui_themes::document_theme_import,
+            ui_themes::document_theme_remove,
+            ui_themes::document_themes_open_folder,
+            plugins::macros::plugin_macro_dir,
+            plugins::macros::plugin_macro_open,
+            plugins::macros::plugin_macro_import,
             plugins::plugins_list,
             plugins::plugin_import,
             plugins::plugin_export,
@@ -281,9 +291,16 @@ mod tests {
             stem: "a".into(),
             dir: "/p".into(),
             out: "/p/.koine".into(),
+            macro_dir: String::new(),
         };
         assert_eq!(expand("{out}/{stem}.pdf", &ctx), "/p/.koine/a.pdf");
         assert_eq!(expand("{dir}/{name}", &ctx), "/p/a.typ");
+        let mut with_macro = ctx;
+        with_macro.macro_dir = "/cfg/koine/macros/tex".into();
+        assert_eq!(
+            expand("{macro_dir}//:", &with_macro),
+            "/cfg/koine/macros/tex//:"
+        );
     }
 
     #[test]
@@ -322,6 +339,7 @@ mod tests {
             stem: "doc".into(),
             dir: dir.to_string_lossy().to_string(),
             out: dir.join(".koine").to_string_lossy().to_string(),
+            macro_dir: String::new(),
         };
         let profile = Profile {
             id: "tex".into(),
@@ -334,6 +352,7 @@ mod tests {
             watch_rebuild: false,
             timeout_secs: 60,
             previews: Vec::new(),
+            env_prepend: Default::default(),
             rerun: false,
             cleanup: vec![
                 "{dir}/{stem}.aux".into(),

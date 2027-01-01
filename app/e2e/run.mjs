@@ -2,11 +2,11 @@ import { spawn } from "node:child_process";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-
 import { build, cdp, findChrome, freePort, serve, waitFor } from "./harness.mjs";
 import { testOnboarding } from "./onboarding.mjs";
 import { testDeveloper } from "./developer.mjs";
 import { testPluginPanel } from "./plugin-panel.mjs";
+import { testDocumentTheme } from "./document-theme.mjs";
 
 async function main() {
   build();
@@ -227,6 +227,18 @@ async function main() {
     );
     await client.evaluate(`document.querySelector("#open-settings").click()`);
     await waitFor(client, "settings dialog", `document.querySelector("#settings-backdrop")?.hidden === false`);
+    const navIcons = await client.evaluate(`(() => {
+      const buttons = Array.from(document.querySelectorAll("#settings-nav button[data-page]"));
+      return {
+        count: buttons.length,
+        icons: buttons.filter((button) => button.querySelector(".icon-slot svg")).length,
+        themed: document.querySelector('#settings-nav button[data-page="appearance"]')?.classList.contains("has-theme-icon") === true,
+        width: document.querySelector('#settings-nav button[data-page="appearance"] .icon-slot')?.getBoundingClientRect().width,
+      };
+    })()`);
+    if (navIcons.count !== navIcons.icons || !navIcons.themed || navIcons.width !== 16) {
+      throw new Error(`settings navigation icons are missing: ${JSON.stringify(navIcons)}`);
+    }
     const startupSetting = await client.evaluate(`(() => {
       const select = document.querySelector("#setting-startup");
       const values = Array.from(select.options).map((option) => option.value);
@@ -239,6 +251,22 @@ async function main() {
     })()`);
     if (startupSetting.values.join(",") !== "none,last" || startupSetting.stored !== "last") {
       throw new Error(`startup setting did not persist: ${JSON.stringify(startupSetting)}`);
+    }
+    const proxySetting = await client.evaluate(`(() => {
+      document.querySelector('#settings-nav button[data-page="network"]').click();
+      const input = document.querySelector("#setting-download-rules");
+      const pageVisible = document.querySelector('.settings-page[data-page="network"]')?.hidden === false;
+      const rule = "https://github.com/ => https://gh-proxy.com/https://github.com/";
+      input.value = rule;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      const stored = JSON.parse(localStorage.getItem("koine.settings") || "{}").downloadRules;
+      input.value = "";
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      document.querySelector('#settings-nav button[data-page="appearance"]').click();
+      return { pageVisible, stored, expected: rule };
+    })()`);
+    if (!proxySetting.pageVisible || proxySetting.stored !== proxySetting.expected) {
+      throw new Error(`download proxy setting did not persist: ${JSON.stringify(proxySetting)}`);
     }
     const styleRow = await client.evaluate(`(() => {
       const heights = [
@@ -291,6 +319,7 @@ async function main() {
     ) {
       throw new Error(`font size settings do not apply independently: ${JSON.stringify(typeScale)}`);
     }
+    await testDocumentTheme(client, waitFor);
     await client.evaluate(`document.querySelector('#settings-nav button[data-page="plugins"]').click()`);
     await waitFor(
       client,

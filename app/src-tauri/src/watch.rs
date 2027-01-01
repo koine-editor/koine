@@ -8,8 +8,8 @@ use std::time::{Duration, Instant};
 use tauri::Emitter;
 
 use crate::build::{
-    active_build, child_path, cleanup_temp, ensure_out_for_argv, expand, kill_group, spawn_reader,
-    terminate_group, BuildEvent, BuildResult, Ctx, Profile,
+    active_build, apply_env_prepend, child_path, cleanup_temp, ensure_out_for_argv, expand,
+    kill_group, spawn_reader, terminate_group, BuildEvent, BuildResult, Ctx, Profile,
 };
 use crate::build_preview::{expand_previews, run_preview_extra};
 
@@ -62,9 +62,9 @@ pub(crate) fn watch_start_sync(
     let artifact = profile.artifact.as_ref().map(|t| expand(t, ctx));
     let previews = expand_previews(profile, ctx);
     let mut command = Command::new(&argv[0]);
+    command.args(&argv[1..]).current_dir(&ctx.dir);
+    apply_env_prepend(&mut command, profile, ctx);
     command
-        .args(&argv[1..])
-        .current_dir(&ctx.dir)
         .env("PATH", child_path())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -227,6 +227,7 @@ fn watch_rebuild_start(
         stem: ctx.stem.clone(),
         dir: ctx.dir.clone(),
         out: ctx.out.clone(),
+            macro_dir: String::new(),
     };
     let profile_owned = profile.clone();
     let source = source_path.to_string();
@@ -325,9 +326,9 @@ fn run_watch_once(
         return false;
     }
     let mut command = Command::new(&argv[0]);
+    command.args(&argv[1..]).current_dir(&ctx.dir);
+    apply_env_prepend(&mut command, profile, ctx);
     command
-        .args(&argv[1..])
-        .current_dir(&ctx.dir)
         .env("PATH", child_path())
         .stdin(Stdio::null())
         .stderr(Stdio::piped());

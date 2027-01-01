@@ -52,7 +52,68 @@ const plugin = {
   hooks: { build: false, format: false, symbol: false },
   outline: [{ pattern: "^=+\\s+(.+)$", level: 0, title_group: 1 }],
   related: [{ pattern: "^@include\\s+(\\S+)", target_group: 1, extension: "demo" }],
-  settings: [],
+  settings: [
+    {
+      key: "mode",
+      kind: "toggle",
+      label: "Use custom mode",
+      help: "Master toggle",
+      placeholder: null,
+      group: "General",
+      disabledWhen: [],
+      accept: [],
+      optionLabels: [],
+      secret: false,
+      multiline: false,
+      options: [],
+      min: null,
+      max: null,
+      step: null,
+      unit: "",
+      default: false,
+      value: false,
+    },
+    {
+      key: "detail",
+      kind: "text",
+      label: "Detail text",
+      help: "Disabled when custom mode is off",
+      placeholder: null,
+      group: "Options",
+      disabledWhen: [{ key: "mode", equals: false }],
+      accept: [],
+      optionLabels: [],
+      secret: false,
+      multiline: false,
+      options: [],
+      min: null,
+      max: null,
+      step: null,
+      unit: "",
+      default: "hello",
+      value: "hello",
+    },
+    {
+      key: "macro_dir",
+      kind: "directory",
+      label: "Macro folder",
+      help: "Imported files",
+      placeholder: null,
+      group: "Options",
+      disabledWhen: [],
+      accept: ["sty"],
+      optionLabels: [],
+      secret: false,
+      multiline: false,
+      options: [],
+      min: null,
+      max: null,
+      step: null,
+      unit: "",
+      default: "",
+      value: "/tmp/koine/macros/demo",
+    },
+  ],
   completion: [
     { label: "alpha", insert: "@alpha{}", detail: "Alpha command" },
     { label: "alphabet", insert: "@alphabet", detail: "Alphabet command" },
@@ -176,6 +237,14 @@ export async function invoke(cmd: string, args?: InvokeArgs): Promise<unknown> {
       return "0.1.0-e2e";
     case "plugins_list":
       return [plugin];
+    case "plugin_set_setting": {
+      const setting = plugin.settings.find((item: { key: string }) => item.key === args?.key);
+      if (setting) (setting as { value: unknown }).value = args?.value;
+      return plugin;
+    }
+    case "plugin_macro_open":
+    case "plugin_macro_import":
+      return args?.files ?? null;
     case "ui_themes_list":
       return [];
     case "trusted_keys":
@@ -273,6 +342,17 @@ export async function invoke(cmd: string, args?: InvokeArgs): Promise<unknown> {
       return { ...devBridgeStatus };
     case "dev_bridge_respond":
       return true;
+    case "document_themes_list":
+      return [{ id: "demo-doc", name: "Demo Doc" }];
+    case "document_theme_read":
+      return args?.id === "demo-doc"
+        ? ':root[data-document-style="demo-doc"] { --doc-editor-bg: #123456; --doc-editor-fg: #eeeeee; }'
+        : "";
+    case "document_theme_import":
+      return { id: "demo-doc", name: "Demo Doc" };
+    case "document_theme_remove":
+    case "document_themes_open_folder":
+      return null;
     case "plugin_catalog":
       return catalog;
     case "probe_tools": {

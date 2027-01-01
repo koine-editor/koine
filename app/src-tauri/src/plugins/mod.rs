@@ -1,12 +1,13 @@
 use crate::paths;
+use crate::plugin_i18n;
 use crate::plugin_lua::{BuildCtx, BuildSpec, PluginRuntime};
 use crate::plugin_lua_ext::PanelDescriptor;
 use crate::plugin_package::{
     check_api, collect_plugin_files, load_completions, load_icon, load_syntax, load_toml_file,
     parse_manifest_text,
-    read_package, save_toml_file, today_utc, validate_update_url, verify_signature, write_package,
-    CompletionItem, InstalledStore, ManifestFile, PluginRecord, SettingDecl, SettingValue,
-    SignatureInfo, SyntaxInfo, TrustStore, TrustedKey, MANIFEST_FILE, PACKAGE_EXT,
+    read_package, save_toml_file, today_utc, verify_signature, write_package,
+    CompletionItem, InstalledStore, ManifestFile, PluginRecord, SettingCondition, SettingDecl,
+    SettingValue, SignatureInfo, SyntaxInfo, TrustStore, TrustedKey, MANIFEST_FILE, PACKAGE_EXT,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
@@ -35,9 +36,13 @@ pub struct SettingView {
     pub label: String,
     pub help: String,
     pub placeholder: Option<String>,
+    pub group: String,
+    pub disabled_when: Vec<SettingCondition>,
+    pub accept: Vec<String>,
     pub secret: bool,
     pub multiline: bool,
     pub options: Vec<String>,
+    pub option_labels: Vec<String>,
     pub min: Option<f64>,
     pub max: Option<f64>,
     pub step: Option<f64>,
@@ -126,6 +131,7 @@ struct PluginEntry {
     completions: Vec<CompletionItem>,
     syntax: SyntaxInfo,
     icon: Option<String>,
+    langs: BTreeMap<String, BTreeMap<String, String>>,
 }
 
 #[derive(Default)]
@@ -253,6 +259,7 @@ fn placeholder_entry(dir: &Path, source: &'static str, error: String) -> PluginE
             capabilities: Vec::new(),
             completion: None,
             icon: None,
+            langs: Vec::new(),
         },
         settings: Vec::new(),
         outline: Vec::new(),
@@ -279,6 +286,7 @@ fn placeholder_entry(dir: &Path, source: &'static str, error: String) -> PluginE
         completions: Vec::new(),
         syntax: SyntaxInfo::default(),
         icon: None,
+        langs: BTreeMap::new(),
     }
 }
 
@@ -341,6 +349,7 @@ fn load_entry(
     };
     let stored = read_stored_settings(&id);
     let settings = effective_settings(&manifest, &stored);
+    let langs = plugin_i18n::load_packs(&dir, &manifest.plugin.langs);
     let mut entry = PluginEntry {
         manifest,
         dir: dir.to_path_buf(),
@@ -360,6 +369,7 @@ fn load_entry(
         completions,
         syntax,
         icon,
+        langs,
     };
     if entry.enabled {
         match PluginRuntime::load(&entry.manifest, &entry.dir, entry.settings.clone()) {
@@ -415,10 +425,15 @@ fn reload() {
 
 pub fn reload_now() -> Vec<PluginInfo> {
     reload();
-    plugins_list()
+    plugins_list(None)
 }
 
 fn info_from_entry(entry: &PluginEntry) -> PluginInfo {
+    let tr = |text: &str| plugin_i18n::lookup(&entry.langs, text);
+    let id = &entry.manifest.plugin.id;
+    let macro_dir = paths::plugin_macros_dir(id)
+        .map(|path| path.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let settings = entry
         .manifest
         .settings
@@ -426,30 +441,42 @@ fn info_from_entry(entry: &PluginEntry) -> PluginInfo {
         .map(|decl| SettingView {
             key: decl.key.clone(),
             kind: decl.kind.clone(),
-            label: decl.label.clone(),
-            help: decl.help.clone(),
-            placeholder: decl.placeholder.clone(),
+            label: tr(&decl.label),
+            help: tr(&decl.help),
+            placeholder: decl.placeholder.as_deref().map(tr),
+            group: tr(&decl.group),
+            disabled_when: decl.disabled_when.clone(),
+            accept: decl.accept.clone(),
             secret: decl.secret,
             multiline: decl.multiline,
             options: decl.options.clone(),
+            option_labels: decl.options.iter().map(|option| tr(option)).collect(),
             min: decl.min,
             max: decl.max,
             step: decl.step,
             unit: decl.unit.clone(),
             default: Some(default_for_decl(decl)),
-            value: entry
-                .settings
-                .get(&decl.key)
-                .cloned()
-                .unwrap_or_else(|| default_for_decl(decl)),
+            value: if decl.kind == "directory" {
+                SettingValue::Str(macro_dir.clone())
+            } else {
+                entry
+                    .settings
+                    .get(&decl.key)
+                    .cloned()
+                    .unwrap_or_else(|| default_for_decl(decl))
+            },
         })
         .collect();
     PluginInfo {
-        id: entry.manifest.plugin.id.clone(),
-        name: entry.manifest.plugin.name.clone(),
+        id: id.clone(),
+        name: plugin_i18n::lookup_reserved(&entry.langs, "name", &entry.manifest.plugin.name),
         version: entry.manifest.plugin.version.clone(),
         api: entry.manifest.plugin.api.clone(),
-        description: entry.manifest.plugin.description.clone(),
+        description: plugin_i18n::lookup_reserved(
+            &entry.langs,
+            "description",
+            &entry.manifest.plugin.description,
+        ),
         authors: entry.manifest.plugin.authors.clone(),
         license: entry.manifest.plugin.license.clone(),
         source: entry.source.to_string(),
@@ -482,7 +509,8 @@ fn info_from_entry(entry: &PluginEntry) -> PluginInfo {
 }
 
 #[tauri::command]
-pub fn plugins_list() -> Vec<PluginInfo> {
+pub fn plugins_list(locale: Option<String>) -> Vec<PluginInfo> {
+    plugin_i18n::set_locale(locale.as_deref());
     match registry().lock() {
         Ok(guard) => guard.entries.iter().map(info_from_entry).collect(),
         Err(_) => Vec::new(),
@@ -526,6 +554,7 @@ fn save_trust(store: &TrustStore) -> Result<(), String> {
 
 mod catalog;
 mod commands;
+pub mod macros;
 mod panel;
 mod updates;
 mod watch;

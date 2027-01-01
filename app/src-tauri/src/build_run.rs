@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 use tauri::Emitter;
 
 use crate::build::{
-    active_build, child_path, ensure_out_for_argv, expand, kill_group, spawn_reader,
-    terminate_group, BuildEvent, Ctx, Profile,
+    active_build, apply_env_prepend, child_path, ensure_out_for_argv, expand, kill_group,
+    spawn_reader, terminate_group, BuildEvent, Ctx, Profile,
 };
 
 pub(crate) struct PassOutcome {
@@ -39,7 +39,9 @@ pub(crate) fn run_command_pass(
     let mut command = Command::new(&argv[0]);
     command
         .args(&argv[1..])
-        .current_dir(&ctx.dir)
+        .current_dir(&ctx.dir);
+    apply_env_prepend(&mut command, profile, ctx);
+    command
         .env("PATH", child_path())
         .stdin(Stdio::null())
         .stderr(Stdio::piped());

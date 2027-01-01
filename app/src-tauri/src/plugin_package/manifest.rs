@@ -3,6 +3,7 @@ use std::collections::HashSet;
 use super::{
     check_api, validate_relative_path, validate_update_url, ManifestFile, SettingValue,
 };
+use crate::plugin_i18n;
 
 const CAPABILITIES: &[&str] = &[
     "build",
@@ -41,6 +42,11 @@ pub fn validate_manifest(manifest: &ManifestFile) -> Result<(), String> {
         ));
     }
     check_api(id, &meta.api)?;
+    if !plugin_i18n::valid_langs(&meta.langs) {
+        return Err(format!(
+            "plugin '{id}': langs must be a list of locale tags that includes 'en'"
+        ));
+    }
     for capability in &meta.capabilities {
         if !CAPABILITIES.contains(&capability.as_str()) {
             return Err(format!(
@@ -121,6 +127,24 @@ pub fn validate_manifest(manifest: &ManifestFile) -> Result<(), String> {
                     }
                 }
             }
+            "directory" => {
+                if setting.accept.is_empty() {
+                    return Err(format!(
+                        "plugin '{id}': setting '{key}' is a directory without accepted extensions"
+                    ));
+                }
+                for ext in &setting.accept {
+                    if ext.trim().is_empty()
+                        || !ext
+                            .bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+                    {
+                        return Err(format!(
+                            "plugin '{id}': setting '{key}' has an invalid accepted extension '{ext}'"
+                        ));
+                    }
+                }
+            }
             "select" => {
                 if setting.options.is_empty() {
                     return Err(format!(
@@ -140,7 +164,15 @@ pub fn validate_manifest(manifest: &ManifestFile) -> Result<(), String> {
             }
             other => {
                 return Err(format!(
-                    "plugin '{id}': setting '{key}' has unknown kind '{other}' (text, number, range, toggle, select)"
+                    "plugin '{id}': setting '{key}' has unknown kind '{other}' (text, number, range, toggle, select, directory)"
+                ));
+            }
+        }
+        for condition in &setting.disabled_when {
+            if condition.key.is_empty() || !keys.contains(&condition.key) {
+                return Err(format!(
+                    "plugin '{id}': setting '{key}' disabled_when references unknown key '{}'",
+                    condition.key
                 ));
             }
         }

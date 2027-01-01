@@ -102,6 +102,10 @@ of growing special cases in the editor.
 - **Built-in updates.** The updater checks GitHub releases on stable or
   unstable channels, verifies SHA-256, and installs AppImage, deb/rpm, Windows
   portable/installer or macOS `.app` packages.
+- **Download proxy rules.** Settings -> Network accepts line-based URL rewrite
+  rules (literal prefix or `/pattern/flags`) for app update and plugin download
+  requests, useful with a GitHub mirror. Original URLs are checked first and
+  rewritten URLs must stay HTTPS or loopback HTTP.
 - **Bilingual interface.** English and Simplified Chinese UI strings live in
   `app/src/locales/*.json`; source files stay ASCII-only.
 

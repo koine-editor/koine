@@ -173,10 +173,10 @@ mod tests {
             }
         });
 
-        let update = check_update_blocking("updatable").unwrap().unwrap();
+        let update = check_update_blocking("updatable", "").unwrap().unwrap();
         assert_eq!(update.version, "1.1.0");
         assert_eq!(update.notes, "Test notes");
-        let updated = update_blocking("updatable").unwrap();
+        let updated = update_blocking("updatable", "").unwrap();
         assert_eq!(updated.version, "1.1.0");
         assert_eq!(
             updated.settings[0].value,
@@ -190,5 +190,79 @@ mod tests {
             None => std::env::remove_var("XDG_CONFIG_HOME"),
         }
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn macro_import_copies_accepted_files_into_plugin_directory() {
+        let _env = TEST_ENV_LOCK.lock().unwrap();
+        let root = std::env::temp_dir().join(format!(
+            "koine-plugin-macros-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let previous = std::env::var_os("XDG_CONFIG_HOME");
+        std::env::set_var("XDG_CONFIG_HOME", &root);
+        let source = root.join("sample.sty");
+        fs::write(&source, b"% demo macro\n").unwrap();
+        let copied = super::macros::plugin_macro_import(
+            "tex".into(),
+            vec!["sty".into()],
+            vec![source.to_string_lossy().into_owned()],
+        )
+        .unwrap();
+        assert_eq!(copied, vec!["sample.sty".to_string()]);
+        let target = paths::plugin_macros_dir("tex").unwrap().join("sample.sty");
+        assert_eq!(fs::read(&target).unwrap(), b"% demo macro\n");
+        let bad = root.join("other.txt");
+        fs::write(&bad, b"nope").unwrap();
+        assert!(super::macros::plugin_macro_import(
+            "tex".into(),
+            vec!["sty".into()],
+            vec![bad.to_string_lossy().into_owned()],
+        )
+        .is_err());
+        match previous {
+            Some(value) => std::env::set_var("XDG_CONFIG_HOME", value),
+            None => std::env::remove_var("XDG_CONFIG_HOME"),
+        }
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn http_read_applies_download_proxy_rules() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let base = format!("http://127.0.0.1:{port}");
+        let original = format!("{base}/original");
+        let proxied = format!("{base}/proxied");
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 4096];
+            let count = stream.read(&mut buf).unwrap_or(0);
+            let request = String::from_utf8_lossy(&buf[..count]);
+            let body = if request.starts_with("GET /proxied ") {
+                "proxy ok"
+            } else {
+                "original"
+            };
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = stream.write_all(response.as_bytes());
+        });
+        let rules = format!("{original} => {proxied}");
+        let bytes = http_read(&original, 1024, &rules).unwrap();
+        assert_eq!(bytes, b"proxy ok");
+        server.join().unwrap();
+        assert!(http_read(&original, 1024, "https:// => http://proxy.example/").is_err());
     }
 }

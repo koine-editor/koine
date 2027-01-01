@@ -411,3 +411,36 @@
   color: var(--muted);
 }
 
+
+.plugin-settings-group {
+  padding: 10px 0 2px;
+  font-size: 0.8462rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.plugin-settings-group:first-child {
+  padding-top: 4px;
+}
+
+.plugin-settings-form .setting-row.disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.plugin-dir-control {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.plugin-dir-path {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: "Koine IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.8462rem;
+  color: var(--muted);
+}

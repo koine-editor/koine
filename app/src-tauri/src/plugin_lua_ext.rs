@@ -116,6 +116,33 @@ fn install_document(lua: &Lua, koine: &Table, plugin_id: &str) -> Result<(), Str
     koine.set("document", document).map_err(|e| e.to_string())
 }
 
+fn install_paths(lua: &Lua, koine: &Table, plugin_id: &str) -> Result<(), String> {
+    let paths = lua.create_table().map_err(|e| e.to_string())?;
+    let owner = plugin_id.to_string();
+    let koine_dir = lua
+        .create_function(move |_, name: String| {
+            if name.is_empty()
+                || name.len() > 32
+                || !name
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+            {
+                return Err(runtime_error("invalid Koine directory name"));
+            }
+            let dir = crate::paths::config_dir()
+                .map_err(runtime_error)?
+                .join(&name)
+                .join(&owner);
+            fs::create_dir_all(&dir).map_err(runtime_error)?;
+            Ok(dir.to_string_lossy().into_owned())
+        })
+        .map_err(|e| e.to_string())?;
+    paths
+        .set("koine_dir", koine_dir)
+        .map_err(|e| e.to_string())?;
+    koine.set("paths", paths).map_err(|e| e.to_string())
+}
+
 fn install_data(lua: &Lua, koine: &Table, plugin_id: &str) -> Result<(), String> {
     let data_dir = plugin_host::plugin_data_dir(plugin_id)?;
     let data = lua.create_table().map_err(|e| e.to_string())?;
@@ -349,6 +376,7 @@ pub fn install(
     panel_holder: Arc<Mutex<Vec<PanelDef>>>,
 ) -> Result<(), String> {
     install_json(lua, koine)?;
+    install_paths(lua, koine, plugin_id)?;
     if has_capability(manifest, "network.http") {
         install_http(lua, koine)?;
     }

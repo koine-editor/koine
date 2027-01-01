@@ -81,9 +81,17 @@ export interface PluginHooks {
   format: boolean;
   symbol: boolean;
 }
+export interface PluginSettingCondition {
+  key: string;
+  equals: string | number | boolean;
+}
 export interface PluginSetting {
   key: string;
-  kind: "text" | "number" | "range" | "toggle" | "select";
+  kind: "text" | "number" | "range" | "toggle" | "select" | "directory";
+  group: string;
+  disabledWhen: PluginSettingCondition[];
+  accept: string[];
+  optionLabels: string[];
   label: string;
   help: string;
   placeholder: string | null;
@@ -191,6 +199,25 @@ export type PluginUpdateState =
   | { status: "error"; error: string }
   | { status: "available"; info: UpdateInfo };
 export type ThemeSetting = "system" | "light" | "dark";
+export interface DocThemeColors {
+  background: string;
+  foreground: string;
+  gutter: string;
+  activeLine: string;
+  selection: string;
+  comment: string;
+  keyword: string;
+  string: string;
+  number: string;
+  function: string;
+  attr: string;
+  tag: string;
+}
+export interface DocumentThemeCustom {
+  fontFamily: string;
+  light: DocThemeColors;
+  dark: DocThemeColors;
+}
 export type StartupAction = "none" | "last";
 export type AutoShowLog = "always" | "problems" | "never";
 export type PdfBg = "theme" | "dark" | "black" | "light" | "white";
@@ -206,6 +233,8 @@ export interface Settings {
   lineHeight: number;
   accent: string;
   uiStyle: string;
+  documentTheme: string;
+  documentThemeCustom: DocumentThemeCustom;
   lineWrap: boolean;
   showLineNumbers: boolean;
   highlightCurrentLine: boolean;
@@ -216,6 +245,7 @@ export interface Settings {
   autoBuildOnSave: boolean;
   buildTimeout: number;
   updateChannel: "stable" | "unstable";
+  downloadRules: string;
   sidebarWidth: number;
   splitRatio: number;
   buildPanelHeight: number;

@@ -52,8 +52,11 @@ pub(crate) fn resolved_previews(
     source: &Path,
     profile_override: Option<&str>,
 ) -> Result<Vec<PreviewOutput>, String> {
-    let ctx = source_ctx(source)?;
+    let mut ctx = source_ctx(source)?;
     let profile = load_profile(source, profile_override)?;
+    if !profile.id.is_empty() {
+        crate::build::attach_plugin_dirs(&mut ctx, &profile.id);
+    }
     Ok(expand_previews(&profile, &ctx))
 }
 
@@ -173,6 +176,7 @@ mod tests {
             stem: "doc".into(),
             dir: "/tmp".into(),
             out: "/tmp/.koine".into(),
+            macro_dir: String::new(),
         }
     }
 
@@ -189,6 +193,7 @@ mod tests {
             watch_rebuild: false,
             timeout_secs: 60,
             previews: Vec::new(),
+            env_prepend: Default::default(),
             rerun: false,
             cleanup: Vec::new(),
         };
@@ -211,6 +216,7 @@ mod tests {
             watch: false,
             watch_rebuild: false,
             timeout_secs: 60,
+            env_prepend: Default::default(),
             rerun: false,
             cleanup: Vec::new(),
             previews: vec![

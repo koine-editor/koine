@@ -195,6 +195,7 @@ export async function checkAppUpdate() {
   try {
     state.appUpdateStatus = await invoke<AppUpdateStatus>("update_check", {
       channel: settings.updateChannel,
+      rules: settings.downloadRules,
     });
   } catch (e) {
     state.appUpdateStatus = null;
@@ -219,6 +220,7 @@ export async function installAppUpdate() {
   try {
     const result = await invoke<AppUpdateInstallResult>("update_install", {
       channel: settings.updateChannel,
+      rules: settings.downloadRules,
     });
     state.appUpdateInstalling = false;
     state.appUpdateMessage = t("update.installed");

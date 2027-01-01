@@ -11,10 +11,11 @@ import { Presenter } from "../present";
 import { editorThemeExtensions } from "../editor-themes";
 import { SYMBOL_CATEGORIES, findSymbol, type SymbolItem } from "../symbols";
 import { enhanceSelects, refreshSelects, resetSelect } from "../selects";
-import { applyTranslations, setLocale, t, type Locale } from "../i18n";
+import { applyTranslations, getLocale, setLocale, t, type Locale } from "../i18n";
 import { ABOUT_LICENSE, CREDIT_GROUPS } from "../about";
 import { completionResult, syntaxExtension, type PluginSyntax } from "../syntax";
 import { $, settingsBackdrop } from "./dom";
+import { settings } from "./settings";
 import { state } from "./state";
 import type { ExportReport, PluginInfo, TrustedKeyInfo, UpdateInfo } from "./types";
 import { setStatus } from "./ui";
@@ -27,7 +28,7 @@ import { refreshPluginPanels } from "./plugin-panel";
 
 export async function refreshPlugins(render = true, panels = true) {
   try {
-    state.plugins = await invoke<PluginInfo[]>("plugins_list");
+    state.plugins = await invoke<PluginInfo[]>("plugins_list", { locale: getLocale() });
   } catch {
     state.plugins = [];
   }
@@ -180,7 +181,10 @@ export async function checkPluginUpdates() {
   await Promise.all(
     candidates.map(async (plugin) => {
       try {
-        const info = await invoke<UpdateInfo | null>("plugin_check_update", { id: plugin.id });
+        const info = await invoke<UpdateInfo | null>("plugin_check_update", {
+          id: plugin.id,
+          rules: settings.downloadRules,
+        });
         state.pluginUpdateStates[plugin.id] = info ? { status: "available", info } : { status: "none" };
       } catch (e) {
         state.pluginUpdateStates[plugin.id] = { status: "error", error: String(e) };
@@ -198,7 +202,10 @@ export async function applyPluginUpdate(plugin: PluginInfo) {
   state.pluginUpdateStates[plugin.id] = { status: "updating" };
   renderPluginPage();
   try {
-    const updated = await invoke<PluginInfo>("plugin_update", { id: plugin.id });
+    const updated = await invoke<PluginInfo>("plugin_update", {
+      id: plugin.id,
+      rules: settings.downloadRules,
+    });
     delete state.pluginUpdateStates[plugin.id];
     replacePlugin(updated);
     await refreshPlugins();

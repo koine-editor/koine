@@ -37,6 +37,7 @@ pub fn parse_build_spec(value: Value) -> Result<BuildSpec, String> {
     let artifact = lua_string(table.get("artifact").map_err(|e| e.to_string())?, "artifact")?;
     let previews = parse_previews(table.get("previews").map_err(|e| e.to_string())?)?;
     let cleanup = parse_cleanup(table.get("cleanup").map_err(|e| e.to_string())?)?;
+    let env_prepend = parse_env_prepend(table.get("env_prepend").map_err(|e| e.to_string())?)?;
     let log = lua_string(table.get("log").map_err(|e| e.to_string())?, "log")?;
     let stdout = lua_string(table.get("stdout").map_err(|e| e.to_string())?, "stdout")?;
     let log_format = lua_string(
@@ -75,6 +76,7 @@ pub fn parse_build_spec(value: Value) -> Result<BuildSpec, String> {
         watch_rebuild,
         previews,
         cleanup,
+        env_prepend,
         rerun,
     })
 }
@@ -97,6 +99,38 @@ fn parse_cleanup(value: Value) -> Result<Vec<String>, String> {
     out.retain(|item| !item.trim().is_empty());
     if out.len() > 64 {
         return Err("build hook returned too many cleanup paths".into());
+    }
+    Ok(out)
+}
+
+fn parse_env_prepend(value: Value) -> Result<std::collections::BTreeMap<String, String>, String> {
+    let mut out = std::collections::BTreeMap::new();
+    match value {
+        Value::Nil => return Ok(out),
+        Value::Table(table) => {
+            for pair in table.pairs::<String, String>() {
+                let (key, value) = pair.map_err(|e| e.to_string())?;
+                if key.is_empty()
+                    || key.len() > 64
+                    || !key
+                        .bytes()
+                        .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
+                {
+                    return Err(format!("invalid env_prepend variable name '{key}'"));
+                }
+                if matches!(key.as_str(), "PATH" | "HOME" | "USERPROFILE" | "SYSTEMROOT" | "WINDIR") {
+                    return Err(format!("env_prepend cannot change {key}"));
+                }
+                if value.len() > 4096 {
+                    return Err(format!("env_prepend value for {key} is too long"));
+                }
+                if out.len() >= 16 {
+                    return Err("build hook returned too many env_prepend entries".into());
+                }
+                out.insert(key, value);
+            }
+        }
+        _ => return Err("build hook env_prepend must be a table of strings".into()),
     }
     Ok(out)
 }

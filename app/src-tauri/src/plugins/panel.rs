@@ -35,12 +35,17 @@ pub fn plugin_panels_list() -> Vec<PluginPanelInfo> {
         {
             continue;
         }
+        let plugin_name = plugin_i18n::lookup_reserved(
+            &entry.langs,
+            "name",
+            &entry.manifest.plugin.name,
+        );
         for panel in &entry.panels {
             out.push(PluginPanelInfo {
                 plugin_id: entry.manifest.plugin.id.clone(),
-                plugin_name: entry.manifest.plugin.name.clone(),
+                plugin_name: plugin_name.clone(),
                 panel_id: panel.id.clone(),
-                title: panel.title.clone(),
+                title: plugin_i18n::lookup(&entry.langs, &panel.title),
                 icon: entry.icon.clone(),
             });
         }

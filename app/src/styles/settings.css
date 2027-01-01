@@ -51,6 +51,9 @@
 }
 
 .settings-nav button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   width: 100%;
   padding: 7px 10px;
   text-align: left;
@@ -133,6 +136,22 @@
 
 .setting-row.static {
   cursor: default;
+}
+
+.setting-row.stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  cursor: default;
+}
+
+.setting-row textarea.download-rules {
+  width: 100%;
+  min-height: 112px;
+  resize: vertical;
+  font-family: var(--editor-font);
+  font-size: 0.8846rem;
+  line-height: 1.5;
 }
 
 .setting-control {

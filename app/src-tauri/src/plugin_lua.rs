@@ -1,5 +1,6 @@
 use crate::plugin_lua_ext::{install as install_ext, PanelDef, PanelDescriptor};
 use crate::plugin_package::{ManifestFile, SettingDecl, SettingValue, HOST_API};
+use crate::plugin_i18n;
 use mlua::{Function, HookTriggers, Lua, LuaOptions, LuaSerdeExt as _, StdLib, Table, Value, VmState};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -53,6 +54,8 @@ pub struct BuildSpec {
     pub previews: Vec<PreviewSpec>,
     #[serde(default)]
     pub cleanup: Vec<String>,
+    #[serde(default)]
+    pub env_prepend: BTreeMap<String, String>,
     #[serde(default)]
     pub rerun: bool,
 }
@@ -139,6 +142,15 @@ impl PluginRuntime {
         koine
             .set("plugin_id", manifest.plugin.id.as_str())
             .map_err(|e| e.to_string())?;
+        koine
+            .set("path_sep", if cfg!(windows) { ";" } else { ":" })
+            .map_err(|e| e.to_string())?;
+        let packs = Arc::new(plugin_i18n::load_packs(plugin_dir, &manifest.plugin.langs));
+        let translate = lua
+            .create_function(move |_, text: String| Ok(plugin_i18n::lookup(&packs, &text)))
+            .map_err(|e| e.to_string())?;
+        globals.set("T", translate.clone()).map_err(|e| e.to_string())?;
+        koine.set("t", translate).map_err(|e| e.to_string())?;
 
         let log = lua.create_table().map_err(|e| e.to_string())?;
         for level in ["info", "warn", "error"] {

@@ -32,6 +32,23 @@ pub fn config_dir() -> Result<PathBuf, String> {
     }
 }
 
+pub fn plugin_macros_dir(plugin_id: &str) -> Result<PathBuf, String> {
+    if plugin_id.is_empty()
+        || !plugin_id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'-' | b'_'))
+    {
+        return Err("invalid plugin id for macros directory".into());
+    }
+    Ok(config_dir()?.join("macros").join(plugin_id))
+}
+
+pub fn ensure_plugin_macros_dir(plugin_id: &str) -> Result<PathBuf, String> {
+    let dir = plugin_macros_dir(plugin_id)?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    Ok(dir)
+}
+
 pub fn plugins_dir() -> Result<PathBuf, String> {
     Ok(config_dir()?.join("plugins"))
 }

@@ -14,8 +14,10 @@ export async function testPluginPanel(client, waitFor) {
   const layout = await evaluate(`(() => {
     const preview = document.querySelector("#preview-pane").getBoundingClientRect();
     const plugin = document.querySelector("#plugin-sidebar").getBoundingClientRect();
-    return { previewRight: preview.right, pluginLeft: plugin.left, pluginRight: plugin.right, width: innerWidth };
+    const transition = getComputedStyle(document.querySelector("#plugin-sidebar")).transitionDuration;
+    return { previewRight: preview.right, pluginLeft: plugin.left, pluginRight: plugin.right, width: innerWidth, transition };
   })()`);
+  if (layout.transition === "0s") throw new Error("plugin panel has no open/close transition");
   if (layout.pluginLeft < layout.previewRight - 1 || layout.pluginRight > layout.width + 1) {
     throw new Error(`plugin panel is not to the right of preview: ${JSON.stringify(layout)}`);
   }
@@ -76,11 +78,28 @@ export async function testPluginPanel(client, waitFor) {
       && !document.querySelector("#plugin-panel-content .plugin-panel-diff")`,
   );
   await click("#plugin-panel-close");
-  await waitFor(client, "plugin panel closed", `document.querySelector("#plugin-sidebar")?.hidden === true && document.querySelector("#plugin-resizer")?.hidden === true`);
+  await waitFor(
+    client,
+    "plugin panel closed",
+    `document.querySelector("#plugin-sidebar")?.classList.contains("collapsed") === true
+      && document.querySelector("#plugin-resizer")?.classList.contains("collapsed") === true
+      && document.querySelector("#plugin-sidebar")?.getBoundingClientRect().width === 0`,
+  );
   await click("#toggle-plugins");
-  await waitFor(client, "plugin panel reopened", `document.querySelector("#plugin-sidebar")?.hidden === false`);
+  await waitFor(
+    client,
+    "plugin panel reopened",
+    `document.querySelector("#plugin-sidebar")?.classList.contains("collapsed") === false
+      && document.querySelector("#plugin-sidebar")?.hidden === false
+      && Math.abs(document.querySelector("#plugin-sidebar")?.getBoundingClientRect().width - 320) < 1`,
+  );
   await click("#plugin-panel-close");
-  await waitFor(client, "plugin panel closed again", `document.querySelector("#plugin-sidebar")?.hidden === true`);
+  await waitFor(
+    client,
+    "plugin panel closed again",
+    `document.querySelector("#plugin-sidebar")?.classList.contains("collapsed") === true
+      && document.querySelector("#plugin-sidebar")?.getBoundingClientRect().width === 0`,
+  );
   await evaluate(`window.__KOINE_E2E_EMIT__("plugin-open-settings", { pluginId: "demo" })`);
   await waitFor(
     client,
@@ -88,6 +107,20 @@ export async function testPluginPanel(client, waitFor) {
     `document.querySelector("#settings-backdrop")?.hidden === false
       && document.querySelector('.settings-page[data-page="plugins"]')?.hidden === false
       && document.querySelector("#plugin-settings-view")?.hidden === false`,
+  );
+  await waitFor(
+    client,
+    "plugin settings groups and disabled row",
+    `Array.from(document.querySelectorAll("#plugin-settings-form .plugin-settings-group")).map((el) => el.textContent).join(",") === "General,Options"
+      && document.querySelector("#plugin-settings-form .setting-row.disabled input[type=text]")?.disabled === true
+      && document.querySelector("#plugin-settings-form .plugin-dir-path")?.textContent === "/tmp/koine/macros/demo"`,
+  );
+  await evaluate(`document.querySelector("#plugin-settings-form input.switch").click()`);
+  await waitFor(
+    client,
+    "plugin setting toggle enables dependent row",
+    `document.querySelector("#plugin-settings-form .setting-row.disabled") === null
+      && document.querySelector("#plugin-settings-form input[type=text]")?.disabled === false`,
   );
   const radii = await evaluate(`(() => ({
     dialog: getComputedStyle(document.querySelector("#settings-dialog")).borderRadius,

@@ -34,6 +34,8 @@ pub(super) struct ThemeManifest {
     icon: Option<String>,
     #[serde(default)]
     pub(super) interface: Option<ThemeSection>,
+    #[serde(default)]
+    pub(super) document: Option<ThemeSection>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -93,23 +95,46 @@ pub(super) fn parse_manifest(text: &str) -> Result<ThemeManifest, String> {
     Ok(manifest)
 }
 
-pub(super) fn require_interface(manifest: &ThemeManifest) -> Result<&ThemeSection, String> {
-    match manifest.kind.as_str() {
-        "interface" => manifest
-            .interface
-            .as_ref()
-            .ok_or_else(|| "theme manifest is missing its [interface] section".to_string()),
-        "document" => Err(
-            "this package is a document theme, not an interface theme; import it under Settings -> Editor -> Editor theme"
-                .into(),
-        ),
-        "language" => Err(
-            "this package is a language plugin, not an interface theme; import it under Settings -> Plugins"
-                .into(),
-        ),
-        other => Err(format!(
-            "unsupported theme package kind '{other}'; expected kind = \"interface\""
-        )),
+pub(super) fn require_section<'a>(
+    manifest: &'a ThemeManifest,
+    expected: &str,
+) -> Result<&'a ThemeSection, String> {
+    match expected {
+        "interface" => match manifest.kind.as_str() {
+            "interface" => manifest
+                .interface
+                .as_ref()
+                .ok_or_else(|| "theme manifest is missing its [interface] section".to_string()),
+            "document" => Err(
+                "this package is a document theme, not an interface theme; import it under Settings -> Editor -> Editor theme"
+                    .into(),
+            ),
+            "language" => Err(
+                "this package is a language plugin, not an interface theme; import it under Settings -> Plugins"
+                    .into(),
+            ),
+            other => Err(format!(
+                "unsupported theme package kind '{other}'; expected kind = \"interface\""
+            )),
+        },
+        "document" => match manifest.kind.as_str() {
+            "document" => manifest
+                .document
+                .as_ref()
+                .ok_or_else(|| "theme manifest is missing its [document] section".to_string()),
+            "interface" => Err(
+                "this package is an interface theme, not a document theme; import it under Settings -> Appearance -> Interface style"
+                    .into(),
+            ),
+            "language" => Err(
+                "this package is a language plugin, not a document theme; import it under Settings -> Plugins"
+                    .into(),
+            ),
+            other => Err(format!(
+                "unsupported theme package kind '{other}'; expected kind = \"document\""
+            )),
+        },
+        other => Err(format!("unsupported theme axis '{other}'")),
     }
 }
 
@@ -183,7 +208,7 @@ fn validate_theme_css(entry: &str, bytes: &[u8], files: &[(String, Vec<u8>)]) ->
     Ok(())
 }
 
-pub(super) fn read_theme_package(bytes: &[u8]) -> Result<ThemePackage, String> {
+pub(super) fn read_theme_package(bytes: &[u8], kind: &str) -> Result<ThemePackage, String> {
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes))
         .map_err(|e| format!("not a valid .kns theme package: {e}"))?;
     if archive.len() > MAX_PACKAGE_ENTRIES {
@@ -250,7 +275,7 @@ pub(super) fn read_theme_package(bytes: &[u8]) -> Result<ThemePackage, String> {
     let manifest_text = std::str::from_utf8(manifest_bytes)
         .map_err(|_| "manifest.toml is not valid UTF-8".to_string())?;
     let manifest = parse_manifest(manifest_text)?;
-    let section = require_interface(&manifest)?;
+    let section = require_section(&manifest, kind)?;
     if !validate_relative_path(&section.entry) {
         return Err(format!(
             "theme manifest entry '{}' must be a relative path inside the package",

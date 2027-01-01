@@ -34,6 +34,7 @@ export function enhanceSelects(root: ParentNode = document) {
       button.className = "custom-select-button";
       button.setAttribute("aria-haspopup", "listbox");
       button.setAttribute("aria-expanded", "false");
+      button.disabled = select.disabled;
       const label = document.createElement("span");
       label.className = "custom-select-label";
       const caret = document.createElement("span");
@@ -62,6 +63,7 @@ export function enhanceSelects(root: ParentNode = document) {
       });
 
       const sync = () => {
+        button.disabled = select.disabled;
         const selected = select.options[select.selectedIndex];
         label.textContent = selected?.textContent ?? "";
         Array.from(menu.querySelectorAll<HTMLButtonElement>(".custom-select-option")).forEach(

@@ -19,6 +19,7 @@ import { DEFAULT_SETTINGS, PDF_BACKGROUNDS, accentForeground, clampFloat, clampN
 import { state } from "./state";
 import { setStatus } from "./ui";
 import { applyEditorExtensions, resolvedTheme } from "./editor";
+import { applyDocumentOverrides, syncDocumentThemeControls } from "./document-theme";
 import { viewer } from "./viewer";
 import { syncThemeIcons } from "./ui-theme";
 import { build } from "./build";
@@ -186,7 +187,7 @@ export function applyVisualSettings() {
   const root = document.documentElement;
   const resolved = resolvedTheme();
   root.dataset.theme = resolved;
-  root.dataset.documentStyle = "latex-code";
+  if (!root.dataset.documentStyle) root.dataset.documentStyle = "latex-code";
   root.dataset.uiStyle = settings.uiStyle || "carbon";
   syncThemeIcons();
   root.style.setProperty("--sidebar-width", `${settings.sidebarWidth}px`);
@@ -213,6 +214,8 @@ export function applyVisualSettings() {
     root.style.removeProperty("--accent");
     root.style.removeProperty("--accent-fg");
   }
+  applyDocumentOverrides();
+  syncDocumentThemeControls();
   root.dataset.lineNumbers = settings.showLineNumbers ? "on" : "off";
   root.dataset.highlightLine = settings.highlightCurrentLine ? "on" : "off";
   const pdfBg = PDF_BACKGROUNDS[settings.pdfBackground];

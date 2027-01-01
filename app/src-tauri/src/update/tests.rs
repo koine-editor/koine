@@ -209,7 +209,7 @@ mod tests {
         std::env::set_var("KOINE_UPDATE_INDEX_URL", format!("{base}/releases"));
         std::env::set_var("KOINE_UPDATE_PREFIX", format!("{base}/"));
         std::env::set_var("KOINE_PACKAGE_KIND", "appimage");
-        let result = check_blocking("stable");
+        let result = check_blocking("stable", "");
         std::env::remove_var("KOINE_UPDATE_INDEX_URL");
         std::env::remove_var("KOINE_UPDATE_PREFIX");
         std::env::remove_var("KOINE_PACKAGE_KIND");

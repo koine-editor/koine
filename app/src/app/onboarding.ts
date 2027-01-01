@@ -61,7 +61,9 @@ async function loadCatalog() {
   ob.loadError = "";
   render();
   try {
-    ob.catalog = await invoke<CatalogPlugin[]>("plugin_catalog");
+    ob.catalog = await invoke<CatalogPlugin[]>("plugin_catalog", {
+      rules: settings.downloadRules,
+    });
   } catch (error) {
     ob.catalog = [];
     ob.loadError = String(error);
@@ -514,7 +516,11 @@ async function installSelected() {
     ob.installs[plugin.id] = { status: "installing" };
     render();
     try {
-      await invoke("plugin_catalog_install", { id: plugin.id, trust: true });
+      await invoke("plugin_catalog_install", {
+        id: plugin.id,
+        trust: true,
+        rules: settings.downloadRules,
+      });
       ob.installs[plugin.id] = { status: "done" };
     } catch (error) {
       ob.installs[plugin.id] = { status: "error", error: String(error) };

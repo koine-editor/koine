@@ -14,7 +14,7 @@ import { enhanceSelects, refreshSelects, resetSelect } from "../selects";
 import { applyTranslations, setLocale, t, type Locale } from "../i18n";
 import { ABOUT_LICENSE, CREDIT_GROUPS } from "../about";
 import { completionResult, syntaxExtension, type PluginSyntax } from "../syntax";
-import { $, aboutVersion, buildBtn, buildCloseBtn, buildPanel, buildRaw, buildResizer, docRootChoices, docRootSet, docRootUnset, docTabButton, docTabNew, docTabPopup, editorPane, fitWidthBtn, menuNew, menuOpen, menuSave, newFileBtn, openBtn, openPopup, openSettingsBtn, pageInput, pageNext, pagePrev, pdfPages, pluginCheckUpdatesBtn, pluginImportBtn, pluginOpenFolderBtn, pluginSettingsBackBtn, pluginTabButtons, pluginUpdateAllBtn, presentBtn, presentation, previewPane, profileChip, profileMenu, reloadPdfBtn, saveBtn, settingAutoBuild, settingAutoShowLog, settingBuildTimeout, settingCursorWidth, settingFontFamily, settingFontSize, settingHighlightLine, settingLineHeight, settingLineWrap, settingLocale, settingPdfBg, settingPdfZoom, settingShowLineNumbers, settingStartup, settingTabSize, settingTheme, settingUiFont, settingUiFontSize, settingUiStyle, settingUpdateChannel, settingsBackdrop, settingsCloseBtn, settingsDoneBtn, settingsNav, settingsResetBtn, settingsSearch, sidebar, sidebarResizer, splitResizer, syncForwardBtn, toggleBuildPanelBtn, toggleRawBtn, toggleSidebarBtn, toggleSymbolsBtn, uiStyleFolderBtn, uiStyleImportBtn, uiStyleRemoveBtn, updateCancelBtn, updateCheckBtn, updateCurrent, updateInstallBtn, updateReleaseBtn, welcomeOpenBtn, workspace, zoomInBtn, zoomOutBtn } from "./dom";
+import { $, aboutVersion, buildBtn, buildCloseBtn, buildPanel, buildRaw, buildResizer, docRootChoices, docRootSet, docRootUnset, docTabButton, docTabNew, docTabPopup, editorPane, fitWidthBtn, menuNew, menuOpen, menuSave, newFileBtn, openBtn, openPopup, openSettingsBtn, pageInput, pageNext, pagePrev, pdfPages, pluginCheckUpdatesBtn, pluginImportBtn, pluginOpenFolderBtn, pluginSettingsBackBtn, pluginTabButtons, pluginUpdateAllBtn, presentBtn, presentation, previewPane, profileChip, profileMenu, reloadPdfBtn, saveBtn, settingAutoBuild, settingAutoShowLog, settingBuildTimeout, settingCursorWidth, settingFontFamily, settingFontSize, settingHighlightLine, settingLineHeight, settingLineWrap, settingLocale, settingPdfBg, settingPdfZoom, settingShowLineNumbers, settingStartup, settingTabSize, settingTheme, settingUiFont, settingUiFontSize, settingUiStyle, settingUpdateChannel, settingDownloadRules, settingsBackdrop, settingsCloseBtn, settingsDoneBtn, settingsNav, settingsResetBtn, settingsSearch, sidebar, sidebarResizer, splitResizer, syncForwardBtn, toggleBuildPanelBtn, toggleRawBtn, toggleSidebarBtn, toggleSymbolsBtn, uiStyleFolderBtn, uiStyleImportBtn, uiStyleRemoveBtn, updateCancelBtn, updateCheckBtn, updateCurrent, updateInstallBtn, updateReleaseBtn, welcomeOpenBtn, workspace, zoomInBtn, zoomOutBtn } from "./dom";
 import { DEFAULT_SETTINGS, persistSettings, settings } from "./settings";
 import { startupFile } from "./storage";
 import { state } from "./state";
@@ -25,6 +25,7 @@ import { exitPresentation, presenter, startPresentation, viewer } from "./viewer
 import { adjustUiFontSize, applyVisualSettings, attachResizer, BUILD_PANEL_MIN_HEIGHT, SIDEBAR_MIN_WIDTH, setBuildPanelHeight, setSidebarWidth, setSplitRatio, setUiFontSize } from "./layout";
 import { shouldCollapseResize } from "./resize";
 import { applyUiStyle, importUiStyle, openUiStyleFolder, refreshUiThemes, removeUiStyle } from "./ui-theme";
+import { applyDocumentOverrides, applyDocumentStyle, initDocumentThemeSettings, refreshDocumentThemes, syncDocumentThemeControls } from "./document-theme";
 import { refreshTrustedKeys, renderPluginPage } from "./plugins-render";
 import { checkPluginUpdates, importPluginPackage, openPluginFolder, refreshPlugins, updateAllPlugins } from "./plugins-actions";
 import { cancelAppUpdate, checkAppUpdate, installAppUpdate, openAboutLink, renderUpdatePane, showAboutView } from "./about";
@@ -41,7 +42,6 @@ import { setFilesOpenHandler } from "./files-panel";
 import { initDevBridge } from "./dev-bridge";
 import { initDeveloperSettings } from "./developer";
 import { initPluginPanel, togglePluginPanel } from "./plugin-panel";
-
 export function initApp(): void {
   applyVisualSettings();
   initWindow();
@@ -279,6 +279,9 @@ export function initApp(): void {
   void listen("ui-themes-changed", () => {
     void refreshUiThemes(true);
   });
+  void listen("document-themes-changed", () => {
+    void refreshDocumentThemes(true);
+  });
   void listen("plugins-changed", () => {
     void refreshPlugins();
   });
@@ -410,6 +413,10 @@ export function initApp(): void {
   uiStyleImportBtn.addEventListener("click", () => void importUiStyle());
   uiStyleFolderBtn.addEventListener("click", () => void openUiStyleFolder());
   uiStyleRemoveBtn.addEventListener("click", () => void removeUiStyle());
+  settingDownloadRules.addEventListener("input", () => {
+    settings.downloadRules = settingDownloadRules.value.slice(0, 16000);
+    persistSettings();
+  });
   for (const control of [
     settingTheme,
     settingLocale,
@@ -430,6 +437,7 @@ export function initApp(): void {
     settingBuildTimeout,
     settingAutoShowLog,
     settingUpdateChannel,
+    settingDownloadRules,
   ]) {
     control.addEventListener("change", updateSettingsFromControls);
   }
@@ -443,12 +451,15 @@ export function initApp(): void {
   });
   settingsSearch.addEventListener("input", () => updateSettingsPageView());
   settingsResetBtn.addEventListener("click", () => {
-    Object.assign(settings, DEFAULT_SETTINGS);
+    Object.assign(settings, JSON.parse(JSON.stringify(DEFAULT_SETTINGS)));
     persistSettings();
     applyVisualSettings();
     applyLocale();
     syncSettingsControls();
     void applyUiStyle();
+    void applyDocumentStyle(true);
+    applyDocumentOverrides();
+    syncDocumentThemeControls();
   });
   window.addEventListener("keydown", (e) => {
     if (state.presenting) {
@@ -556,6 +567,7 @@ export function initApp(): void {
   setDocumentOpen(false);
   switchTab("outline");
   enhanceSelects();
+  initDocumentThemeSettings();
   initDeveloperSettings();
   initPluginPanel();
   void initDevBridge();
@@ -564,6 +576,7 @@ export function initApp(): void {
   initOnboarding();
   renderRecentMenu();
   void refreshUiThemes();
+  void refreshDocumentThemes();
   void invoke<string>("app_version")
     .then((version) => {
       if (version) {

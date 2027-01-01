@@ -264,6 +264,7 @@
   align-items: baseline;
   width: 100%;
   padding: 6px 12px;
+  font-family: "Koine IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.9615rem;
   text-align: left;
   color: var(--fg);
@@ -322,7 +323,7 @@
   padding: 10px 12px;
   white-space: pre-wrap;
   word-break: break-word;
-  font-family: "Koine CMU Typewriter", "CMU Typewriter Text", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: "Koine IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.8846rem;
   line-height: 1.55;
   color: var(--fg);

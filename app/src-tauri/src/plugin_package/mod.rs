@@ -106,6 +106,8 @@ pub struct PluginMeta {
     pub completion: Option<String>,
     #[serde(default)]
     pub icon: Option<String>,
+    #[serde(default)]
+    pub langs: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
@@ -191,6 +193,12 @@ pub enum SettingValue {
     Str(String),
 }
 
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+pub struct SettingCondition {
+    pub key: String,
+    pub equals: SettingValue,
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct SettingDecl {
     pub key: String,
@@ -200,6 +208,12 @@ pub struct SettingDecl {
     pub help: String,
     #[serde(default)]
     pub placeholder: Option<String>,
+    #[serde(default)]
+    pub group: String,
+    #[serde(default)]
+    pub disabled_when: Vec<SettingCondition>,
+    #[serde(default)]
+    pub accept: Vec<String>,
     #[serde(default)]
     pub secret: bool,
     #[serde(default)]
@@ -225,7 +239,7 @@ pub struct SettingDecl {
 impl SettingDecl {
     pub fn default_value(&self) -> SettingValue {
         match self.kind.as_str() {
-            "text" => SettingValue::Str(
+            "text" | "directory" => SettingValue::Str(
                 self.default_text
                     .clone()
                     .or_else(|| match &self.default {

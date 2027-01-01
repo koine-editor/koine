@@ -161,6 +161,7 @@ export const settingAutoBuild = $<HTMLInputElement>("#setting-auto-build");
 export const settingBuildTimeout = $<HTMLInputElement>("#setting-build-timeout");
 export const settingAutoShowLog = $<HTMLSelectElement>("#setting-auto-show-log");
 export const settingUpdateChannel = $<HTMLSelectElement>("#setting-update-channel");
+export const settingDownloadRules = $<HTMLTextAreaElement>("#setting-download-rules");
 export const pluginImportBtn = $<HTMLButtonElement>("#plugin-import");
 export const pluginOpenFolderBtn = $<HTMLButtonElement>("#plugin-open-folder");
 export const pluginCheckUpdatesBtn = $<HTMLButtonElement>("#plugin-check-updates");

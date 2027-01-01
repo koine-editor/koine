@@ -46,19 +46,20 @@ pub(super) fn fetch_bytes(
     limit: u64,
     timeout_secs: u64,
     cancel: Option<&AtomicBool>,
+    rules: &str,
     mut progress: impl FnMut(DownloadProgress),
 ) -> Result<Vec<u8>, String> {
-    crate::plugin_package::validate_update_url(url)?;
+    let target = crate::download_rules::rewrite(url, rules)?;
     if cancel.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
         return Err("Update download was cancelled".into());
     }
     let mut response = http_agent(timeout_secs)?
-        .get(url)
+        .get(&target)
         .call()
-        .map_err(|e| format!("request failed for {url}: {e}"))?;
+        .map_err(|e| format!("request failed for {target}: {e}"))?;
     let status = response.status().as_u16();
     if !(200..300).contains(&status) {
-        return Err(format!("{url} returned HTTP {status}"));
+        return Err(format!("{target} returned HTTP {status}"));
     }
     let total = response
         .headers()
@@ -77,14 +78,14 @@ pub(super) fn fetch_bytes(
         }
         let read = reader
             .read(&mut block)
-            .map_err(|e| format!("failed reading {url}: {e}"))?;
+            .map_err(|e| format!("failed reading {target}: {e}"))?;
         if read == 0 {
             break;
         }
         bytes.extend_from_slice(&block[..read]);
         let len = bytes.len() as u64;
         if len > limit {
-            return Err(format!("{url} exceeds download limit"));
+            return Err(format!("{target} exceeds download limit"));
         }
         if should_emit_progress(len, last_reported, total) {
             last_reported = len;
@@ -201,13 +202,14 @@ pub(super) fn parse_manifest(bytes: &[u8], channel: &str) -> Result<ChannelManif
     Ok(manifest)
 }
 
-pub(super) fn fetch_channel_manifest(channel: &str) -> Result<ChannelManifest, String> {
+pub(super) fn fetch_channel_manifest(channel: &str, rules: &str) -> Result<ChannelManifest, String> {
     let index_url = releases_index_url();
     let index_bytes = fetch_bytes(
         &index_url,
         INDEX_LIMIT,
         CHECK_TIMEOUT_SECS,
         None,
+        rules,
         |_| {},
     )?;
     let releases: Vec<ReleaseEntry> = serde_json::from_slice(&index_bytes)
@@ -233,6 +235,7 @@ pub(super) fn fetch_channel_manifest(channel: &str) -> Result<ChannelManifest, S
         MANIFEST_LIMIT,
         CHECK_TIMEOUT_SECS,
         None,
+        rules,
         |_| {},
     )?;
     parse_manifest(&manifest_bytes, channel)

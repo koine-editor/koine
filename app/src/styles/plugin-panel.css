@@ -2,7 +2,10 @@
 
 #plugin-resizer {
   flex: 0 0 5px;
+  transition: flex-basis 180ms ease, opacity 160ms ease;
 }
+
+#plugin-resizer.collapsed { flex-basis: 0; opacity: 0; pointer-events: none; }
 
 #plugin-sidebar {
   display: flex;
@@ -13,7 +16,12 @@
   overflow: hidden;
   background: var(--bg);
   border-left: 1px solid var(--border);
+  transition: width 180ms ease, opacity 160ms ease;
 }
+
+#plugin-sidebar > * { flex-shrink: 0; width: var(--plugin-panel-width, 320px); }
+
+#plugin-sidebar.collapsed { width: 0; border-left-width: 0; opacity: 0; pointer-events: none; }
 
 .plugin-sidebar-header {
   display: flex;
@@ -580,4 +588,8 @@
   #plugin-sidebar {
     width: min(var(--plugin-panel-width, 320px), 45vw);
   }
+
+  #plugin-sidebar > * { width: min(var(--plugin-panel-width, 320px), 45vw); }
 }
+
+@media (prefers-reduced-motion: reduce) { #plugin-sidebar, #plugin-resizer { transition: none; } }

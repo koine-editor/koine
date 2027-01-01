@@ -41,6 +41,8 @@ pub(crate) struct Profile {
     #[serde(default)]
     pub(crate) cleanup: Vec<String>,
     #[serde(default)]
+    pub(crate) env_prepend: std::collections::BTreeMap<String, String>,
+    #[serde(default)]
     pub(crate) rerun: bool,
 }
 
@@ -122,6 +124,7 @@ pub(crate) struct Ctx {
     pub(crate) stem: String,
     pub(crate) dir: String,
     pub(crate) out: String,
+    pub(crate) macro_dir: String,
 }
 
 pub(crate) fn source_ctx(source: &Path) -> Result<Ctx, String> {
@@ -144,6 +147,7 @@ pub(crate) fn source_ctx(source: &Path) -> Result<Ctx, String> {
         stem,
         dir: dir.to_string_lossy().to_string(),
         out: out.to_string_lossy().to_string(),
+        macro_dir: String::new(),
     })
 }
 
@@ -153,7 +157,28 @@ pub(crate) fn expand(template: &str, ctx: &Ctx) -> String {
         .replace("{name}", &ctx.name)
         .replace("{stem}", &ctx.stem)
         .replace("{dir}", &ctx.dir)
+        .replace("{macro_dir}", &ctx.macro_dir)
         .replace("{out}", &ctx.out)
+}
+
+pub(crate) fn attach_plugin_dirs(ctx: &mut Ctx, plugin_id: &str) {
+    if let Ok(dir) = crate::paths::plugin_macros_dir(plugin_id) {
+        ctx.macro_dir = dir.to_string_lossy().into_owned();
+    }
+}
+
+pub(crate) fn apply_env_prepend(command: &mut std::process::Command, profile: &Profile, ctx: &Ctx) {
+    let sep = if cfg!(windows) { ";" } else { ":" };
+    for (key, prefix) in &profile.env_prepend {
+        let expanded = expand(prefix, ctx);
+        let existing = std::env::var(key).unwrap_or_default();
+        let value = if existing.is_empty() {
+            expanded
+        } else {
+            format!("{expanded}{sep}{existing}")
+        };
+        command.env(key, value);
+    }
 }
 
 pub(crate) fn ensure_out_for_argv(ctx: &Ctx, argv: &[String]) {
@@ -244,6 +269,7 @@ pub(crate) fn plugin_profile(plugin_id: &str, source: &Path) -> Result<Profile, 
         timeout_secs: spec.timeout_secs.unwrap_or_else(default_timeout_secs),
         previews: spec.previews,
         cleanup: spec.cleanup,
+        env_prepend: spec.env_prepend,
         rerun: spec.rerun,
     };
     normalize_profile(&mut profile);
@@ -270,8 +296,11 @@ pub(crate) fn load_profile(source: &Path, profile_override: Option<&str>) -> Res
 }
 
 pub(crate) fn artifact_path(source: &Path, profile_override: Option<&str>) -> Result<Option<String>, String> {
-    let ctx = source_ctx(source)?;
+    let mut ctx = source_ctx(source)?;
     let profile = load_profile(source, profile_override)?;
+    if !profile.id.is_empty() {
+        attach_plugin_dirs(&mut ctx, &profile.id);
+    }
     Ok(profile.artifact.map(|t| expand(&t, &ctx)))
 }
 
@@ -314,8 +343,11 @@ pub(crate) fn build_sync(
     profile_override: Option<&str>,
 ) -> Result<BuildResult, String> {
     let source = Path::new(path);
-    let ctx = source_ctx(source)?;
+    let mut ctx = source_ctx(source)?;
     let profile = load_profile(source, profile_override)?;
+    if !profile.id.is_empty() {
+        attach_plugin_dirs(&mut ctx, &profile.id);
+    }
     if profile.cmd.is_empty() {
         return Err(format!("build profile '{}' has an empty cmd", profile.id));
     }

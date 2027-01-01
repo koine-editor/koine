@@ -12,7 +12,7 @@ const MANIFEST_LIMIT: u64 = 1024 * 1024;
 
 fn inspect_plugin(params: &Value) -> Result<Value, String> {
     if let Some(id) = params.get("id").and_then(Value::as_str) {
-        let list = plugins::plugins_list();
+        let list = plugins::plugins_list(None);
         let plugin = list
             .into_iter()
             .find(|plugin| plugin.id == id)
@@ -105,9 +105,9 @@ pub(super) fn run_rpc(
             "protocol": PROTOCOL,
             "apiVersion": HOST_API,
             "features": FEATURES,
-            "plugins": plugins::plugins_list().len(),
+            "plugins": plugins::plugins_list(None).len(),
         })),
-        "plugins.list" => serde_json::to_value(plugins::plugins_list()).map_err(|e| e.to_string()),
+        "plugins.list" => serde_json::to_value(plugins::plugins_list(None)).map_err(|e| e.to_string()),
         "plugins.inspect" => inspect_plugin(params),
         "plugins.reload" => reload_plugins(app, shared),
         "plugins.setEnabled" => set_plugin_enabled(app, shared, params),
@@ -119,7 +119,7 @@ pub(super) fn run_rpc(
             "protocol": PROTOCOL,
             "apiVersion": HOST_API,
             "features": FEATURES,
-            "plugins": plugins::plugins_list().len(),
+            "plugins": plugins::plugins_list(None).len(),
         })),
         other => Err(format!("Unknown method: {other}")),
     }

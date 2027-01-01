@@ -141,23 +141,28 @@ pub(super) fn parse_catalog(text: &str) -> Result<Vec<CatalogPlugin>, String> {
     Ok(out)
 }
 
-fn fetch_catalog() -> Result<Vec<CatalogPlugin>, String> {
+fn fetch_catalog(rules: &str) -> Result<Vec<CatalogPlugin>, String> {
     let url = catalog_url();
-    let bytes = http_read(&url, CATALOG_LIMIT)?;
+    let bytes = http_read(&url, CATALOG_LIMIT, rules)?;
     let text =
         String::from_utf8(bytes).map_err(|_| "plugin catalog is not UTF-8".to_string())?;
     parse_catalog(&text)
 }
 
 #[tauri::command]
-pub async fn plugin_catalog() -> Result<Vec<CatalogPlugin>, String> {
-    tauri::async_runtime::spawn_blocking(fetch_catalog)
+pub async fn plugin_catalog(rules: Option<String>) -> Result<Vec<CatalogPlugin>, String> {
+    let rules = rules.unwrap_or_default();
+    tauri::async_runtime::spawn_blocking(move || fetch_catalog(&rules))
         .await
         .map_err(|e| e.to_string())?
 }
 
-pub(super) fn install_catalog_blocking(id: &str, trust: bool) -> Result<PluginInfo, String> {
-    let entries = fetch_catalog()?;
+pub(super) fn install_catalog_blocking(
+    id: &str,
+    trust: bool,
+    rules: &str,
+) -> Result<PluginInfo, String> {
+    let entries = fetch_catalog(rules)?;
     let entry = entries
         .into_iter()
         .find(|entry| entry.id == id)
@@ -171,7 +176,7 @@ pub(super) fn install_catalog_blocking(id: &str, trust: bool) -> Result<PluginIn
     if entry.url.trim().is_empty() {
         return Err("catalog entry has no package URL".into());
     }
-    let bytes = http_read(&entry.url, UPDATE_DOWNLOAD_LIMIT)?;
+    let bytes = http_read(&entry.url, UPDATE_DOWNLOAD_LIMIT, rules)?;
     use sha2::{Digest, Sha256};
     let actual = crate::plugin_package::hex(&Sha256::digest(&bytes));
     if !actual.eq_ignore_ascii_case(&entry.sha256) {
@@ -192,8 +197,13 @@ pub(super) fn install_catalog_blocking(id: &str, trust: bool) -> Result<PluginIn
 }
 
 #[tauri::command]
-pub async fn plugin_catalog_install(id: String, trust: bool) -> Result<PluginInfo, String> {
-    tauri::async_runtime::spawn_blocking(move || install_catalog_blocking(&id, trust))
+pub async fn plugin_catalog_install(
+    id: String,
+    trust: bool,
+    rules: Option<String>,
+) -> Result<PluginInfo, String> {
+    let rules = rules.unwrap_or_default();
+    tauri::async_runtime::spawn_blocking(move || install_catalog_blocking(&id, trust, &rules))
         .await
         .map_err(|e| e.to_string())?
 }

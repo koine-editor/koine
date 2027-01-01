@@ -182,8 +182,8 @@ fn current_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
 
-fn check_blocking(channel: &str) -> Result<UpdateStatus, String> {
-    let manifest = fetch_channel_manifest(channel)?;
+fn check_blocking(channel: &str, rules: &str) -> Result<UpdateStatus, String> {
+    let manifest = fetch_channel_manifest(channel, rules)?;
     let kind = current_install_kind();
     let package = select_package(&manifest, kind);
     let asset_name = package.map(|package| package.file.clone());
@@ -217,12 +217,13 @@ fn check_blocking(channel: &str) -> Result<UpdateStatus, String> {
 
 fn install_blocking(
     channel: &str,
+    rules: &str,
     mut emit: impl FnMut(DownloadProgress),
 ) -> Result<InstallResult, String> {
     if CANCEL_DOWNLOAD.load(Ordering::SeqCst) {
         return Err("Update download was cancelled".into());
     }
-    let status = check_blocking(channel)?;
+    let status = check_blocking(channel, rules)?;
     let kind = status.package_kind;
     if kind == InstallKind::Dev {
         return Err(format!(
@@ -243,7 +244,7 @@ fn install_blocking(
             InstallBlocker::DevBuild => "Development builds do not install updates".to_string(),
         });
     }
-    let manifest = fetch_channel_manifest(channel)?;
+    let manifest = fetch_channel_manifest(channel, rules)?;
     validate_channel_manifest(&manifest)?;
     let package = select_package(&manifest, kind)
         .ok_or_else(|| "The update manifest has no package for this installation type".to_string())?;
@@ -252,6 +253,7 @@ fn install_blocking(
         PACKAGE_LIMIT,
         DOWNLOAD_TIMEOUT_SECS,
         Some(&CANCEL_DOWNLOAD),
+        rules,
         |progress| emit(progress),
     )?;
     if CANCEL_DOWNLOAD.load(Ordering::SeqCst) {
@@ -283,10 +285,14 @@ fn install_blocking(
 }
 
 #[tauri::command]
-pub async fn update_check(channel: Option<String>) -> Result<UpdateStatus, String> {
+pub async fn update_check(
+    channel: Option<String>,
+    rules: Option<String>,
+) -> Result<UpdateStatus, String> {
     let _flight = SingleFlight::acquire(&CHECKING, "An update check is already running")?;
     let channel = normalize_channel(channel.as_deref());
-    tauri::async_runtime::spawn_blocking(move || check_blocking(channel))
+    let rules = rules.unwrap_or_default();
+    tauri::async_runtime::spawn_blocking(move || check_blocking(channel, &rules))
         .await
         .map_err(|e| format!("Update check worker failed: {e}"))?
 }
@@ -295,6 +301,7 @@ pub async fn update_check(channel: Option<String>) -> Result<UpdateStatus, Strin
 pub async fn update_install(
     app: tauri::AppHandle,
     channel: Option<String>,
+    rules: Option<String>,
 ) -> Result<InstallResult, String> {
     let _flight = SingleFlight::acquire(
         &INSTALLING,
@@ -302,9 +309,10 @@ pub async fn update_install(
     )?;
     CANCEL_DOWNLOAD.store(false, Ordering::SeqCst);
     let channel = normalize_channel(channel.as_deref());
+    let rules = rules.unwrap_or_default();
     let emitter = app.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
-        install_blocking(channel, |progress| {
+        install_blocking(channel, &rules, |progress| {
             let _ = emitter.emit("update-progress", progress);
         })
     })

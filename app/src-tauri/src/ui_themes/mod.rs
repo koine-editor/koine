@@ -12,7 +12,7 @@ mod package;
 
 use assets::inline_assets;
 use package::{
-    parse_manifest, read_limited, read_theme_package, require_interface, MAX_CSS_BYTES,
+    parse_manifest, read_limited, read_theme_package, require_section, MAX_CSS_BYTES,
     MAX_MANIFEST_BYTES, MAX_PACKAGE_TOTAL, MANIFEST_FILE,
 };
 #[cfg(test)]
@@ -33,6 +33,10 @@ pub fn ui_themes_dir() -> Result<PathBuf, String> {
     Ok(crate::paths::config_dir()?.join("themes").join("ui"))
 }
 
+pub fn document_themes_dir() -> Result<PathBuf, String> {
+    Ok(crate::paths::config_dir()?.join("themes").join("document"))
+}
+
 fn valid_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 64
@@ -41,7 +45,7 @@ fn valid_id(id: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-fn list_in(dir: &Path) -> Result<Vec<UiThemeInfo>, String> {
+fn list_in(dir: &Path, kind: &str) -> Result<Vec<UiThemeInfo>, String> {
     let mut out: Vec<UiThemeInfo> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
     let entries = match fs::read_dir(dir) {
@@ -59,7 +63,12 @@ fn list_in(dir: &Path) -> Result<Vec<UiThemeInfo>, String> {
             let Ok(manifest) = parse_manifest(&text) else {
                 continue;
             };
-            if manifest.kind != "interface" || manifest.interface.is_none() {
+            let valid_section = match kind {
+                "interface" => manifest.interface.is_some(),
+                "document" => manifest.document.is_some(),
+                _ => false,
+            };
+            if manifest.kind != kind || !valid_section {
                 continue;
             }
             if seen.insert(manifest.id.clone()) {
@@ -89,7 +98,7 @@ fn list_in(dir: &Path) -> Result<Vec<UiThemeInfo>, String> {
     Ok(out)
 }
 
-fn read_in(dir: &Path, id: &str) -> Result<String, String> {
+fn read_in(dir: &Path, id: &str, kind: &str) -> Result<String, String> {
     if !valid_id(id) {
         return Err("invalid interface style id".to_string());
     }
@@ -97,7 +106,7 @@ fn read_in(dir: &Path, id: &str) -> Result<String, String> {
     if theme_dir.is_dir() {
         let manifest_text = read_limited(&theme_dir.join(MANIFEST_FILE), MAX_MANIFEST_BYTES)?;
         let manifest = parse_manifest(&manifest_text)?;
-        let section = require_interface(&manifest)?;
+        let section = require_section(&manifest, kind)?;
         if !validate_relative_path(&section.entry) {
             return Err("theme entry path is invalid".into());
         }
@@ -113,7 +122,7 @@ fn read_in(dir: &Path, id: &str) -> Result<String, String> {
     Err(format!("interface style '{id}' was not found"))
 }
 
-fn import_in(dir: &Path, source: &Path) -> Result<UiThemeInfo, String> {
+fn import_in(dir: &Path, source: &Path, kind: &str) -> Result<UiThemeInfo, String> {
     let meta = fs::metadata(source).map_err(|e| format!("{}: {e}", source.display()))?;
     if !meta.is_file() {
         return Err(format!("not a file: {}", source.display()));
@@ -122,7 +131,7 @@ fn import_in(dir: &Path, source: &Path) -> Result<UiThemeInfo, String> {
         return Err("theme package file is too large".into());
     }
     let bytes = fs::read(source).map_err(|e| format!("{}: {e}", source.display()))?;
-    let package = read_theme_package(&bytes)?;
+    let package = read_theme_package(&bytes, kind)?;
     let id = package.manifest.id.clone();
     let name = package.manifest.name.clone();
     fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -230,10 +239,7 @@ fn fingerprint(dir: &Path) -> Vec<(String, u64, u128)> {
     files
 }
 
-pub fn watch(app: tauri::AppHandle) {
-    let Ok(dir) = ui_themes_dir() else {
-        return;
-    };
+fn watch_dir(app: tauri::AppHandle, dir: PathBuf, event: &'static str) {
     let _ = fs::create_dir_all(&dir);
     std::thread::spawn(move || {
         let mut last = fingerprint(&dir);
@@ -242,25 +248,49 @@ pub fn watch(app: tauri::AppHandle) {
             let current = fingerprint(&dir);
             if current != last {
                 last = current;
-                let _ = app.emit("ui-themes-changed", ());
+                let _ = app.emit(event, ());
             }
         }
     });
 }
 
+pub fn watch(app: tauri::AppHandle) {
+    if let Ok(dir) = ui_themes_dir() {
+        watch_dir(app.clone(), dir, "ui-themes-changed");
+    }
+    if let Ok(dir) = document_themes_dir() {
+        watch_dir(app, dir, "document-themes-changed");
+    }
+}
+
+fn open_folder(dir: &Path) -> Result<(), String> {
+    fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    #[cfg(target_os = "linux")]
+    let mut command = std::process::Command::new("xdg-open");
+    #[cfg(target_os = "macos")]
+    let mut command = std::process::Command::new("open");
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    let mut command = std::process::Command::new("explorer");
+    command
+        .arg(dir)
+        .spawn()
+        .map_err(|e| format!("failed to open {}: {e}", dir.display()))?;
+    Ok(())
+}
+
 #[tauri::command]
 pub fn ui_themes_list() -> Result<Vec<UiThemeInfo>, String> {
-    list_in(&ui_themes_dir()?)
+    list_in(&ui_themes_dir()?, "interface")
 }
 
 #[tauri::command]
 pub fn ui_theme_read(id: String) -> Result<String, String> {
-    read_in(&ui_themes_dir()?, &id)
+    read_in(&ui_themes_dir()?, &id, "interface")
 }
 
 #[tauri::command]
 pub fn ui_theme_import(path: String) -> Result<UiThemeInfo, String> {
-    import_in(&ui_themes_dir()?, Path::new(&path))
+    import_in(&ui_themes_dir()?, Path::new(&path), "interface")
 }
 
 #[tauri::command]
@@ -270,19 +300,32 @@ pub fn ui_theme_remove(id: String) -> Result<(), String> {
 
 #[tauri::command]
 pub fn ui_themes_open_folder() -> Result<(), String> {
-    let dir = ui_themes_dir()?;
-    fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    #[cfg(target_os = "linux")]
-    let mut command = std::process::Command::new("xdg-open");
-    #[cfg(target_os = "macos")]
-    let mut command = std::process::Command::new("open");
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-    let mut command = std::process::Command::new("explorer");
-    command
-        .arg(&dir)
-        .spawn()
-        .map_err(|e| format!("failed to open {}: {e}", dir.display()))?;
-    Ok(())
+    open_folder(&ui_themes_dir()?)
+}
+
+#[tauri::command]
+pub fn document_themes_list() -> Result<Vec<UiThemeInfo>, String> {
+    list_in(&document_themes_dir()?, "document")
+}
+
+#[tauri::command]
+pub fn document_theme_read(id: String) -> Result<String, String> {
+    read_in(&document_themes_dir()?, &id, "document")
+}
+
+#[tauri::command]
+pub fn document_theme_import(path: String) -> Result<UiThemeInfo, String> {
+    import_in(&document_themes_dir()?, Path::new(&path), "document")
+}
+
+#[tauri::command]
+pub fn document_theme_remove(id: String) -> Result<(), String> {
+    remove_in(&document_themes_dir()?, &id)
+}
+
+#[tauri::command]
+pub fn document_themes_open_folder() -> Result<(), String> {
+    open_folder(&document_themes_dir()?)
 }
 
 

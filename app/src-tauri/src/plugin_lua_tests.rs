@@ -97,12 +97,51 @@ fn official_tex_build_writes_pdf_beside_source_and_cleans_temp_files() {
     assert!(!spec.cleanup.iter().any(|path| path.contains("synctex")));
     assert!(!spec.rerun);
 
+    let sep = if cfg!(windows) { ";" } else { ":" };
+    assert_eq!(
+        spec.env_prepend.get("TEXINPUTS").map(String::as_str),
+        Some(format!("{{macro_dir}}//{sep}").as_str())
+    );
+    assert!(spec.cmd.iter().any(|arg| arg == "-synctex=1"));
+    assert!(spec.cmd.iter().any(|arg| arg == "-interaction=nonstopmode"));
+
+    let mut custom = defaults.clone();
+    custom.insert("custom_command".into(), SettingValue::Bool(true));
+    custom.insert(
+        "command".into(),
+        SettingValue::Str("mytex -x {name}".into()),
+    );
+    custom.insert("inject_macro_path".into(), SettingValue::Bool(false));
+    let runtime = PluginRuntime::load(&manifest, &root, custom).unwrap();
+    let spec = runtime.call_build(&ctx).unwrap();
+    assert_eq!(spec.cmd, vec!["mytex", "-x", "{name}"]);
+    assert!(spec.rerun);
+    assert!(spec.env_prepend.is_empty());
+
     let mut xelatex = defaults.clone();
     xelatex.insert("renderer".into(), SettingValue::Str("xelatex".into()));
+    xelatex.insert("synctex".into(), SettingValue::Bool(false));
+    xelatex.insert("shell_escape".into(), SettingValue::Bool(true));
+    xelatex.insert("interaction".into(), SettingValue::Str("errorstopmode".into()));
+    xelatex.insert("extra_args".into(), SettingValue::Str("-jobname=demo".into()));
     let runtime = PluginRuntime::load(&manifest, &root, xelatex).unwrap();
     let spec = runtime.call_build(&ctx).unwrap();
     assert_eq!(spec.cmd[0], "xelatex");
+    assert!(!spec.cmd.iter().any(|arg| arg == "-synctex=1"));
+    assert!(spec.cmd.iter().any(|arg| arg == "-shell-escape"));
+    assert!(spec.cmd.iter().any(|arg| arg == "-interaction=errorstopmode"));
+    assert!(spec.cmd.iter().any(|arg| arg == "-jobname=demo"));
+    assert_eq!(spec.cmd.last().map(String::as_str), Some("{name}"));
     assert!(spec.rerun);
+
+    let mut tectonic = defaults.clone();
+    tectonic.insert("renderer".into(), SettingValue::Str("tectonic".into()));
+    let runtime = PluginRuntime::load(&manifest, &root, tectonic).unwrap();
+    let spec = runtime.call_build(&ctx).unwrap();
+    assert_eq!(spec.cmd[0], "tectonic");
+    assert!(spec.cmd.contains(&"--outdir".to_string()));
+    assert!(!spec.cmd.iter().any(|arg| arg.contains("synctex")));
+    assert!(spec.log.is_none());
 
     let mut keep = defaults;
     keep.insert("clean_temp".into(), SettingValue::Bool(false));
@@ -251,4 +290,27 @@ fn official_ai_plugin_proposes_and_applies_changes() {
         let _ = thread.join();
         let _ = fs::remove_dir_all(&data_root);
     }
+}
+
+#[test]
+fn plugin_lua_translates_with_declared_language_pack() {
+    let root = std::env::temp_dir().join(format!("koine-i18n-lua-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(root.join("lang")).unwrap();
+    let manifest = crate::plugin_package::parse_manifest_text(
+        "plugin = { id = \"i18n-demo\", name = \"I18n Demo\", api = \"v1.0\", langs = [\"en\", \"zh-CN\"] }\n",
+    )
+    .unwrap();
+    fs::write(root.join("main.lua"), "-- i18n demo\n").unwrap();
+    fs::write(
+        root.join("lang/zh-CN.toml"),
+        "name = \"I18n Demo ZH\"\n\"Hello\" = \"\\u4f60\\u597d\"\n",
+    )
+    .unwrap();
+    crate::plugin_i18n::set_locale(Some("zh-CN"));
+    let runtime = PluginRuntime::load(&manifest, &root, Default::default()).unwrap();
+    let value: String = runtime.lua.load("return T('Hello')").eval().unwrap();
+    assert_eq!(value, "\u{4f60}\u{597d}");
+    crate::plugin_i18n::set_locale(Some("en"));
+    let _ = fs::remove_dir_all(&root);
 }
