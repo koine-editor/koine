@@ -1,4 +1,5 @@
 import "./styles.css";
+import "./themes/latex-code.css";
 import { basicSetup } from "codemirror";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
@@ -13,7 +14,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { PdfViewer, type PdfState } from "./pdf";
 import { Presenter } from "./present";
-import { editorPaletteExtensions, palettePreview, type EditorPalette } from "./editor-themes";
+import { editorThemeExtensions } from "./editor-themes";
 import { SYMBOL_CATEGORIES, findSymbol, type SymbolItem } from "./symbols";
 import { enhanceSelects, refreshSelects, resetSelect } from "./selects";
 import {
@@ -299,7 +300,6 @@ const uiStyleRemoveBtn = $<HTMLButtonElement>("#ui-style-remove");
 const settingsSearch = $<HTMLInputElement>("#settings-search");
 const settingsNav = $<HTMLElement>("#settings-nav");
 const settingsPageTitle = $<HTMLHeadingElement>("#settings-page-title");
-const paletteGrid = $<HTMLDivElement>("#palette-grid");
 const settingsEmpty = $<HTMLDivElement>("#settings-empty");
 const settingsScroll = $<HTMLDivElement>("#settings-scroll");
 const aboutHome = $<HTMLDivElement>("#about-home");
@@ -385,7 +385,6 @@ interface Settings {
   fontSize: number;
   lineHeight: number;
   accent: string;
-  editorPalette: EditorPalette;
   zoom: number;
   uiStyle: string;
   lineWrap: boolean;
@@ -437,16 +436,6 @@ const PDF_BACKGROUNDS: Record<PdfBg, string | null> = {
   white: "#eeeeea",
 };
 
-const EDITOR_PALETTES: EditorPalette[] = [
-  "auto",
-  "one-dark",
-  "solarized-dark",
-  "solarized-light",
-  "github-light",
-];
-
-const DEFAULT_EDITOR_FONT =
-  'ui-monospace, "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace';
 const DEFAULT_UI_FONT =
   'system-ui, -apple-system, "Segoe UI", "Noto Sans CJK SC", sans-serif';
 
@@ -458,7 +447,6 @@ const DEFAULT_SETTINGS: Settings = {
   fontSize: 14,
   lineHeight: 1.65,
   accent: "blue",
-  editorPalette: "auto",
   zoom: 100,
   uiStyle: "",
   lineWrap: false,
@@ -494,9 +482,6 @@ function loadSettings(): Settings {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return { ...DEFAULT_SETTINGS };
     const parsed = JSON.parse(raw) as Partial<Settings>;
-    const palette = EDITOR_PALETTES.includes(parsed.editorPalette as EditorPalette)
-      ? (parsed.editorPalette as EditorPalette)
-      : DEFAULT_SETTINGS.editorPalette;
     return {
       theme:
         parsed.theme === "light" || parsed.theme === "dark" || parsed.theme === "system"
@@ -521,7 +506,6 @@ function loadSettings(): Settings {
         (isPresetAccent(parsed.accent) || isHexAccent(parsed.accent))
           ? parsed.accent
           : DEFAULT_SETTINGS.accent,
-      editorPalette: palette,
       zoom: clampNumber(parsed.zoom, 50, 300, DEFAULT_SETTINGS.zoom),
       uiStyle:
         typeof parsed.uiStyle === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(parsed.uiStyle)
@@ -616,7 +600,7 @@ function resolvedTheme(): "light" | "dark" {
 }
 
 function themeExtensions(): Extension[] {
-  return editorPaletteExtensions(settings.editorPalette, resolvedTheme() === "dark");
+  return editorThemeExtensions();
 }
 
 function tabExtensions(): Extension[] {
@@ -884,14 +868,16 @@ function applyVisualSettings() {
   const root = document.documentElement;
   const resolved = resolvedTheme();
   root.dataset.theme = resolved;
+  root.dataset.documentStyle = "latex-code";
   root.style.setProperty("--sidebar-width", `${settings.sidebarWidth}px`);
   root.style.setProperty("--build-panel-height", `${settings.buildPanelHeight}px`);
   applySplit();
   root.style.setProperty("--editor-font-size", `${settings.fontSize}px`);
-  root.style.setProperty(
-    "--editor-font",
-    settings.fontFamily.trim() || DEFAULT_EDITOR_FONT,
-  );
+  if (settings.fontFamily.trim()) {
+    root.style.setProperty("--editor-font", settings.fontFamily.trim());
+  } else {
+    root.style.removeProperty("--editor-font");
+  }
   root.style.setProperty("--ui-font", settings.uiFontFamily.trim() || DEFAULT_UI_FONT);
   root.style.setProperty("--editor-line-height", String(settings.lineHeight));
   if (isHexAccent(settings.accent)) {
@@ -913,14 +899,6 @@ function applyVisualSettings() {
 }
 applyVisualSettings();
 
-const PALETTE_LABEL_KEYS: Record<EditorPalette, string> = {
-  auto: "settings.paletteAuto",
-  "one-dark": "settings.paletteOneDark",
-  "solarized-dark": "settings.paletteSolarizedDark",
-  "solarized-light": "settings.paletteSolarizedLight",
-  "github-light": "settings.paletteGithubLight",
-};
-
 const ACCENT_LABEL_KEYS: Record<string, string> = {
   blue: "settings.accentBlue",
   green: "settings.accentGreen",
@@ -937,61 +915,6 @@ const SETTINGS_PAGE_TITLES: Record<string, string> = {
   plugins: "settings.plugins",
   about: "settings.about",
 };
-
-function updatePaletteSelection() {
-  paletteGrid.querySelectorAll<HTMLButtonElement>(".palette-card").forEach((card) => {
-    const selected = card.dataset.palette === settings.editorPalette;
-    card.classList.toggle("selected", selected);
-    card.setAttribute("aria-pressed", String(selected));
-  });
-}
-
-function selectPalette(id: EditorPalette) {
-  if (settings.editorPalette === id) return;
-  settings.editorPalette = id;
-  persistSettings();
-  applyVisualSettings();
-  updatePaletteSelection();
-}
-
-function renderPaletteGrid() {
-  paletteGrid.replaceChildren();
-  const autoColors = [
-    "var(--fg)",
-    "var(--accent)",
-    "var(--muted)",
-    "var(--warn)",
-    "var(--fg)",
-  ];
-  EDITOR_PALETTES.forEach((id, index) => {
-    const card = document.createElement("button");
-    card.type = "button";
-    card.className = "palette-card";
-    card.dataset.palette = id;
-    const preview = document.createElement("div");
-    preview.className = "palette-preview";
-    const info = palettePreview(id);
-    preview.style.background = info ? info.bg : "var(--editor-bg)";
-    const colors = info ? info.colors : autoColors;
-    colors.forEach((color, lineIndex) => {
-      const line = document.createElement("div");
-      line.className = "palette-line";
-      line.style.background = color;
-      line.style.width = `${32 + ((lineIndex * 17 + index * 11) % 56)}%`;
-      preview.appendChild(line);
-    });
-    const name = document.createElement("span");
-    name.className = "palette-name";
-    name.textContent = t(PALETTE_LABEL_KEYS[id]);
-    const check = document.createElement("span");
-    check.className = "palette-check";
-    check.textContent = "\u2713";
-    card.append(preview, name, check);
-    card.addEventListener("click", () => selectPalette(id));
-    paletteGrid.appendChild(card);
-  });
-  updatePaletteSelection();
-}
 
 function presetAccentColor(key: string): string {
   const accent = ACCENTS[key] ?? ACCENTS.blue;
@@ -2182,7 +2105,7 @@ function updateSettingsPageView() {
         card.hidden = false;
       });
       page
-        .querySelectorAll<HTMLElement>(".settings-section-title, .palette-grid")
+        .querySelectorAll<HTMLElement>(".settings-section-title")
         .forEach((el) => {
           el.hidden = false;
         });
@@ -2232,7 +2155,7 @@ function updateSettingsPageView() {
       card.hidden = !visible;
     });
     page
-      .querySelectorAll<HTMLElement>(".settings-section-title, .palette-grid")
+      .querySelectorAll<HTMLElement>(".settings-section-title")
       .forEach((el) => {
         el.hidden = true;
       });
@@ -2276,7 +2199,6 @@ function syncSettingsControls() {
   settingUpdateChannel.value = settings.updateChannel;
   uiStyleRemoveBtn.hidden =
     !settings.uiStyle || !uiThemes.some((theme) => theme.id === settings.uiStyle);
-  updatePaletteSelection();
   updateAccentSelection();
   refreshSelects();
 }
@@ -2363,7 +2285,6 @@ function applyLocale() {
   updateCursorPos();
   runAnalysis();
   updateSettingsPageTitle();
-  renderPaletteGrid();
   renderAccentSwatches();
   renderUiThemeOptions();
   renderSymbols();
