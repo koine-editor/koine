@@ -336,7 +336,7 @@ pub fn validate_update_url(url: &str) -> Result<(), String> {
     Err("update manifest URL must use HTTPS (loopback HTTP is allowed for development)".into())
 }
 
-const CAPABILITIES: &[&str] = &["build", "settings.own", "language"];
+const CAPABILITIES: &[&str] = &["build", "settings.own", "language", "synctex"];
 
 pub fn validate_manifest(manifest: &ManifestFile) -> Result<(), String> {
     let meta = &manifest.plugin;
@@ -365,7 +365,7 @@ pub fn validate_manifest(manifest: &ManifestFile) -> Result<(), String> {
     for capability in &meta.capabilities {
         if !CAPABILITIES.contains(&capability.as_str()) {
             return Err(format!(
-                "plugin '{id}': unknown capability '{capability}' (known: build, settings.own, language)"
+                "plugin '{id}': unknown capability '{capability}' (known: build, settings.own, language, synctex)"
             ));
         }
     }

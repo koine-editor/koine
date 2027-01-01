@@ -576,6 +576,7 @@ let rootPath: string | null = null;
 let watchRunning = false;
 let watchPath: string | null = null;
 let watchArtifact: string | null = null;
+let watchSaveTimer: number | undefined;
 let recentFiles: string[] = loadRecentFiles();
 let plugins: PluginInfo[] = [];
 const pluginUpdateStates: Record<string, PluginUpdateState> = {};
@@ -650,6 +651,7 @@ function makeState(doc: string, path: string | null): EditorState {
           if (!suppressDirty) {
             setDirty(true);
             scheduleAnalysis();
+            if (watchRunning) scheduleWatchSave();
           }
         }
         if (update.selectionSet || update.docChanged) updateCursorPos();
@@ -678,6 +680,7 @@ function applyEditorLanguage() {
   view.dispatch({
     effects: languageCompartment.reconfigure(languageExtension(currentPath)),
   });
+  updateSyncButton();
   runAnalysis();
 }
 
@@ -687,6 +690,20 @@ darkQuery.addEventListener("change", () => {
     renderAccentSwatches();
   }
 });
+
+let viewerHasDoc = false;
+
+function syncSupported(): boolean {
+  const target = effectiveRoot() ?? currentPath;
+  const plugin = activePlugin(target);
+  return !!plugin && plugin.capabilities.includes("synctex");
+}
+
+function updateSyncButton() {
+  const supported = syncSupported();
+  syncForwardBtn.hidden = !supported;
+  syncForwardBtn.disabled = !supported || !viewerHasDoc;
+}
 
 const viewer = new PdfViewer(pdfPages, pdfPane, pdfEmpty);
 const presenter = new Presenter(presentCanvas, presentation, presentHud);
@@ -701,8 +718,9 @@ viewer.onChange = (state: PdfState) => {
   zoomInBtn.disabled = !state.hasDoc;
   fitWidthBtn.disabled = !state.hasDoc;
   presentBtn.disabled = !state.hasDoc;
-  syncForwardBtn.disabled = !state.hasDoc;
   reloadPdfBtn.disabled = !state.hasDoc;
+  viewerHasDoc = state.hasDoc;
+  updateSyncButton();
 };
 viewer.clear();
 
@@ -2072,6 +2090,7 @@ function updateTitle() {
     (rootPath !== null && root === rootPath) ||
     (magic !== null && magic !== currentPath && root === magic);
   docRootBadge.hidden = !specialRoot || root !== currentPath;
+  updateSyncButton();
 }
 
 function setDirty(value: boolean) {
@@ -3010,7 +3029,23 @@ async function cancelBuild() {
   }
 }
 
+function scheduleWatchSave() {
+  window.clearTimeout(watchSaveTimer);
+  watchSaveTimer = window.setTimeout(() => {
+    void saveWatchedTabs();
+  }, 300);
+}
+
+async function saveWatchedTabs() {
+  if (!watchRunning) return;
+  for (const tab of docTabs) {
+    if (!tab.dirty) continue;
+    if (!(await saveTab(tab.path))) return;
+  }
+}
+
 async function stopWatch() {
+  window.clearTimeout(watchSaveTimer);
   if (!watchRunning) return;
   setStatus(t("status.stopping"));
   try {
@@ -3143,6 +3178,7 @@ async function build() {
 }
 
 async function forwardSync() {
+  if (!syncSupported()) return;
   if (!currentPath || !currentArtifact) {
     setStatus(t("status.synctexUnavailable"));
     return;
@@ -3169,6 +3205,7 @@ async function forwardSync() {
 }
 
 async function inverseSync(clientX: number, clientY: number) {
+  if (!syncSupported()) return;
   if (!currentArtifact) {
     setStatus(t("status.synctexUnavailable"));
     return;
@@ -3415,6 +3452,7 @@ void listen<BuildLineEvent>("build-line", (event) => {
   buildRaw.textContent = liveLog;
 });
 void listen<WatchStateEvent>("watch-state", (event) => {
+  window.clearTimeout(watchSaveTimer);
   const state = event.payload;
   watchRunning = false;
   watchPath = null;

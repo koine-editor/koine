@@ -13,9 +13,9 @@ This is a runnable prototype. Language support comes entirely from `.knx` Lua pl
 - Plugin-supplied completion definitions (`completion = "completions.toml"` in the manifest) feed the CodeMirror completion popup
 - Outline extraction driven by plugin manifest rules (`=` for Typst, `\section` for TeX, `.SH` for Roff, `@entry` for BibTeX, `=` for AsciiDoc, ...), click to jump
 - Format toolbar: heading, bold, italic, code, math, list, link; insertion behavior comes from plugin `language` hooks
-- PDF preview toolbar: page navigation, page input, zoom, fit width, reload, forward SyncTeX search (`Ctrl+click` on a PDF page for inverse search)
+- PDF preview toolbar: page navigation, page input, zoom, fit width, reload, forward SyncTeX search (`Ctrl+click` on a PDF page for inverse search); shown only for plugins declaring the `synctex` capability
 - Build diagnostics: streaming output, cancellable process groups, timeout, LaTeX `.log` diagnostics (errors/warnings/badbox) with click-to-jump and raw log toggle
-- Continuous mode: plugins can set `watch = true` (for example Typst `typst watch`); the watch process streams output, stops on document switch/cancel, and a generic artifact watcher refreshes the preview automatically when the output file changes
+- Continuous mode: plugins can set `watch = true` (for example Typst `typst watch`); the watch process streams output, dirty documents auto-save after a short debounce so the watcher rebuilds, stops on document switch/cancel, and a generic artifact watcher refreshes the preview automatically when the output file changes
 - Multi-document tabs with a Setzer-style document switcher dropdown, root document selection (`Set one Document as Root` / magic `% !TEX root = ...`), and recent files in the Open menu
 - Stats tab and status bar: line/word/character counts, cursor position, build state
 - Edit / Split / Preview view modes; `F2` toggles sidebar, `F3` opens symbols
