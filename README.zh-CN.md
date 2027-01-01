@@ -35,8 +35,8 @@
 ## 获取 Koine
 
 测试版本通过 [GitHub Releases](https://github.com/koine-editor/koine/releases)
-的 unstable 通道发布，首个版本为 `v0.1.0-unstable`。可在发布页下载对应平台
-安装包，或按下面的步骤从源码构建。
+的 unstable 通道发布，当前最新测试版本为 `v0.2.0-unstable`。可在发布页下载
+对应平台安装包，或按下面的步骤从源码构建。
 
 ## Koine 是什么
 

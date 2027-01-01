@@ -35,8 +35,8 @@
 ## Get Koine
 
 Test builds are published on [GitHub Releases](https://github.com/koine-editor/koine/releases)
-on the unstable channel. The first release is `v0.1.0-unstable`; download the
-package for your platform there, or build from source below.
+on the unstable channel. The latest test release is `v0.2.0-unstable`; download
+the package for your platform there, or build from source below.
 
 ## What Koine is
 
