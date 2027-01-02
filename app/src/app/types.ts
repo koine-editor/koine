@@ -128,6 +128,8 @@ export interface PluginInfo {
   signature: "verified" | "unknown" | "unsigned";
   keyId: string | null;
   trusted: boolean;
+  apiSupported: boolean;
+  hostApi: string;
   extensions: string[];
   syntax: PluginSyntax;
   capabilities: string[];

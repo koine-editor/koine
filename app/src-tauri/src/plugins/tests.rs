@@ -67,6 +67,54 @@ mod tests {
     }
 
     #[test]
+    fn incompatible_api_manifest_stays_visible_with_error() {
+        let _env = TEST_ENV_LOCK.lock().unwrap();
+        let root = std::env::temp_dir().join(format!(
+            "koine-plugin-incompatible-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let _ = fs::remove_dir_all(&root);
+        let dir = root.join("dev/future");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("main.lua"), "-- future\n").unwrap();
+        fs::write(
+            dir.join("plugin.toml"),
+            "[plugin]\nid = \"future\"\nname = \"Future\"\nversion = \"1.0.0\"\napi = \"v9.0\"\nentry = \"main.lua\"\n",
+        )
+        .unwrap();
+        let previous_config = std::env::var_os("XDG_CONFIG_HOME");
+        let previous_plugins = std::env::var_os("KOINE_PLUGINS_DIR");
+        std::env::set_var("XDG_CONFIG_HOME", root.join("config"));
+        std::env::set_var("KOINE_PLUGINS_DIR", root.join("dev"));
+        let entries = load_entries();
+        let entry = entries
+            .iter()
+            .find(|entry| entry.manifest.plugin.id == "future")
+            .unwrap();
+        assert!(!entry.api_supported);
+        assert!(!entry.enabled);
+        assert!(!entry.loaded);
+        assert_eq!(entry.manifest.plugin.name, "Future");
+        assert_eq!(entry.manifest.plugin.version, "1.0.0");
+        let error = entry.load_error.as_deref().unwrap();
+        assert!(error.contains("requires API v9.0"));
+        assert!(error.contains("provides v1.1"));
+        match previous_config {
+            Some(value) => std::env::set_var("XDG_CONFIG_HOME", value),
+            None => std::env::remove_var("XDG_CONFIG_HOME"),
+        }
+        match previous_plugins {
+            Some(value) => std::env::set_var("KOINE_PLUGINS_DIR", value),
+            None => std::env::remove_var("KOINE_PLUGINS_DIR"),
+        }
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn install_trust_export_and_uninstall_signed_package() {
         let _env = TEST_ENV_LOCK.lock().unwrap();
         let root = std::env::temp_dir().join(format!(

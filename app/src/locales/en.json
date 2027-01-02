@@ -504,5 +504,8 @@
   "plugins.importedFiles": "Imported {count} file(s)",
   "plugins.buildGroup": "Build behavior",
   "plugins.browse": "Browse...",
-  "plugins.browseFile": "Choose file for {label}"
+  "plugins.browseFile": "Choose file for {label}",
+  "plugins.apiContactHint": "Please contact the plugin author.",
+  "plugins.apiStartup": "{count} plugin(s) did not start because their API version is incompatible. {hint}",
+  "plugins.apiUpdateHint": "Please check for a software update or contact the plugin author."
 }

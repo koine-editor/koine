@@ -12,6 +12,7 @@ import {
 } from "../src/syntax";
 import { accentForeground, clampFloat, clampNumber, isHexAccent, normalizeAccent, normalizePluginBuild, previewBg, settings } from "../src/app/settings";
 import { buildSettingsFor } from "../src/app/plugin-build";
+import { pluginApiHint, pluginApiHintFromError, pluginApiHintKey } from "../src/app/plugin-api";
 import { startupFile } from "../src/app/storage";
 import { shouldCollapseResize } from "../src/app/resize";
 
@@ -146,6 +147,14 @@ assert.equal(buildSettingsFor("demo").buildTimeout, 300);
 assert.equal(buildSettingsFor("demo").autoShowLog, "never");
 assert.equal(buildSettingsFor("other").buildTimeout, 180);
 settings.pluginBuild = {};
+assert.equal(pluginApiHint("v1.1", "v1.1"), null);
+assert.equal(pluginApiHint("v1.0", "v1.1"), null);
+assert.equal(pluginApiHint("v1.2", "v1.1"), "update");
+assert.equal(pluginApiHint("v2.0", "v1.1"), "update");
+assert.equal(pluginApiHint("v0.9", "v1.1"), "contact");
+assert.equal(pluginApiHintFromError("plugin 'x' requires API v2.0, but this host provides v1.1"), "update");
+assert.equal(pluginApiHintKey("update"), "plugins.apiUpdateHint");
+assert.equal(pluginApiHintKey("contact"), "plugins.apiContactHint");
 assert.equal(shouldCollapseResize(159, 160, true), true);
 assert.equal(shouldCollapseResize(160, 160, true), false);
 assert.equal(shouldCollapseResize(0, 80, true), true);

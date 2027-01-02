@@ -45,19 +45,20 @@ pub fn check_api(plugin_id: &str, plugin_api: &str) -> Result<ApiVersion, String
     let api = ApiVersion::parse(plugin_api)
         .map_err(|error| format!("plugin '{plugin_id}': {error}"))?;
     let host = ApiVersion::host();
-    if api.major != host.major {
+    if api.major != host.major || api.minor > host.minor {
         return Err(format!(
-            "plugin '{plugin_id}' targets API {} but this app supports {}; please contact the plugin author",
-            plugin_api, HOST_API
-        ));
-    }
-    if api.minor > host.minor {
-        return Err(format!(
-            "plugin '{plugin_id}' requires API {} but this app supports {}; please update Koine or contact the plugin author",
-            plugin_api, HOST_API
+            "plugin '{plugin_id}' requires API {plugin_api}, but this host provides {HOST_API}"
         ));
     }
     Ok(api)
+}
+
+pub fn peek_plugin_meta(text: &str) -> Option<PluginMeta> {
+    #[derive(Deserialize)]
+    struct Partial {
+        plugin: PluginMeta,
+    }
+    toml::from_str::<Partial>(text).ok().map(|parsed| parsed.plugin)
 }
 
 fn default_version() -> String {

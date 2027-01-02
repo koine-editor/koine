@@ -69,6 +69,8 @@ pub struct PluginInfo {
     pub signature: String,
     pub key_id: Option<String>,
     pub trusted: bool,
+    pub api_supported: bool,
+    pub host_api: String,
     pub extensions: Vec<String>,
     pub syntax: SyntaxInfo,
     pub capabilities: Vec<String>,
@@ -122,6 +124,7 @@ struct PluginEntry {
     trusted: bool,
     loaded: bool,
     load_error: Option<String>,
+    api_supported: bool,
     runtime: Option<Arc<Mutex<PluginRuntime>>>,
     panels: Vec<PanelDescriptor>,
     has_build: bool,
@@ -277,6 +280,7 @@ fn placeholder_entry(dir: &Path, source: &'static str, error: String) -> PluginE
         trusted: false,
         loaded: false,
         load_error: Some(error),
+        api_supported: true,
         runtime: None,
         panels: Vec::new(),
         has_build: false,
@@ -309,7 +313,14 @@ fn load_entry(
     };
     let manifest = match parse_manifest_text(&text) {
         Ok(manifest) => manifest,
-        Err(error) => return placeholder_entry(dir, source, error),
+        Err(error) => {
+            let mut entry = placeholder_entry(dir, source, error);
+            if let Some(meta) = crate::plugin_package::peek_plugin_meta(&text) {
+                entry.api_supported = check_api(&meta.id, &meta.api).is_ok();
+                entry.manifest.plugin = meta;
+            }
+            return entry;
+        }
     };
     let completions = match load_completions(dir, &manifest) {
         Ok(items) => items,
@@ -360,6 +371,7 @@ fn load_entry(
         trusted,
         loaded: false,
         load_error: None,
+        api_supported: true,
         runtime: None,
         panels: Vec::new(),
         has_build: false,
@@ -487,6 +499,8 @@ fn info_from_entry(entry: &PluginEntry) -> PluginInfo {
         signature: entry.signature.clone(),
         key_id: entry.signer.as_ref().map(|info| info.key_id.clone()),
         trusted: entry.trusted,
+        api_supported: entry.api_supported,
+        host_api: crate::plugin_package::HOST_API.to_string(),
         extensions: entry.manifest.plugin.extensions.clone(),
         syntax: entry.syntax.clone(),
         capabilities: entry.manifest.plugin.capabilities.clone(),

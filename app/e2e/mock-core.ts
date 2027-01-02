@@ -23,6 +23,8 @@ const plugin = {
   signature: "unknown",
   keyId: "e2e-key",
   trusted: false,
+  apiSupported: true,
+  hostApi: "v1.1",
   extensions: ["demo"],
   syntax: {
     completionTrigger: "@",
@@ -401,6 +403,8 @@ export async function invoke(cmd: string, args?: InvokeArgs): Promise<unknown> {
         signature: "verified",
         keyId: entry.keyId,
         trusted: Boolean(args?.trust),
+        apiSupported: true,
+        hostApi: "v1.1",
         extensions: entry.extensions,
         syntax: null,
         capabilities: ["language"],

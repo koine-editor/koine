@@ -21,6 +21,7 @@ import type { PluginInfo, TrustedKeyInfo } from "./types";
 import { applyPluginUpdate, exportPluginPackage, forgetTrustedKey, refreshPlugins, saveTrustRename, trustPlugin, uninstallPlugin } from "./plugins-actions";
 import { save } from "./docs";
 import { renderPluginSettingsView } from "./plugin-settings";
+import { pluginApiHint, pluginApiHintKey } from "./plugin-api";
 
 export function showPluginMessage(text: string, error = false) {
   pluginMessage.textContent = text;
@@ -170,6 +171,16 @@ export function renderPluginInstalled() {
       error.className = "plugin-error";
       error.textContent = t("plugins.loadError", { error: plugin.loadError });
       card.appendChild(error);
+    }
+    if (plugin.apiSupported === false) {
+      card.classList.add("incompatible");
+      const hintKey = pluginApiHintKey(pluginApiHint(plugin.api, plugin.hostApi));
+      if (hintKey) {
+        const hint = document.createElement("div");
+        hint.className = "plugin-error";
+        hint.textContent = t(hintKey);
+        card.appendChild(hint);
+      }
     }
 
     const updateState = state.pluginUpdateStates[plugin.id];

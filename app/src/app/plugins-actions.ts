@@ -25,6 +25,30 @@ import { save } from "./docs";
 import { renderProfileOptions, updateProfileChip } from "./profile";
 import { renderSymbols } from "./sidebar";
 import { refreshPluginPanels } from "./plugin-panel";
+import { pluginApiHint, pluginApiHintFromError, pluginApiHintKey } from "./plugin-api";
+
+let announcedIncompatible = "";
+
+function apiHintSuffix(error: unknown): string {
+  const fallback = state.plugins.find((plugin) => plugin.hostApi)?.hostApi ?? "";
+  const key = pluginApiHintKey(pluginApiHintFromError(error, fallback));
+  return key ? `\n${t(key)}` : "";
+}
+
+function notifyIncompatiblePlugins() {
+  const incompatible = state.plugins.filter((plugin) => plugin.apiSupported === false);
+  const key = incompatible.map((plugin) => `${plugin.id}@${plugin.api}`).join(",");
+  if (!incompatible.length) {
+    announcedIncompatible = "";
+    return;
+  }
+  if (key === announcedIncompatible) return;
+  announcedIncompatible = key;
+  const hintKey = incompatible.some((plugin) => pluginApiHint(plugin.api, plugin.hostApi) === "update")
+    ? "plugins.apiUpdateHint"
+    : "plugins.apiContactHint";
+  setStatus(t("plugins.apiStartup", { count: incompatible.length, hint: t(hintKey) }));
+}
 
 export async function refreshPlugins(render = true, panels = true) {
   try {
@@ -32,6 +56,7 @@ export async function refreshPlugins(render = true, panels = true) {
   } catch {
     state.plugins = [];
   }
+  notifyIncompatiblePlugins();
   renderProfileOptions();
   updateProfileChip();
   if (state.currentPath) applyEditorLanguage();
@@ -66,7 +91,7 @@ export async function importPluginPackage() {
   } catch (e) {
     state.pluginImporting = false;
     updatePluginTabState();
-    showPluginMessage(t("plugins.importFailed", { error: String(e) }), true);
+    showPluginMessage(t("plugins.importFailed", { error: String(e) }) + apiHintSuffix(e), true);
   }
 }
 
@@ -214,7 +239,7 @@ export async function applyPluginUpdate(plugin: PluginInfo) {
     setStatus(message);
   } catch (e) {
     state.pluginUpdateStates[plugin.id] = { status: "error", error: String(e) };
-    showPluginMessage(t("plugins.updateFailed", { error: String(e) }), true);
+    showPluginMessage(t("plugins.updateFailed", { error: String(e) }) + apiHintSuffix(e), true);
     if (!settingsBackdrop.hidden && state.settingsPage === "plugins") renderPluginPage();
   }
 }

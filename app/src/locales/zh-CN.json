@@ -504,5 +504,8 @@
   "plugins.importedFiles": "已导入 {count} 个文件",
   "plugins.buildGroup": "构建行为",
   "plugins.browse": "浏览…",
-  "plugins.browseFile": "为 {label} 选择文件"
+  "plugins.browseFile": "为 {label} 选择文件",
+  "plugins.apiContactHint": "请联系插件作者。",
+  "plugins.apiStartup": "有 {count} 个插件因 API 版本不兼容而未启动。{hint}",
+  "plugins.apiUpdateHint": "请检查软件更新或联系插件作者。"
 }
