@@ -14,7 +14,7 @@ import { enhanceSelects, refreshSelects, resetSelect } from "../selects";
 import { applyTranslations, setLocale, t, type Locale } from "../i18n";
 import { ABOUT_LICENSE, CREDIT_GROUPS } from "../about";
 import { completionResult, syntaxExtension, type PluginSyntax } from "../syntax";
-import { $, aboutVersion, buildBtn, buildCloseBtn, buildPanel, buildRaw, buildResizer, docRootChoices, docRootSet, docRootUnset, docTabButton, docTabNew, docTabPopup, editorPane, fitWidthBtn, menuNew, menuOpen, menuSave, newFileBtn, openBtn, openPopup, openSettingsBtn, pageInput, pageNext, pagePrev, pdfPages, pluginCheckUpdatesBtn, pluginImportBtn, pluginOpenFolderBtn, pluginSettingsBackBtn, pluginTabButtons, pluginUpdateAllBtn, presentBtn, presentation, previewPane, profileChip, profileMenu, reloadPdfBtn, saveBtn, settingAutoBuild, settingAutoShowLog, settingBuildTimeout, settingCursorWidth, settingFontFamily, settingFontSize, settingHighlightLine, settingLineHeight, settingLineWrap, settingLocale, settingPdfBg, settingPdfZoom, settingShowLineNumbers, settingStartup, settingTabSize, settingTheme, settingUiFont, settingUiFontSize, settingUiStyle, settingUpdateChannel, settingDownloadRules, settingsBackdrop, settingsCloseBtn, settingsDoneBtn, settingsNav, settingsResetBtn, settingsSearch, sidebar, sidebarResizer, splitResizer, syncForwardBtn, toggleBuildPanelBtn, toggleRawBtn, toggleSidebarBtn, toggleSymbolsBtn, uiStyleFolderBtn, uiStyleImportBtn, uiStyleRemoveBtn, updateCancelBtn, updateCheckBtn, updateCurrent, updateInstallBtn, updateReleaseBtn, welcomeOpenBtn, workspace, zoomInBtn, zoomOutBtn } from "./dom";
+import { $, aboutVersion, buildBtn, buildCloseBtn, buildPanel, buildRaw, buildResizer, docRootChoices, docRootSet, docRootUnset, docTabButton, docTabNew, docTabPopup, editorPane, fitWidthBtn, menuNew, menuOpen, menuSave, newFileBtn, openBtn, openPopup, openSettingsBtn, pageInput, pageNext, pagePrev, pdfPages, pluginCheckUpdatesBtn, pluginImportBtn, pluginOpenFolderBtn, pluginSettingsBackBtn, pluginTabButtons, pluginUpdateAllBtn, presentBtn, presentation, previewPane, profileChip, profileMenu, reloadPdfBtn, saveBtn, settingCursorWidth, settingFontFamily, settingFontSize, settingHighlightLine, settingLineHeight, settingLineWrap, settingLocale, settingPdfBg, settingPdfZoom, settingShowLineNumbers, settingStartup, settingTabSize, settingTheme, settingUiFont, settingUiFontSize, settingUiStyle, settingUpdateChannel, settingDownloadRules, settingsBackdrop, settingsCloseBtn, settingsDoneBtn, settingsNav, settingsResetBtn, settingsSearch, sidebar, sidebarResizer, splitResizer, syncForwardBtn, toggleBuildPanelBtn, toggleRawBtn, toggleSidebarBtn, toggleSymbolsBtn, uiStyleFolderBtn, uiStyleImportBtn, uiStyleRemoveBtn, updateCancelBtn, updateCheckBtn, updateCurrent, updateInstallBtn, updateReleaseBtn, welcomeOpenBtn, workspace, zoomInBtn, zoomOutBtn } from "./dom";
 import { DEFAULT_SETTINGS, persistSettings, settings } from "./settings";
 import { startupFile } from "./storage";
 import { state } from "./state";
@@ -433,9 +433,6 @@ export function initApp(): void {
     settingHighlightLine,
     settingPdfZoom,
     settingPdfBg,
-    settingAutoBuild,
-    settingBuildTimeout,
-    settingAutoShowLog,
     settingUpdateChannel,
     settingDownloadRules,
   ]) {

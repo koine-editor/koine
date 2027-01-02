@@ -32,7 +32,8 @@ import { view } from "./editor";
 import { syncSupported, viewer } from "./viewer";
 import { baseName, effectiveRoot, openPath, saveTab } from "./docs";
 import { setPreviews } from "./previews";
-import { profileOverride } from "./profile";
+import { autoPlugin, profileOverride } from "./profile";
+import { buildSettingsFor } from "./plugin-build";
 import { goToLine, renderLog, setRawVisible, severityKind, showBuildPanel } from "./sidebar";
 
 export async function cancelBuild() {
@@ -76,7 +77,9 @@ export async function build() {
   for (const tab of state.docTabs) {
     if (tab.dirty && !(await saveTab(tab.path))) return;
   }
-  const showLog = settings.autoShowLog;
+  const pluginId = profileOverride(target) ?? autoPlugin(target);
+  const buildSettings = buildSettingsFor(pluginId);
+  const showLog = buildSettings.autoShowLog;
   const startedAt = performance.now();
   state.buildRunning = true;
   state.liveLog = "";
@@ -93,7 +96,7 @@ export async function build() {
   try {
     const res = await invoke<BuildResult>("build", {
       path: target,
-      timeoutSecs: settings.buildTimeout,
+      timeoutSecs: buildSettings.buildTimeout,
       profileId: profileOverride(target),
     });
     if (res.watching) {

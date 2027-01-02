@@ -294,6 +294,7 @@ fn official_ai_plugin_proposes_and_applies_changes() {
 
 #[test]
 fn plugin_lua_translates_with_declared_language_pack() {
+    let _guard = crate::plugin_i18n::LOCALE_TEST_LOCK.lock().unwrap();
     let root = std::env::temp_dir().join(format!("koine-i18n-lua-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     fs::create_dir_all(root.join("lang")).unwrap();

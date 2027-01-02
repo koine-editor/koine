@@ -497,5 +497,6 @@
   "settings.docColorTag": "\u6807\u7b7e",
   "plugins.openDirectory": "\u6253\u5f00\u6587\u4ef6\u5939",
   "plugins.importFiles": "\u5bfc\u5165 {extensions}...",
-  "plugins.importedFiles": "\u5df2\u5bfc\u5165 {count} \u4e2a\u6587\u4ef6"
+  "plugins.importedFiles": "\u5df2\u5bfc\u5165 {count} \u4e2a\u6587\u4ef6",
+  "plugins.buildGroup": "\u6784\u5efa\u884c\u4e3a"
 }

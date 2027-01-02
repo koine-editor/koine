@@ -111,7 +111,7 @@ export async function testPluginPanel(client, waitFor) {
   await waitFor(
     client,
     "plugin settings groups and disabled row",
-    `Array.from(document.querySelectorAll("#plugin-settings-form .plugin-settings-group")).map((el) => el.textContent).join(",") === "General,Options"
+    `Array.from(document.querySelectorAll("#plugin-settings-form .plugin-settings-group")).map((el) => el.textContent).join(",") === "General,Options,Build behavior"
       && document.querySelector("#plugin-settings-form .setting-row.disabled input[type=text]")?.disabled === true
       && document.querySelector("#plugin-settings-form .plugin-dir-path")?.textContent === "/tmp/koine/macros/demo"`,
   );
@@ -121,6 +121,25 @@ export async function testPluginPanel(client, waitFor) {
     "plugin setting toggle enables dependent row",
     `document.querySelector("#plugin-settings-form .setting-row.disabled") === null
       && document.querySelector("#plugin-settings-form input[type=text]")?.disabled === false`,
+  );
+  await evaluate(`(() => {
+    const rows = Array.from(document.querySelectorAll("#plugin-settings-form .setting-row"));
+    const auto = rows[rows.length - 3].querySelector("input.switch");
+    auto.click();
+    const timeout = rows[rows.length - 2].querySelector("input[type=number]");
+    timeout.value = "240";
+    timeout.dispatchEvent(new Event("change", { bubbles: true }));
+    const log = rows[rows.length - 1].querySelector("select");
+    log.value = "problems";
+    log.dispatchEvent(new Event("change", { bubbles: true }));
+  })()`);
+  await waitFor(
+    client,
+    "per-plugin build settings persist",
+    `(() => {
+      const prefs = JSON.parse(localStorage.getItem("koine.settings") || "{}").pluginBuild?.demo;
+      return prefs?.autoBuildOnSave === true && prefs?.buildTimeout === 240 && prefs?.autoShowLog === "problems";
+    })()`,
   );
   const radii = await evaluate(`(() => ({
     dialog: getComputedStyle(document.querySelector("#settings-dialog")).borderRadius,

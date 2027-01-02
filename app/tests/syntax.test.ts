@@ -10,7 +10,8 @@ import {
   openEnvironments,
   syntaxExtension,
 } from "../src/syntax";
-import { accentForeground, clampFloat, clampNumber, isHexAccent, normalizeAccent, settings } from "../src/app/settings";
+import { accentForeground, clampFloat, clampNumber, isHexAccent, normalizeAccent, normalizePluginBuild, settings } from "../src/app/settings";
+import { buildSettingsFor } from "../src/app/plugin-build";
 import { startupFile } from "../src/app/storage";
 import { shouldCollapseResize } from "../src/app/resize";
 
@@ -131,6 +132,14 @@ assert.equal(settings.downloadRules, "");
 assert.equal(settings.documentTheme, "latex-code");
 assert.equal(settings.documentThemeCustom.light.keyword, "");
 assert.equal(settings.documentThemeCustom.fontFamily, "");
+assert.deepEqual(settings.pluginBuild, {});
+assert.deepEqual(normalizePluginBuild({ demo: { buildTimeout: 999, autoShowLog: "problems", autoBuildOnSave: true }, "../bad": { buildTimeout: 10 } }), { demo: { autoBuildOnSave: true, autoShowLog: "problems", buildTimeout: 999 } });
+assert.equal(buildSettingsFor("demo").buildTimeout, 180);
+settings.pluginBuild = { demo: { buildTimeout: 300, autoShowLog: "never" } };
+assert.equal(buildSettingsFor("demo").buildTimeout, 300);
+assert.equal(buildSettingsFor("demo").autoShowLog, "never");
+assert.equal(buildSettingsFor("other").buildTimeout, 180);
+settings.pluginBuild = {};
 assert.equal(shouldCollapseResize(159, 160, true), true);
 assert.equal(shouldCollapseResize(160, 160, true), false);
 assert.equal(shouldCollapseResize(0, 80, true), true);

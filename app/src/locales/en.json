@@ -497,5 +497,6 @@
   "settings.docColorTag": "Tag",
   "plugins.openDirectory": "Open folder",
   "plugins.importFiles": "Import {extensions}...",
-  "plugins.importedFiles": "Imported {count} file(s)"
+  "plugins.importedFiles": "Imported {count} file(s)",
+  "plugins.buildGroup": "Build behavior"
 }

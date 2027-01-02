@@ -14,7 +14,7 @@ import { enhanceSelects, refreshSelects, resetSelect } from "../selects";
 import { applyTranslations, resolveLocale, setLocale, t, type LocaleSetting } from "../i18n";
 import { ABOUT_LICENSE, CREDIT_GROUPS } from "../about";
 import { completionResult, syntaxExtension, type PluginSyntax } from "../syntax";
-import { $, aboutUpdate, buildSummary, settingAutoBuild, settingAutoShowLog, settingBuildTimeout, settingCursorWidth, settingFontFamily, settingFontSize, settingHighlightLine, settingLineHeight, settingLineWrap, settingLocale, settingPdfBg, settingPdfZoom, settingShowLineNumbers, settingStartup, settingTabSize, settingTheme, settingUiFont, settingUiFontSize, settingUiStyle, settingUpdateChannel, settingDownloadRules, settingsBackdrop, settingsCloseBtn, settingsEmpty, settingsNav, settingsPageTitle, settingsPages, settingsSearch, uiStyleRemoveBtn } from "./dom";
+import { $, aboutUpdate, buildSummary, settingCursorWidth, settingFontFamily, settingFontSize, settingHighlightLine, settingLineHeight, settingLineWrap, settingLocale, settingPdfBg, settingPdfZoom, settingShowLineNumbers, settingStartup, settingTabSize, settingTheme, settingUiFont, settingUiFontSize, settingUiStyle, settingUpdateChannel, settingDownloadRules, settingsBackdrop, settingsCloseBtn, settingsEmpty, settingsNav, settingsPageTitle, settingsPages, settingsSearch, uiStyleRemoveBtn } from "./dom";
 import { DEFAULT_SETTINGS, clampFloat, clampNumber, persistSettings, settings } from "./settings";
 import { state } from "./state";
 import type { AutoShowLog, PdfBg } from "./types";
@@ -33,7 +33,6 @@ export const SETTINGS_PAGE_TITLES: Record<string, string> = {
   appearance: "settings.appearance",
   editor: "settings.groupEditor",
   preview: "settings.preview",
-  build: "settings.groupBuild",
   network: "settings.network",
   plugins: "settings.plugins",
   developer: "settings.developer",
@@ -148,9 +147,6 @@ export function syncSettingsControls() {
   settingHighlightLine.checked = settings.highlightCurrentLine;
   settingPdfZoom.value = String(settings.pdfZoom);
   settingPdfBg.value = settings.pdfBackground;
-  settingAutoBuild.checked = settings.autoBuildOnSave;
-  settingBuildTimeout.value = String(settings.buildTimeout);
-  settingAutoShowLog.value = settings.autoShowLog;
   settingUpdateChannel.value = settings.updateChannel;
   settingDownloadRules.value = settings.downloadRules;
   uiStyleRemoveBtn.hidden =
@@ -211,23 +207,11 @@ export function updateSettingsFromControls() {
       ? settingPdfBg.value
       : "theme"
   ) as PdfBg;
-  settings.autoShowLog = (
-    ["always", "problems", "never"].includes(settingAutoShowLog.value)
-      ? settingAutoShowLog.value
-      : "always"
-  ) as AutoShowLog;
-  settings.autoBuildOnSave = settingAutoBuild.checked;
   const nextUpdateChannel: "stable" | "unstable" =
     settingUpdateChannel.value === "unstable" ? "unstable" : "stable";
   const updateChannelChanged = nextUpdateChannel !== settings.updateChannel;
   settings.updateChannel = nextUpdateChannel;
   settings.downloadRules = settingDownloadRules.value.slice(0, 16000);
-  settings.buildTimeout = clampNumber(
-    settingBuildTimeout.value,
-    10,
-    3600,
-    DEFAULT_SETTINGS.buildTimeout,
-  );
   persistSettings();
   applyVisualSettings();
   if (localeChanged) applyLocale();

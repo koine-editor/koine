@@ -218,6 +218,12 @@ export interface DocumentThemeCustom {
   light: DocThemeColors;
   dark: DocThemeColors;
 }
+export interface PluginBuildSettings {
+  autoBuildOnSave: boolean;
+  buildTimeout: number;
+  autoShowLog: AutoShowLog;
+}
+export type PluginBuildOverrides = Partial<PluginBuildSettings>;
 export type StartupAction = "none" | "last";
 export type AutoShowLog = "always" | "problems" | "never";
 export type PdfBg = "theme" | "dark" | "black" | "light" | "white";
@@ -244,6 +250,7 @@ export interface Settings {
   autoShowLog: AutoShowLog;
   autoBuildOnSave: boolean;
   buildTimeout: number;
+  pluginBuild: Record<string, PluginBuildOverrides>;
   updateChannel: "stable" | "unstable";
   downloadRules: string;
   sidebarWidth: number;

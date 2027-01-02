@@ -4,6 +4,8 @@ use std::path::Path;
 use std::sync::{Mutex, OnceLock};
 
 static ACTIVE_LOCALE: OnceLock<Mutex<String>> = OnceLock::new();
+#[cfg(test)]
+pub(crate) static LOCALE_TEST_LOCK: Mutex<()> = Mutex::new(());
 
 fn locale_lock() -> &'static Mutex<String> {
     ACTIVE_LOCALE.get_or_init(|| Mutex::new("en".to_string()))
@@ -96,8 +98,6 @@ pub fn lookup_reserved(
 mod tests {
     use super::*;
 
-    static LOCK: Mutex<()> = Mutex::new(());
-
     #[test]
     fn validates_locale_declarations() {
         assert!(valid_langs(&[]));
@@ -108,7 +108,7 @@ mod tests {
 
     #[test]
     fn loads_packs_and_falls_back_to_source() {
-        let _guard = LOCK.lock().unwrap();
+        let _guard = LOCALE_TEST_LOCK.lock().unwrap();
         let root = std::env::temp_dir().join(format!("koine-i18n-{}", std::process::id()));
         let lang_dir = root.join("lang");
         let _ = fs::remove_dir_all(&root);

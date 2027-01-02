@@ -49,7 +49,7 @@ const plugin = {
     lineComment: "%",
   },
   capabilities: ["language"],
-  hooks: { build: false, format: false, symbol: false },
+  hooks: { build: true, format: false, symbol: false },
   outline: [{ pattern: "^=+\\s+(.+)$", level: 0, title_group: 1 }],
   related: [{ pattern: "^@include\\s+(\\S+)", target_group: 1, extension: "demo" }],
   settings: [

@@ -6,6 +6,7 @@ import { state } from "./state";
 import type { PluginInfo } from "./types";
 import { renderPluginPage, replacePlugin, setPluginMark, showPluginMessage } from "./plugins-render";
 import { setStatus } from "./ui";
+import { buildSettingsFor, updatePluginBuildSetting } from "./plugin-build";
 
 export function bindDebouncedText(
   input: HTMLInputElement | HTMLTextAreaElement,
@@ -129,6 +130,66 @@ export async function updatePluginSetting(
   }
 }
 
+function appendPluginBuildRows(pluginId: string) {
+  const prefs = buildSettingsFor(pluginId);
+  const heading = document.createElement("div");
+  heading.className = "plugin-settings-group";
+  heading.textContent = t("plugins.buildGroup");
+  pluginSettingsForm.appendChild(heading);
+
+  const autoRow = document.createElement("label");
+  autoRow.className = "setting-row";
+  autoRow.dataset.search = `${pluginId} ${t("settings.autoBuild")}`;
+  autoRow.appendChild(Object.assign(document.createElement("span"), { textContent: t("settings.autoBuild") }));
+  const autoInput = document.createElement("input");
+  autoInput.type = "checkbox";
+  autoInput.className = "switch";
+  autoInput.checked = prefs.autoBuildOnSave;
+  autoInput.addEventListener("change", () =>
+    updatePluginBuildSetting(pluginId, "autoBuildOnSave", autoInput.checked),
+  );
+  autoRow.appendChild(autoInput);
+  pluginSettingsForm.appendChild(autoRow);
+
+  const timeoutRow = document.createElement("label");
+  timeoutRow.className = "setting-row";
+  timeoutRow.dataset.search = `${pluginId} ${t("settings.buildTimeout")}`;
+  timeoutRow.appendChild(Object.assign(document.createElement("span"), { textContent: t("settings.buildTimeout") }));
+  const timeoutInput = document.createElement("input");
+  timeoutInput.type = "number";
+  timeoutInput.min = "10";
+  timeoutInput.max = "3600";
+  timeoutInput.step = "10";
+  timeoutInput.value = String(prefs.buildTimeout);
+  timeoutInput.addEventListener("change", () =>
+    updatePluginBuildSetting(pluginId, "buildTimeout", Number(timeoutInput.value)),
+  );
+  timeoutRow.appendChild(timeoutInput);
+  pluginSettingsForm.appendChild(timeoutRow);
+
+  const logRow = document.createElement("label");
+  logRow.className = "setting-row";
+  logRow.dataset.search = `${pluginId} ${t("settings.autoShowLog")}`;
+  logRow.appendChild(Object.assign(document.createElement("span"), { textContent: t("settings.autoShowLog") }));
+  const logSelect = document.createElement("select");
+  for (const [value, key] of [
+    ["always", "settings.logAlways"],
+    ["problems", "settings.logProblems"],
+    ["never", "settings.logNever"],
+  ] as const) {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = t(key);
+    logSelect.appendChild(option);
+  }
+  logSelect.value = prefs.autoShowLog;
+  logSelect.addEventListener("change", () =>
+    updatePluginBuildSetting(pluginId, "autoShowLog", logSelect.value as "always" | "problems" | "never"),
+  );
+  logRow.appendChild(logSelect);
+  pluginSettingsForm.appendChild(logRow);
+}
+
 export function renderPluginSettingsView() {
   const plugin = state.plugins.find((entry) => entry.id === state.pluginSettingsId);
   if (!plugin) {
@@ -140,7 +201,7 @@ export function renderPluginSettingsView() {
   pluginSettingsName.textContent = plugin.name;
   pluginSettingsVersion.textContent = plugin.version;
   pluginSettingsForm.replaceChildren();
-  if (plugin.settings.length === 0) {
+  if (plugin.settings.length === 0 && !plugin.hooks.build) {
     const note = document.createElement("div");
     note.className = "plugin-empty";
     note.textContent = t("plugins.noSettings");
@@ -253,6 +314,7 @@ export function renderPluginSettingsView() {
     }
     pluginSettingsForm.appendChild(row);
   }
+  if (plugin.hooks.build) appendPluginBuildRows(plugin.id);
   enhanceSelects(pluginSettingsForm);
   pluginSettingsForm.querySelectorAll<HTMLElement>(".setting-row.disabled").forEach((row) => {
     row.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | HTMLButtonElement>(

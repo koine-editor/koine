@@ -1,4 +1,4 @@
-import type { DocThemeColors, DocumentThemeCustom, PdfBg, Settings } from "./types";
+import type { DocThemeColors, DocumentThemeCustom, PdfBg, PluginBuildOverrides, Settings } from "./types";
 
 export const HEX_ACCENT_RE = /^#[0-9a-fA-F]{6}$/;
 export function isHexAccent(value: string): boolean {
@@ -56,6 +56,24 @@ export function emptyDocThemeColors(): DocThemeColors {
 export function emptyDocumentThemeCustom(): DocumentThemeCustom {
   return { fontFamily: "", light: emptyDocThemeColors(), dark: emptyDocThemeColors() };
 }
+export function normalizePluginBuild(value: unknown): Record<string, PluginBuildOverrides> {
+  const out: Record<string, PluginBuildOverrides> = {};
+  if (!value || typeof value !== "object") return out;
+  for (const [id, raw] of Object.entries(value as Record<string, unknown>)) {
+    if (!/^[a-z0-9][a-z0-9._-]{0,63}$/.test(id) || !raw || typeof raw !== "object") continue;
+    const source = raw as Record<string, unknown>;
+    const entry: PluginBuildOverrides = {};
+    if (typeof source.autoBuildOnSave === "boolean") entry.autoBuildOnSave = source.autoBuildOnSave;
+    if (source.autoShowLog === "always" || source.autoShowLog === "problems" || source.autoShowLog === "never") {
+      entry.autoShowLog = source.autoShowLog;
+    }
+    if (source.buildTimeout !== undefined) {
+      entry.buildTimeout = clampNumber(source.buildTimeout, 10, 3600, 180);
+    }
+    if (Object.keys(entry).length > 0) out[id] = entry;
+  }
+  return out;
+}
 function normalizeDocThemeColors(value: unknown): DocThemeColors {
   const out = emptyDocThemeColors();
   if (!value || typeof value !== "object") return out;
@@ -95,6 +113,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoShowLog: "always",
   autoBuildOnSave: false,
   buildTimeout: 180,
+  pluginBuild: {},
   updateChannel: "unstable",
   downloadRules: "",
   sidebarWidth: 248,
@@ -186,6 +205,7 @@ export function loadSettings(): Settings {
           ? parsed.autoBuildOnSave
           : DEFAULT_SETTINGS.autoBuildOnSave,
       buildTimeout: clampNumber(parsed.buildTimeout, 10, 3600, DEFAULT_SETTINGS.buildTimeout),
+      pluginBuild: normalizePluginBuild(parsed.pluginBuild),
       updateChannel: parsed.updateChannel === "stable" ? "stable" : "unstable",
       downloadRules:
         typeof parsed.downloadRules === "string"

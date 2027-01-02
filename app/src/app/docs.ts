@@ -23,7 +23,8 @@ import { setBuildState, setStatus } from "./ui";
 import { makeState, view } from "./editor";
 import { updateSyncButton } from "./viewer";
 import { clearPreviews, setPreviews } from "./previews";
-import { profileOverride, updateProfileChip } from "./profile";
+import { autoPlugin, profileOverride, updateProfileChip } from "./profile";
+import { buildSettingsFor } from "./plugin-build";
 import { clearLog, runAnalysis, setDocumentOpen, updateCursorPos } from "./sidebar";
 import { build, stopWatch } from "./build";
 
@@ -249,7 +250,9 @@ export async function save(triggerAutoBuild = true): Promise<boolean> {
   if (!(await saveTab(state.currentPath))) return false;
   setStatus(t("status.saved"));
   runAnalysis();
-  if (triggerAutoBuild && settings.autoBuildOnSave && !state.buildRunning && !state.watchRunning) {
+  const target = effectiveRoot() ?? state.currentPath;
+  const pluginId = profileOverride(target) ?? autoPlugin(target);
+  if (triggerAutoBuild && buildSettingsFor(pluginId).autoBuildOnSave && !state.buildRunning && !state.watchRunning) {
     void build();
   }
   return true;
