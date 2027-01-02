@@ -23,6 +23,18 @@ export const PDF_BACKGROUNDS: Record<PdfBg, string | null> = {
   light: "#d7d7d3",
   white: "#eeeeea",
 };
+export const TEXT_PREVIEW_BACKGROUNDS: Record<PdfBg, { bg: string; fg: string } | null> = {
+  theme: null,
+  dark: { bg: "#1f1f1d", fg: "#e8e8e3" },
+  black: { bg: "#111111", fg: "#eeeeea" },
+  light: { bg: "#f5f5f2", fg: "#1d1d1b" },
+  white: { bg: "#ffffff", fg: "#111111" },
+};
+export function previewBg(value: unknown, fallback: PdfBg = "theme"): PdfBg {
+  return value === "theme" || value === "dark" || value === "black" || value === "light" || value === "white"
+    ? value
+    : fallback;
+}
 export const DOC_COLOR_KEYS: (keyof DocThemeColors)[] = [
   "background",
   "foreground",
@@ -55,6 +67,18 @@ export function emptyDocThemeColors(): DocThemeColors {
 }
 export function emptyDocumentThemeCustom(): DocumentThemeCustom {
   return { fontFamily: "", light: emptyDocThemeColors(), dark: emptyDocThemeColors() };
+}
+export const TOOL_COMMAND_RE = /^[A-Za-z0-9_.+-]{1,64}$/;
+export function normalizeToolPaths(value: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!value || typeof value !== "object") return out;
+  for (const [rawKey, rawValue] of Object.entries(value as Record<string, unknown>)) {
+    const key = rawKey.trim();
+    const path = typeof rawValue === "string" ? rawValue.trim() : "";
+    if (!TOOL_COMMAND_RE.test(key) || !path || path.length > 4096 || path.includes("\0")) continue;
+    out[key] = path;
+  }
+  return out;
 }
 export function normalizePluginBuild(value: unknown): Record<string, PluginBuildOverrides> {
   const out: Record<string, PluginBuildOverrides> = {};
@@ -110,10 +134,15 @@ export const DEFAULT_SETTINGS: Settings = {
   tabSize: 4,
   pdfZoom: 100,
   pdfBackground: "theme",
+  textZoom: 100,
+  textBackground: "theme",
+  htmlZoom: 100,
+  htmlBackground: "theme",
   autoShowLog: "always",
   autoBuildOnSave: false,
   buildTimeout: 180,
   pluginBuild: {},
+  toolPaths: {},
   updateChannel: "unstable",
   downloadRules: "",
   sidebarWidth: 248,
@@ -186,14 +215,11 @@ export function loadSettings(): Settings {
           : DEFAULT_SETTINGS.highlightCurrentLine,
       tabSize: clampNumber(parsed.tabSize, 2, 8, DEFAULT_SETTINGS.tabSize),
       pdfZoom: clampNumber(parsed.pdfZoom, 40, 400, DEFAULT_SETTINGS.pdfZoom),
-      pdfBackground:
-        parsed.pdfBackground === "dark" ||
-        parsed.pdfBackground === "black" ||
-        parsed.pdfBackground === "light" ||
-        parsed.pdfBackground === "white" ||
-        parsed.pdfBackground === "theme"
-          ? parsed.pdfBackground
-          : DEFAULT_SETTINGS.pdfBackground,
+      pdfBackground: previewBg(parsed.pdfBackground, DEFAULT_SETTINGS.pdfBackground),
+      textZoom: clampNumber(parsed.textZoom, 40, 400, DEFAULT_SETTINGS.textZoom),
+      textBackground: previewBg(parsed.textBackground, DEFAULT_SETTINGS.textBackground),
+      htmlZoom: clampNumber(parsed.htmlZoom, 40, 400, DEFAULT_SETTINGS.htmlZoom),
+      htmlBackground: previewBg(parsed.htmlBackground, DEFAULT_SETTINGS.htmlBackground),
       autoShowLog:
         parsed.autoShowLog === "always" ||
         parsed.autoShowLog === "problems" ||
@@ -206,6 +232,7 @@ export function loadSettings(): Settings {
           : DEFAULT_SETTINGS.autoBuildOnSave,
       buildTimeout: clampNumber(parsed.buildTimeout, 10, 3600, DEFAULT_SETTINGS.buildTimeout),
       pluginBuild: normalizePluginBuild(parsed.pluginBuild),
+      toolPaths: normalizeToolPaths(parsed.toolPaths),
       updateChannel: parsed.updateChannel === "stable" ? "stable" : "unstable",
       downloadRules:
         typeof parsed.downloadRules === "string"

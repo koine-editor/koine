@@ -151,10 +151,10 @@
   margin: 0;
   padding: 18px 20px;
   overflow: auto;
-  background: var(--doc-editor-bg, var(--editor-bg));
-  color: var(--doc-editor-fg, var(--fg));
-  font-family: "Koine CMU Typewriter", "CMU Typewriter Text", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.9231rem;
+  background: var(--text-preview-bg, var(--doc-editor-bg, var(--editor-bg)));
+  color: var(--text-preview-fg, var(--doc-editor-fg, var(--fg)));
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: calc(0.9231rem * var(--text-preview-zoom, 1));
   line-height: 1.55;
   tab-size: 4;
   white-space: pre;

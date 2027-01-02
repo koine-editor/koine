@@ -14,8 +14,8 @@ import { enhanceSelects, refreshSelects, resetSelect } from "../selects";
 import { applyTranslations, resolveLocale, setLocale, t, type LocaleSetting } from "../i18n";
 import { ABOUT_LICENSE, CREDIT_GROUPS } from "../about";
 import { completionResult, syntaxExtension, type PluginSyntax } from "../syntax";
-import { $, aboutUpdate, buildSummary, settingCursorWidth, settingFontFamily, settingFontSize, settingHighlightLine, settingLineHeight, settingLineWrap, settingLocale, settingPdfBg, settingPdfZoom, settingShowLineNumbers, settingStartup, settingTabSize, settingTheme, settingUiFont, settingUiFontSize, settingUiStyle, settingUpdateChannel, settingDownloadRules, settingsBackdrop, settingsCloseBtn, settingsEmpty, settingsNav, settingsPageTitle, settingsPages, settingsSearch, uiStyleRemoveBtn } from "./dom";
-import { DEFAULT_SETTINGS, clampFloat, clampNumber, persistSettings, settings } from "./settings";
+import { $, aboutUpdate, buildSummary, settingCursorWidth, settingFontFamily, settingFontSize, settingHighlightLine, settingLineHeight, settingLineWrap, settingLocale, settingPdfBg, settingPdfZoom, settingShowLineNumbers, settingStartup, settingTabSize, settingTheme, settingUiFont, settingUiFontSize, settingUiStyle, settingUpdateChannel, settingDownloadRules, settingTextZoom, settingTextBg, settingHtmlZoom, settingHtmlBg, settingsBackdrop, settingsCloseBtn, settingsEmpty, settingsNav, settingsPageTitle, settingsPages, settingsSearch, uiStyleRemoveBtn } from "./dom";
+import { DEFAULT_SETTINGS, clampFloat, clampNumber, persistSettings, previewBg, settings } from "./settings";
 import { state } from "./state";
 import type { AutoShowLog, PdfBg } from "./types";
 import { applyVisualSettings, renderAccentSwatches, updateAccentSelection } from "./layout";
@@ -147,6 +147,10 @@ export function syncSettingsControls() {
   settingHighlightLine.checked = settings.highlightCurrentLine;
   settingPdfZoom.value = String(settings.pdfZoom);
   settingPdfBg.value = settings.pdfBackground;
+  settingTextZoom.value = String(settings.textZoom);
+  settingTextBg.value = settings.textBackground;
+  settingHtmlZoom.value = String(settings.htmlZoom);
+  settingHtmlBg.value = settings.htmlBackground;
   settingUpdateChannel.value = settings.updateChannel;
   settingDownloadRules.value = settings.downloadRules;
   uiStyleRemoveBtn.hidden =
@@ -202,11 +206,11 @@ export function updateSettingsFromControls() {
   settings.showLineNumbers = settingShowLineNumbers.checked;
   settings.highlightCurrentLine = settingHighlightLine.checked;
   settings.pdfZoom = clampNumber(settingPdfZoom.value, 40, 400, DEFAULT_SETTINGS.pdfZoom);
-  settings.pdfBackground = (
-    ["theme", "dark", "black", "light", "white"].includes(settingPdfBg.value)
-      ? settingPdfBg.value
-      : "theme"
-  ) as PdfBg;
+  settings.pdfBackground = previewBg(settingPdfBg.value);
+  settings.textZoom = clampNumber(settingTextZoom.value, 40, 400, DEFAULT_SETTINGS.textZoom);
+  settings.textBackground = previewBg(settingTextBg.value);
+  settings.htmlZoom = clampNumber(settingHtmlZoom.value, 40, 400, DEFAULT_SETTINGS.htmlZoom);
+  settings.htmlBackground = previewBg(settingHtmlBg.value);
   const nextUpdateChannel: "stable" | "unstable" =
     settingUpdateChannel.value === "unstable" ? "unstable" : "stable";
   const updateChannelChanged = nextUpdateChannel !== settings.updateChannel;

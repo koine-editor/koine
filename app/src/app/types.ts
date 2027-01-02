@@ -247,10 +247,15 @@ export interface Settings {
   tabSize: number;
   pdfZoom: number;
   pdfBackground: PdfBg;
+  textZoom: number;
+  textBackground: PdfBg;
+  htmlZoom: number;
+  htmlBackground: PdfBg;
   autoShowLog: AutoShowLog;
   autoBuildOnSave: boolean;
   buildTimeout: number;
   pluginBuild: Record<string, PluginBuildOverrides>;
+  toolPaths: Record<string, string>;
   updateChannel: "stable" | "unstable";
   downloadRules: string;
   sidebarWidth: number;

@@ -134,6 +134,14 @@ fn official_tex_build_writes_pdf_beside_source_and_cleans_temp_files() {
     assert_eq!(spec.cmd.last().map(String::as_str), Some("{name}"));
     assert!(spec.rerun);
 
+    let mut lualatex = defaults.clone();
+    lualatex.insert("renderer".into(), SettingValue::Str("lualatex".into()));
+    let runtime = PluginRuntime::load(&manifest, &root, lualatex).unwrap();
+    let spec = runtime.call_build(&ctx).unwrap();
+    assert_eq!(spec.cmd[0], "lualatex");
+    assert_eq!(spec.log.as_deref(), Some("{dir}/{stem}.log"));
+    assert!(spec.rerun);
+
     let mut tectonic = defaults.clone();
     tectonic.insert("renderer".into(), SettingValue::Str("tectonic".into()));
     let runtime = PluginRuntime::load(&manifest, &root, tectonic).unwrap();
@@ -152,8 +160,43 @@ fn official_tex_build_writes_pdf_beside_source_and_cleans_temp_files() {
 
 
 #[test]
+fn official_roff_build_uses_macro_folder_and_extra_package() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../koine-plugins/plugins/roff");
+    if !root.is_dir() {
+        return;
+    }
+    let manifest = parse_manifest_text(&fs::read_to_string(root.join("plugin.toml")).unwrap()).unwrap();
+    let defaults: BTreeMap<String, SettingValue> = manifest
+        .settings
+        .iter()
+        .map(|decl| (decl.key.clone(), decl.default_value()))
+        .collect();
+    let ctx = BuildCtx {
+        file: "/tmp/doc.ms".into(),
+        name: "doc.ms".into(),
+        stem: "doc".into(),
+        dir: "/tmp".into(),
+        out: "/tmp/.koine".into(),
+    };
+    let runtime = PluginRuntime::load(&manifest, &root, defaults.clone()).unwrap();
+    let spec = runtime.call_build(&ctx).unwrap();
+    assert_eq!(spec.cmd[0], "groff");
+    assert_eq!(spec.cmd[1], "-Tpdf");
+    assert!(spec.cmd.contains(&"-M".to_string()));
+    assert!(spec.cmd.contains(&"{macro_dir}".to_string()));
+    assert!(spec.cmd.contains(&"-ms".to_string()));
+    let mut custom = defaults;
+    custom.insert("extra_macro".into(), SettingValue::Str("demo".into()));
+    let runtime = PluginRuntime::load(&manifest, &root, custom).unwrap();
+    let spec = runtime.call_build(&ctx).unwrap();
+    assert!(spec.cmd.contains(&"-mdemo".to_string()));
+}
+
+#[test]
 fn official_ai_plugin_loads_and_renders_panel() {
     let _guard = AI_TEST_LOCK.lock().unwrap();
+    let _locale = crate::plugin_i18n::LOCALE_TEST_LOCK.lock().unwrap();
+    crate::plugin_i18n::set_locale(Some("en"));
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../../koine-plugins/plugins/ai");
     if !root.is_dir() {
@@ -180,6 +223,10 @@ fn official_ai_plugin_loads_and_renders_panel() {
     assert!(rendered.contains("\"kind\":\"hero\""));
     assert!(rendered.contains("No API key yet"));
     assert!(rendered.contains("open_settings"));
+    crate::plugin_i18n::set_locale(Some("zh-CN"));
+    let localized = runtime.render_panel("chat").unwrap().to_string();
+    assert!(localized.contains("\u{672a}\u{586b}\u{5199} API \u{5bc6}\u{94a5}"));
+    crate::plugin_i18n::set_locale(Some("en"));
     let cleared = runtime
         .call_panel_command("chat", "clear", &serde_json::json!({}))
         .unwrap();
@@ -248,6 +295,8 @@ fn ai_stub_server(streaming: bool) -> (Arc<tiny_http::Server>, u16, thread::Join
 #[test]
 fn official_ai_plugin_proposes_and_applies_changes() {
     let _guard = AI_TEST_LOCK.lock().unwrap();
+    let _locale = crate::plugin_i18n::LOCALE_TEST_LOCK.lock().unwrap();
+    crate::plugin_i18n::set_locale(Some("en"));
     if !std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../../koine-plugins/plugins/ai")
         .is_dir()

@@ -150,6 +150,66 @@ export async function testPluginPanel(client, waitFor) {
   if (Object.values(radii).some((value) => value !== "0px")) {
     throw new Error(`settings surfaces keep hardcoded rounded corners: ${JSON.stringify(radii)}`);
   }
+  await click("#plugin-settings-back");
+  await waitFor(client, "plugin tabs restored", `document.querySelector("#plugin-tab-installed")?.hidden === false`);
+  await click('.plugin-tab[data-plugin-tab="tools"]');
+  await waitFor(
+    client,
+    "tool path rows",
+    `document.querySelectorAll("#plugin-tab-tools .tool-path-row").length === 3
+      && Array.from(document.querySelectorAll("#plugin-tab-tools .tool-path-status.found")).length === 1
+      && Array.from(document.querySelectorAll("#plugin-tab-tools .tool-path-status.missing")).length === 2`,
+  );
+  await evaluate(`(() => {
+    const row = Array.from(document.querySelectorAll("#plugin-tab-tools .tool-path-row")).find((el) => el.querySelector(".tool-path-command")?.textContent === "koine-missing-tool");
+    const input = row.querySelector(".tool-path-input");
+    input.value = "/opt/custom/koine-missing-tool";
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  })()`);
+  await waitFor(
+    client,
+    "custom tool path applies",
+    `(() => {
+      const row = Array.from(document.querySelectorAll("#plugin-tab-tools .tool-path-row")).find((el) => el.querySelector(".tool-path-command")?.textContent === "koine-missing-tool");
+      const stored = JSON.parse(localStorage.getItem("koine.settings") || "{}").toolPaths || {};
+      const calls = (window.__KOINE_E2E_CALLS__ || []).filter(([cmd]) => cmd === "set_tool_paths");
+      const last = calls.length ? calls[calls.length - 1][1]?.paths : null;
+      return row?.querySelector(".tool-path-status.found")?.textContent?.includes("custom 1.0")
+        && stored["koine-missing-tool"] === "/opt/custom/koine-missing-tool"
+        && last?.["koine-missing-tool"] === "/opt/custom/koine-missing-tool";
+    })()`,
+  );
+  await evaluate(`document.querySelector('#settings-nav button[data-page="preview"]').click()`);
+  await waitFor(
+    client,
+    "text and html preview options",
+    `document.querySelector('.settings-page[data-page="preview"]')?.hidden === false
+      && Boolean(document.querySelector("#setting-text-zoom") && document.querySelector("#setting-text-bg")
+        && document.querySelector("#setting-html-zoom") && document.querySelector("#setting-html-bg"))`,
+  );
+  await evaluate(`(() => {
+    const setValue = (selector, value, event = "change") => {
+      const input = document.querySelector(selector);
+      input.value = value;
+      input.dispatchEvent(new Event(event, { bubbles: true }));
+    };
+    setValue("#setting-text-zoom", "150");
+    setValue("#setting-text-bg", "dark");
+    setValue("#setting-html-zoom", "125");
+    setValue("#setting-html-bg", "black");
+  })()`);
+  await waitFor(
+    client,
+    "preview options persist and apply",
+    `(() => {
+      const stored = JSON.parse(localStorage.getItem("koine.settings") || "{}");
+      const root = getComputedStyle(document.documentElement);
+      return stored.textZoom === 150 && stored.textBackground === "dark"
+        && stored.htmlZoom === 125 && stored.htmlBackground === "black"
+        && root.getPropertyValue("--text-preview-zoom").trim() === "1.5"
+        && root.getPropertyValue("--text-preview-bg").trim() === "#1f1f1d";
+    })()`,
+  );
   await evaluate(`document.querySelector('#settings-nav button[data-page="appearance"]').click()`);
   await click("#settings-done");
   await waitFor(client, "settings closed after plugin settings", `document.querySelector("#settings-backdrop")?.hidden === true`);

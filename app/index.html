@@ -355,6 +355,10 @@
                       <option value="white" data-i18n="settings.pdfBgWhite">White</option>
                     </select>
                   </label>
+                  <label class="setting-row"><span data-i18n="settings.textZoom">Default text zoom</span><span class="setting-control"><input id="setting-text-zoom" type="number" min="40" max="400" step="5" /><span class="unit">%</span></span></label>
+                  <label class="setting-row"><span data-i18n="settings.textBackground">Text background</span><select id="setting-text-bg"><option value="theme" data-i18n="settings.pdfBgTheme">Follow theme</option><option value="dark" data-i18n="settings.pdfBgDark">Dark gray</option><option value="black" data-i18n="settings.pdfBgBlack">Black</option><option value="light" data-i18n="settings.pdfBgLight">Light gray</option><option value="white" data-i18n="settings.pdfBgWhite">White</option></select></label>
+                  <label class="setting-row"><span data-i18n="settings.htmlZoom">Default HTML zoom</span><span class="setting-control"><input id="setting-html-zoom" type="number" min="40" max="400" step="5" /><span class="unit">%</span></span></label>
+                  <label class="setting-row"><span data-i18n="settings.htmlBackground">HTML background</span><select id="setting-html-bg"><option value="theme" data-i18n="settings.pdfBgTheme">Follow theme</option><option value="dark" data-i18n="settings.pdfBgDark">Dark gray</option><option value="black" data-i18n="settings.pdfBgBlack">Black</option><option value="light" data-i18n="settings.pdfBgLight">Light gray</option><option value="white" data-i18n="settings.pdfBgWhite">White</option></select></label>
                 </div>
               </div>
 
@@ -371,6 +375,7 @@
                     <span id="plugin-update-count" class="plugin-tab-count" hidden></span>
                   </button>
                   <button type="button" class="plugin-tab" data-plugin-tab="trust" role="tab" data-i18n="plugins.tabTrust">Trust</button>
+                  <button type="button" class="plugin-tab" data-plugin-tab="tools" role="tab" data-i18n="plugins.tabTools">Tools</button>
                 </div>
                 <div id="plugin-message" class="plugin-message" hidden></div>
                 <div id="plugin-tab-installed" class="plugin-tab-page">
@@ -401,6 +406,7 @@
                   </div>
                   <div id="trusted-keys" class="plugin-trust-list"></div>
                 </div>
+                <div id="plugin-tab-tools" class="plugin-tab-page" hidden></div>
                 <section id="plugin-settings-view" class="plugin-settings-view" hidden>
                   <div class="plugin-settings-head">
                     <button type="button" id="plugin-settings-back" class="small-btn" data-i18n="plugins.back">Back</button>

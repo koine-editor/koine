@@ -3,7 +3,6 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
-use crate::build::child_path;
 
 #[derive(Debug, Serialize)]
 pub struct SynctexPoint {
@@ -50,9 +49,9 @@ pub(crate) fn synctex_forward(
     pdf: String,
 ) -> Result<Option<SynctexPoint>, String> {
     let input = format!("{}:{}:{}", line.max(1), column.unwrap_or(1).max(1), file);
-    let output = Command::new("synctex")
+    let output = Command::new(crate::tool_paths::program("synctex"))
         .args(["view", "-i", &input, "-o", &pdf])
-        .env("PATH", child_path())
+        .env("PATH", crate::tool_paths::path_env_current())
         .output()
         .map_err(|e| format!("failed to run synctex: {e}"))?;
     let text = String::from_utf8_lossy(&output.stdout);
@@ -86,9 +85,9 @@ pub(crate) fn synctex_forward(
 
 pub(crate) fn synctex_inverse(pdf: String, page: u32, x: f64, y: f64) -> Result<Option<SynctexLocation>, String> {
     let spec = format!("{page}:{x:.3}:{y:.3}:{pdf}");
-    let output = Command::new("synctex")
+    let output = Command::new(crate::tool_paths::program("synctex"))
         .args(["edit", "-o", &spec])
-        .env("PATH", child_path())
+        .env("PATH", crate::tool_paths::path_env_current())
         .output()
         .map_err(|e| format!("failed to run synctex: {e}"))?;
     let text = String::from_utf8_lossy(&output.stdout);

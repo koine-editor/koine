@@ -15,7 +15,7 @@ import { applyTranslations, setLocale, t, type Locale } from "../i18n";
 import { ABOUT_LICENSE, CREDIT_GROUPS } from "../about";
 import { completionResult, syntaxExtension, type PluginSyntax } from "../syntax";
 import { $, accentSwatches, editorPane, previewPane, settingFontSize, settingUiFontSize, sidebar, workspace } from "./dom";
-import { DEFAULT_SETTINGS, PDF_BACKGROUNDS, accentForeground, clampFloat, clampNumber, isHexAccent, normalizeAccent, persistSettings, settings } from "./settings";
+import { DEFAULT_SETTINGS, PDF_BACKGROUNDS, TEXT_PREVIEW_BACKGROUNDS, accentForeground, clampFloat, clampNumber, isHexAccent, normalizeAccent, persistSettings, settings } from "./settings";
 import { state } from "./state";
 import { setStatus } from "./ui";
 import { applyEditorExtensions, resolvedTheme } from "./editor";
@@ -221,6 +221,16 @@ export function applyVisualSettings() {
   const pdfBg = PDF_BACKGROUNDS[settings.pdfBackground];
   if (pdfBg) root.style.setProperty("--pdf-bg", pdfBg);
   else root.style.removeProperty("--pdf-bg");
+  const textBg = TEXT_PREVIEW_BACKGROUNDS[settings.textBackground];
+  if (textBg) {
+    root.style.setProperty("--text-preview-bg", textBg.bg);
+    root.style.setProperty("--text-preview-fg", textBg.fg);
+  } else {
+    root.style.removeProperty("--text-preview-bg");
+    root.style.removeProperty("--text-preview-fg");
+  }
+  root.style.setProperty("--text-preview-zoom", String(settings.textZoom / 100));
+  window.dispatchEvent(new Event("koine-preview-settings"));
   applyEditorExtensions();
   void viewer.applyDefaultZoom(settings.pdfZoom);
 }

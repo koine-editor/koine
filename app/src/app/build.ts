@@ -34,6 +34,7 @@ import { baseName, effectiveRoot, openPath, saveTab } from "./docs";
 import { setPreviews } from "./previews";
 import { autoPlugin, profileOverride } from "./profile";
 import { buildSettingsFor } from "./plugin-build";
+import { syncToolPaths } from "./tool-paths";
 import { goToLine, renderLog, setRawVisible, severityKind, showBuildPanel } from "./sidebar";
 
 export async function cancelBuild() {
@@ -94,6 +95,7 @@ export async function build() {
   setRawVisible(true);
   if (showLog === "always") showBuildPanel();
   try {
+    await syncToolPaths();
     const res = await invoke<BuildResult>("build", {
       path: target,
       timeoutSecs: buildSettings.buildTimeout,

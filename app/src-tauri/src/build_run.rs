@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use tauri::Emitter;
 
 use crate::build::{
-    active_build, apply_env_prepend, child_path, ensure_out_for_argv, expand, kill_group,
+    active_build, apply_env_prepend, ensure_out_for_argv, expand, kill_group,
     spawn_reader, terminate_group, BuildEvent, Ctx, Profile,
 };
 
@@ -36,13 +36,13 @@ pub(crate) fn run_command_pass(
             timed_out: false,
         });
     }
-    let mut command = Command::new(&argv[0]);
+    let mut command = Command::new(crate::tool_paths::program(&argv[0]));
     command
         .args(&argv[1..])
         .current_dir(&ctx.dir);
     apply_env_prepend(&mut command, profile, ctx);
     command
-        .env("PATH", child_path())
+        .env("PATH", crate::tool_paths::path_env_current())
         .stdin(Stdio::null())
         .stderr(Stdio::piped());
 

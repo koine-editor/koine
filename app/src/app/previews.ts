@@ -8,6 +8,7 @@ import {
   textPreview,
 } from "./dom";
 import { state } from "./state";
+import { settings } from "./settings";
 import type { PreviewOutput } from "./types";
 import { setStatus } from "./ui";
 import { t } from "../i18n";
@@ -74,6 +75,23 @@ function renderPreviewTabs() {
 }
 
 const HTML_LINK_SELECTOR = "a[href]";
+
+function applyHtmlPreviewDisplay() {
+  const darkTheme = document.documentElement.dataset.theme === "dark";
+  const choice = settings.htmlBackground;
+  const fixed = { dark: "#1f1f1d", black: "#111111", light: "#f5f5f2", white: "#ffffff" } as const;
+  const bg = choice === "theme" ? (darkTheme ? "#1f1f1d" : "#ffffff") : fixed[choice];
+  const dark = choice === "dark" || choice === "black" || (choice === "theme" && darkTheme);
+  htmlPreview.style.background = bg;
+  const doc = htmlPreview.contentDocument;
+  if (!doc) return;
+  doc.documentElement.style.zoom = String(settings.htmlZoom / 100);
+  doc.documentElement.style.backgroundColor = bg;
+  doc.documentElement.style.colorScheme = dark ? "dark" : "light";
+  if (doc.body) doc.body.style.backgroundColor = bg;
+}
+
+window.addEventListener("koine-preview-settings", applyHtmlPreviewDisplay);
 
 function wireHtmlLinks() {
   const doc = htmlPreview.contentDocument;
@@ -154,6 +172,7 @@ async function loadActivePreview() {
       }
       htmlPreview.onload = () => {
         wireHtmlLinks();
+        applyHtmlPreviewDisplay();
         if (scroll > 0) htmlPreview.contentWindow?.scrollTo(0, scroll);
       };
       htmlPreview.srcdoc = html;
