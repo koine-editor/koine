@@ -1,4 +1,4 @@
-use crate::log_parser::{latex_wants_rerun, parse_latex_log, Diagnostic};
+use crate::plugin_lua_diagnostics::Diagnostic;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::BufRead;
@@ -21,6 +21,8 @@ pub(crate) fn default_timeout_secs() -> u64 {
 pub(crate) struct Profile {
     #[serde(default)]
     pub(crate) id: String,
+    #[serde(skip)]
+    pub(crate) plugin_id: Option<String>,
     pub(crate) cmd: Vec<String>,
     #[serde(default)]
     pub(crate) artifact: Option<String>,
@@ -28,8 +30,6 @@ pub(crate) struct Profile {
     pub(crate) stdout: Option<String>,
     #[serde(default)]
     pub(crate) log: Option<String>,
-    #[serde(default)]
-    pub(crate) log_format: Option<String>,
     #[serde(default)]
     pub(crate) watch: bool,
     #[serde(default)]
@@ -283,11 +283,11 @@ pub(crate) fn plugin_profile(plugin_id: &str, source: &Path) -> Result<Profile, 
     let spec = crate::plugins::build_spec(plugin_id, &build_ctx)?;
     let mut profile = Profile {
         id: plugin_id.to_string(),
+        plugin_id: Some(plugin_id.to_string()),
         cmd: spec.cmd,
         artifact: spec.artifact,
         stdout: spec.stdout,
         log: spec.log,
-        log_format: spec.log_format,
         watch: spec.watch,
         watch_rebuild: spec.watch_rebuild,
         timeout_secs: spec.timeout_secs.unwrap_or_else(default_timeout_secs),
@@ -360,6 +360,16 @@ pub(crate) fn spawn_reader<R: std::io::Read + Send + 'static>(
     })
 }
 
+fn plugin_build_ctx(ctx: &Ctx) -> crate::plugin_lua::BuildCtx {
+    crate::plugin_lua::BuildCtx {
+        file: ctx.file.clone(),
+        name: ctx.name.clone(),
+        stem: ctx.stem.clone(),
+        dir: ctx.dir.clone(),
+        out: ctx.out.clone(),
+    }
+}
+
 pub(crate) fn build_sync(
     app: tauri::AppHandle,
     path: &str,
@@ -420,7 +430,20 @@ pub(crate) fn build_sync(
             break;
         }
         let log_text = read_log_file(&profile, &ctx).unwrap_or_else(|| outcome.output.clone());
-        if !latex_wants_rerun(&log_text) || cancel.load(Ordering::SeqCst) {
+        let wants_rerun = match profile.plugin_id.as_deref() {
+            Some(plugin_id) => match crate::plugins::build_rerun(
+                plugin_id,
+                crate::plugin_lua_diagnostics::log_prefix(&log_text),
+            ) {
+                Ok(value) => value,
+                Err(error) => {
+                    eprintln!("[plugin:{plugin_id}] rerun hook failed: {error}");
+                    false
+                }
+            },
+            None => false,
+        };
+        if !wants_rerun || cancel.load(Ordering::SeqCst) {
             if cancel.load(Ordering::SeqCst) {
                 cancelled = true;
             }
@@ -431,10 +454,17 @@ pub(crate) fn build_sync(
     let mut diagnostics = Vec::new();
     let mut log_text = output;
     if let Some(file_log) = read_log_file(&profile, &ctx) {
-        if profile.log_format.is_none() || profile.log_format.as_deref() == Some("latex") {
-            diagnostics = parse_latex_log(&file_log, Some(&ctx.name));
-        }
         log_text = file_log;
+    }
+    if let Some(plugin_id) = profile.plugin_id.as_deref() {
+        if !log_text.trim().is_empty() {
+            let capped = crate::plugin_lua_diagnostics::log_prefix(&log_text);
+            let build_ctx = plugin_build_ctx(&ctx);
+            match crate::plugins::build_diagnostics(plugin_id, capped, &build_ctx) {
+                Ok(items) => diagnostics = items,
+                Err(error) => eprintln!("[plugin:{plugin_id}] diagnostics hook failed: {error}"),
+            }
+        }
     }
     if timed_out {
         log_text.push_str("\n[build timed out]\n");

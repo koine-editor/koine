@@ -9,12 +9,10 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { PdfViewer, type PdfState } from "../pdf";
 import { Presenter } from "../present";
 import { editorThemeExtensions } from "../editor-themes";
-import { SYMBOL_CATEGORIES, findSymbol, type SymbolItem } from "../symbols";
 import { enhanceSelects, refreshSelects, resetSelect } from "../selects";
 import {
   computeStats,
   extensionOf,
-  parseLog,
   parseOutline,
   type OutlineRule,
   type LogEntry,
@@ -151,6 +149,7 @@ export function updateProfileChip() {
   closeProfileMenu();
   if (profileOptions().length === 0) renderProfileOptions();
   const active = state.currentPath ? activePlugin(state.currentPath) : null;
+  window.dispatchEvent(new Event("koine-profile-changed"));
   insertWrap.hidden = !active?.hooks.insert;
   if (!state.currentPath) {
     profileChipLabel.textContent = t("chip.noFile");

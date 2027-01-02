@@ -9,6 +9,8 @@ import { expandInsertTemplate, lineIndent } from "./insert-template";
 import type { InsertItem, InsertMenu } from "./types";
 
 let currentPluginId: string | null = null;
+let currentFile: string | null = null;
+let currentSelection = "";
 let openToken = 0;
 let gridHideTimer: number | undefined;
 let gridHover = { rows: 2, cols: 2 };
@@ -24,6 +26,8 @@ function closeInsertMenu() {
   clearGridTimer();
   openToken += 1;
   currentPluginId = null;
+  currentFile = null;
+  currentSelection = "";
   insertPopup.hidden = true;
   insertGrid.hidden = true;
   insertPopup.replaceChildren();
@@ -212,12 +216,17 @@ function insertTemplateIntoEditor(template: string) {
 
 async function applyInsertItem(item: InsertItem, params: Record<string, number> | null) {
   const pluginId = currentPluginId;
-  if (!pluginId) return;
+  const file = currentFile;
+  const selection = currentSelection;
+  if (!pluginId || !file) return;
   try {
     const template = await invoke<string | null>("plugin_insert_action", {
       pluginId,
       itemId: item.id,
       params,
+      file,
+      selection,
+      locale: getLocale(),
     });
     if (template !== null) insertTemplateIntoEditor(template);
   } catch (e) {
@@ -311,6 +320,8 @@ async function openInsertMenu() {
     return;
   }
   currentPluginId = plugin.id;
+  currentFile = state.currentPath;
+  currentSelection = selection;
   renderInsertMenu(menu);
   insertPopup.hidden = false;
   insertMenuBtn.setAttribute("aria-expanded", "true");

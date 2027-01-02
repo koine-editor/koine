@@ -443,35 +443,53 @@ pub fn plugin_format(
         .map_err(|error| format!("plugin '{plugin_id}': {error}"))
 }
 
-#[tauri::command]
-pub fn plugin_symbol(
-    plugin_id: Option<String>,
-    item: serde_json::Value,
-) -> Result<Option<String>, String> {
-    let Some(plugin_id) = plugin_id else {
-        return Ok(None);
+pub(crate) fn build_diagnostics(
+    plugin_id: &str,
+    log: &str,
+    ctx: &crate::plugin_lua::BuildCtx,
+) -> Result<Vec<crate::plugin_lua_diagnostics::Diagnostic>, String> {
+    let Some(runtime) = super::insert::runtime_for(plugin_id)? else {
+        return Ok(Vec::new());
     };
-    let guard = registry()
-        .lock()
-        .map_err(|_| "plugin registry lock poisoned".to_string())?;
-    let Some(entry) = guard
-        .entries
-        .iter()
-        .find(|entry| entry.manifest.plugin.id == plugin_id)
-    else {
-        return Ok(None);
-    };
-    let Some(runtime) = entry.runtime.clone() else {
-        return Ok(None);
-    };
-    drop(guard);
     let runtime = runtime
         .lock()
         .map_err(|_| "plugin runtime lock poisoned".to_string())?;
-    if !runtime.has_symbol() {
+    runtime
+        .call_diagnostics(log, ctx)
+        .map_err(|error| format!("plugin '{plugin_id}': {error}"))
+}
+
+pub(crate) fn build_rerun(plugin_id: &str, log: &str) -> Result<bool, String> {
+    let Some(runtime) = super::insert::runtime_for(plugin_id)? else {
+        return Ok(false);
+    };
+    let runtime = runtime
+        .lock()
+        .map_err(|_| "plugin runtime lock poisoned".to_string())?;
+    runtime
+        .call_rerun(log)
+        .map_err(|error| format!("plugin '{plugin_id}': {error}"))
+}
+
+#[tauri::command]
+pub fn plugin_symbols(
+    plugin_id: Option<String>,
+    locale: Option<String>,
+) -> Result<Option<crate::plugin_lua_symbols::SymbolMenu>, String> {
+    let Some(plugin_id) = plugin_id else {
+        return Ok(None);
+    };
+    plugin_i18n::set_locale(locale.as_deref());
+    let Some(runtime) = super::insert::runtime_for(&plugin_id)? else {
+        return Ok(None);
+    };
+    let runtime = runtime
+        .lock()
+        .map_err(|_| "plugin runtime lock poisoned".to_string())?;
+    if !runtime.has_symbols() {
         return Ok(None);
     }
     runtime
-        .call_symbol(item)
+        .call_symbols()
         .map_err(|error| format!("plugin '{plugin_id}': {error}"))
 }

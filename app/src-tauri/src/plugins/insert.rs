@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use super::*;
 use crate::plugin_lua_insert::{InsertCtx, InsertMenu};
 
-fn runtime_for(plugin_id: &str) -> Result<Option<Arc<Mutex<PluginRuntime>>>, String> {
+pub(crate) fn runtime_for(plugin_id: &str) -> Result<Option<Arc<Mutex<PluginRuntime>>>, String> {
     let guard = registry()
         .lock()
         .map_err(|_| "plugin registry lock poisoned".to_string())?;
@@ -54,10 +54,14 @@ pub fn plugin_insert_action(
     plugin_id: Option<String>,
     item_id: String,
     params: Option<serde_json::Value>,
+    file: Option<String>,
+    selection: Option<String>,
+    locale: Option<String>,
 ) -> Result<Option<String>, String> {
     let Some(plugin_id) = plugin_id else {
         return Ok(None);
     };
+    plugin_i18n::set_locale(locale.as_deref());
     let Some(runtime) = runtime_for(&plugin_id)? else {
         return Ok(None);
     };
@@ -69,8 +73,9 @@ pub fn plugin_insert_action(
     }
     let fallback = serde_json::Value::Null;
     let params = params.as_ref().unwrap_or(&fallback);
+    let ctx = InsertCtx::new(file.as_deref(), selection.as_deref());
     runtime
-        .call_insert_action(&item_id, params)
+        .call_insert_action(&ctx, &item_id, params)
         .map(Some)
         .map_err(|error| format!("plugin '{plugin_id}': {error}"))
 }

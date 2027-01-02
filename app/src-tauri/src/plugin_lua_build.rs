@@ -1,6 +1,64 @@
-use mlua::Value;
+use std::sync::{Arc, Mutex};
+
+use mlua::{Function, Lua, Table, Value};
 
 use crate::plugin_lua::{BuildSpec, PreviewSpec};
+
+pub struct BuildHookApi {
+    build: Arc<Mutex<Option<Function>>>,
+    diagnostics: Arc<Mutex<Option<Function>>>,
+    rerun: Arc<Mutex<Option<Function>>>,
+}
+
+impl BuildHookApi {
+    pub fn install(lua: &Lua, koine: &Table, enabled: bool) -> Result<Self, String> {
+        let api = Self {
+            build: Arc::new(Mutex::new(None)),
+            diagnostics: Arc::new(Mutex::new(None)),
+            rerun: Arc::new(Mutex::new(None)),
+        };
+        if !enabled {
+            return Ok(api);
+        }
+        let build = lua.create_table().map_err(|e| e.to_string())?;
+        for (name, holder) in [
+            ("define", api.build.clone()),
+            ("diagnostics", api.diagnostics.clone()),
+            ("rerun", api.rerun.clone()),
+        ] {
+            let define = lua
+                .create_function(move |_, func: Function| {
+                    *holder
+                        .lock()
+                        .map_err(|_| mlua::Error::RuntimeError("hook lock poisoned".into()))? =
+                        Some(func);
+                    Ok(())
+                })
+                .map_err(|e| e.to_string())?;
+            build.set(name, define).map_err(|e| e.to_string())?;
+        }
+        koine.set("build", build).map_err(|e| e.to_string())?;
+        Ok(api)
+    }
+
+    pub fn take(
+        &self,
+    ) -> Result<(Option<Function>, Option<Function>, Option<Function>), String> {
+        let mut build = self
+            .build
+            .lock()
+            .map_err(|_| "hook lock poisoned".to_string())?;
+        let mut diagnostics = self
+            .diagnostics
+            .lock()
+            .map_err(|_| "hook lock poisoned".to_string())?;
+        let mut rerun = self
+            .rerun
+            .lock()
+            .map_err(|_| "hook lock poisoned".to_string())?;
+        Ok((build.take(), diagnostics.take(), rerun.take()))
+    }
+}
 
 fn lua_string(value: Value, key: &str) -> Result<Option<String>, String> {
     match value {
@@ -40,10 +98,6 @@ pub fn parse_build_spec(value: Value) -> Result<BuildSpec, String> {
     let env_prepend = parse_env_prepend(table.get("env_prepend").map_err(|e| e.to_string())?)?;
     let log = lua_string(table.get("log").map_err(|e| e.to_string())?, "log")?;
     let stdout = lua_string(table.get("stdout").map_err(|e| e.to_string())?, "stdout")?;
-    let log_format = lua_string(
-        table.get("log_format").map_err(|e| e.to_string())?,
-        "log_format",
-    )?;
     let timeout_secs = match table.get::<Value>("timeout_secs").map_err(|e| e.to_string())? {
         Value::Nil => None,
         Value::Integer(i) if i > 0 => Some(i as u64),
@@ -71,7 +125,6 @@ pub fn parse_build_spec(value: Value) -> Result<BuildSpec, String> {
         log,
         stdout,
         timeout_secs,
-        log_format,
         watch: watch || watch_rebuild,
         watch_rebuild,
         previews,

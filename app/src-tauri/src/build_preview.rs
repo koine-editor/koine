@@ -181,11 +181,11 @@ mod tests {
     fn normalizes_default_pdf_preview() {
         let mut profile = Profile {
             id: "demo".into(),
+            plugin_id: None,
             cmd: vec!["true".into()],
             artifact: Some("{out}/{stem}.pdf".into()),
             stdout: None,
             log: None,
-            log_format: None,
             watch: false,
             watch_rebuild: false,
             timeout_secs: 60,
@@ -205,11 +205,11 @@ mod tests {
     fn expands_declared_previews_in_order() {
         let profile = Profile {
             id: "man".into(),
+            plugin_id: None,
             cmd: vec!["true".into()],
             artifact: Some("{out}/{stem}.html".into()),
             stdout: None,
             log: None,
-            log_format: None,
             watch: false,
             watch_rebuild: false,
             timeout_secs: 60,

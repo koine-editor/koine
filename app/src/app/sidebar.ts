@@ -9,24 +9,22 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { PdfViewer, type PdfState } from "../pdf";
 import { Presenter } from "../present";
 import { editorThemeExtensions } from "../editor-themes";
-import { SYMBOL_CATEGORIES, findSymbol, type SymbolItem } from "../symbols";
 import { enhanceSelects, refreshSelects, resetSelect } from "../selects";
 import {
   computeStats,
   extensionOf,
-  parseLog,
   parseOutline,
   type OutlineRule,
   type LogEntry,
   type OutlineItem,
 } from "../analysis";
-import { applyTranslations, setLocale, t, type Locale } from "../i18n";
+import { applyTranslations, getLocale, setLocale, t, type Locale } from "../i18n";
 import { ABOUT_LICENSE, CREDIT_GROUPS } from "../about";
 import { completionResult, syntaxExtension, type PluginSyntax } from "../syntax";
 import { $, buildBtn, buildList, buildPanel, buildRaw, buildResizer, buildSummary, cursorPosEl, editorPane, outlineEmpty, outlineList, saveBtn, sidebar, statChars, statLines, statWords, statsMiniEl, symbolSearchInput, symbolsRoot, toggleRawBtn, toggleSidebarBtn, toggleSymbolsBtn, workspace } from "./dom";
 import { state } from "./state";
 import { RECENT_SYMBOLS_KEY } from "./storage";
-import type { SeverityKind, Tab } from "./types";
+import type { SeverityKind, SymbolGroup, SymbolItem, SymbolMenu, Tab } from "./types";
 import { setStatus } from "./ui";
 import { view } from "./editor";
 import { applySplit } from "./layout";
@@ -238,6 +236,18 @@ export function renderLog(entries: LogEntry[], raw: string) {
   setRawVisible(entries.length === 0);
 }
 
+let symbolGroups: SymbolGroup[] = [];
+let symbolMenuKey = "";
+let symbolLoadToken = 0;
+
+function findSymbolEntry(id: string): SymbolItem | null {
+  for (const group of symbolGroups) {
+    const found = group.items.find((item) => item.id === id);
+    if (found) return found;
+  }
+  return null;
+}
+
 export function rememberSymbol(id: string) {
   state.recentSymbols = [id, ...state.recentSymbols.filter((value) => value !== id)].slice(0, 12);
   try {
@@ -251,35 +261,60 @@ export function symbolMatches(entry: SymbolItem, query: string): boolean {
   if (!query) return true;
   return (
     entry.label.toLowerCase().includes(query) ||
-    entry.latex.toLowerCase().includes(query) ||
-    entry.typst.toLowerCase().includes(query) ||
+    entry.insert.toLowerCase().includes(query) ||
+    (entry.hint ?? "").toLowerCase().includes(query) ||
     entry.id.toLowerCase().includes(query)
   );
 }
 
-export function renderSymbols() {
+function syncSymbolCatalog() {
+  const plugin = state.currentPath ? activePlugin(state.currentPath) : null;
+  const key = plugin?.hooks.symbols ? `${plugin.id}:${getLocale()}` : "";
+  if (key === symbolMenuKey) return;
+  symbolMenuKey = key;
+  symbolGroups = [];
+  const token = ++symbolLoadToken;
+  if (!plugin || !key) return;
+  void invoke<SymbolMenu | null>("plugin_symbols", {
+    pluginId: plugin.id,
+    locale: getLocale(),
+  })
+    .then((menu) => {
+      if (token !== symbolLoadToken || symbolMenuKey !== key) return;
+      symbolGroups = menu?.groups ?? [];
+      drawSymbols();
+    })
+    .catch((error) => {
+      if (token !== symbolLoadToken || symbolMenuKey !== key) return;
+      symbolGroups = [];
+      setStatus(String(error));
+      drawSymbols();
+    });
+}
+
+function drawSymbols() {
   const page = $("#tab-symbols");
   const scrollTop = page.scrollTop;
   symbolsRoot.replaceChildren();
   const query = state.symbolSearch.trim().toLowerCase();
-  const sections: { key: string; titleKey: string; items: SymbolItem[] }[] = [];
+  const sections: { key: string; title: string; items: SymbolItem[] }[] = [];
   const recentItems = state.recentSymbols
-    .map((id) => findSymbol(id))
+    .map((id) => findSymbolEntry(id))
     .filter((entry): entry is SymbolItem => entry !== null)
     .filter((entry) => symbolMatches(entry, query));
   if (recentItems.length > 0) {
-    sections.push({ key: "recent", titleKey: "symbols.recent", items: recentItems });
+    sections.push({ key: "recent", title: t("symbols.recent"), items: recentItems });
   }
-  for (const category of SYMBOL_CATEGORIES) {
-    const items = category.items.filter((entry) => symbolMatches(entry, query));
+  for (const group of symbolGroups) {
+    const items = group.items.filter((entry) => symbolMatches(entry, query));
     if (items.length > 0) {
-      sections.push({ key: category.id, titleKey: category.titleKey, items });
+      sections.push({ key: group.id, title: group.label, items });
     }
   }
   if (sections.length === 0) {
     const empty = document.createElement("div");
     empty.className = "empty symbol-empty";
-    empty.textContent = t("symbols.empty");
+    empty.textContent = state.currentPath ? t("symbols.empty") : t("symbols.noDoc");
     symbolsRoot.appendChild(empty);
     page.scrollTop = scrollTop;
     return;
@@ -297,7 +332,7 @@ export function renderSymbols() {
     caret.textContent = collapsed ? "\u25b8" : "\u25be";
     const title = document.createElement("span");
     title.className = "symbol-title";
-    title.textContent = t(section.titleKey);
+    title.textContent = section.title;
     head.append(caret, title);
     head.addEventListener("click", () => {
       if (query) return;
@@ -306,7 +341,7 @@ export function renderSymbols() {
       } else {
         state.collapsedSymbolSections.add(section.key);
       }
-      renderSymbols();
+      drawSymbols();
     });
     wrap.appendChild(head);
     if (!collapsed) {
@@ -317,8 +352,8 @@ export function renderSymbols() {
         btn.type = "button";
         btn.className = `symbol-btn${entry.template ? " template" : ""}`;
         btn.textContent = entry.label;
-        btn.title = entry.latex.trim();
-        btn.addEventListener("click", () => void insertSymbol(entry));
+        btn.title = (entry.hint ?? entry.insert).trim();
+        btn.addEventListener("click", () => insertSymbol(entry));
         grid.appendChild(btn);
       }
       wrap.appendChild(grid);
@@ -328,36 +363,34 @@ export function renderSymbols() {
   page.scrollTop = scrollTop;
 }
 
-export async function insertSymbol(entry: SymbolItem) {
+export function renderSymbols() {
+  syncSymbolCatalog();
+  drawSymbols();
+}
+
+export function refreshSymbols() {
+  symbolMenuKey = "";
+  renderSymbols();
+}
+
+export function insertSymbol(entry: SymbolItem) {
   if (!state.currentPath) {
     setStatus(t("symbols.noDoc"));
     return;
   }
-  const plugin = activePlugin(state.currentPath);
-  let text: string | null = null;
-  if (plugin?.hooks.symbol) {
-    try {
-      text = await invoke<string | null>("plugin_symbol", {
-        pluginId: plugin.id,
-        item: { id: entry.id, label: entry.label, latex: entry.latex, typst: entry.typst },
-      });
-    } catch (e) {
-      setStatus(String(e));
-    }
-  }
-  if (text === null) text = entry.label;
-  if (!state.currentPath) return;
   const sel = view.state.selection.main;
   view.dispatch({
-    changes: { from: sel.from, to: sel.to, insert: text },
-    selection: { anchor: sel.from + text.length },
+    changes: { from: sel.from, to: sel.to, insert: entry.insert },
+    selection: { anchor: sel.from + entry.insert.length },
   });
   view.focus();
   rememberSymbol(entry.id);
-  renderSymbols();
+  drawSymbols();
 }
 
 symbolSearchInput.addEventListener("input", () => {
   state.symbolSearch = symbolSearchInput.value;
   renderSymbols();
 });
+
+window.addEventListener("koine-profile-changed", () => renderSymbols());

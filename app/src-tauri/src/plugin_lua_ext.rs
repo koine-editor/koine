@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use mlua::{Function, Lua, LuaSerdeExt, Table, Value};
@@ -15,6 +15,7 @@ const MAX_PANELS: usize = 8;
 const MAX_PANEL_COMMANDS: usize = 32;
 const MAX_DATA_BYTES: usize = 4 * 1024 * 1024;
 const MAX_PANEL_JSON_BYTES: usize = 1024 * 1024;
+const MAX_MODULE_BYTES: u64 = 1024 * 1024;
 
 pub struct PanelDef {
     pub id: String,
@@ -368,14 +369,73 @@ fn install_ui(
     koine.set("ui", ui).map_err(|e| e.to_string())
 }
 
+fn install_require(lua: &Lua, koine: &Table, plugin_dir: &Path) -> Result<(), String> {
+    let root = fs::canonicalize(plugin_dir)
+        .map_err(|e| format!("cannot resolve plugin directory: {e}"))?;
+    let cache = lua.create_table().map_err(|e| e.to_string())?;
+    let require = lua
+        .create_function(move |lua, name: String| {
+            if name.is_empty()
+                || name.len() > 64
+                || !name
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+            {
+                return Err(mlua::Error::RuntimeError("invalid module name".into()));
+            }
+            let cached: Value = cache.get(name.as_str())?;
+            if !matches!(cached, Value::Nil) {
+                return Ok(cached);
+            }
+            let path = root.join(format!("{name}.lua"));
+            let canonical = fs::canonicalize(&path).map_err(|e| {
+                mlua::Error::RuntimeError(format!("cannot load module '{name}': {e}"))
+            })?;
+            if !canonical.starts_with(&root) {
+                return Err(mlua::Error::RuntimeError(format!(
+                    "module '{name}' is outside the plugin directory"
+                )));
+            }
+            let meta = fs::metadata(&canonical).map_err(|e| {
+                mlua::Error::RuntimeError(format!("cannot read module '{name}': {e}"))
+            })?;
+            if !meta.is_file() || meta.len() > MAX_MODULE_BYTES {
+                return Err(mlua::Error::RuntimeError(format!(
+                    "module '{name}' exceeds the 1 MiB limit"
+                )));
+            }
+            let source = fs::read_to_string(&canonical).map_err(|e| {
+                mlua::Error::RuntimeError(format!("cannot read module '{name}': {e}"))
+            })?;
+            let value: Value = lua
+                .load(&source)
+                .set_name(format!("@{name}.lua"))
+                .eval()
+                .map_err(|e| {
+                    mlua::Error::RuntimeError(format!("module '{name}' failed: {e}"))
+                })?;
+            let value = if matches!(value, Value::Nil) {
+                Value::Boolean(true)
+            } else {
+                value
+            };
+            cache.set(name.as_str(), value.clone())?;
+            Ok(value)
+        })
+        .map_err(|e| e.to_string())?;
+    koine.set("require", require).map_err(|e| e.to_string())
+}
+
 pub fn install(
     lua: &Lua,
     koine: &Table,
     manifest: &ManifestFile,
     plugin_id: &str,
+    plugin_dir: &Path,
     panel_holder: Arc<Mutex<Vec<PanelDef>>>,
 ) -> Result<(), String> {
     install_json(lua, koine)?;
+    install_require(lua, koine, plugin_dir)?;
     install_paths(lua, koine, plugin_id)?;
     if has_capability(manifest, "network.http") {
         install_http(lua, koine)?;

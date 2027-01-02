@@ -11,7 +11,7 @@ const plugin = {
   id: "demo",
   name: "Demo",
   version: "0.1.0",
-  api: "v1.2",
+  api: "v1.3",
   description: "Browser E2E demo plugin",
   authors: ["Koine"],
   license: "BSD-2-Clause",
@@ -24,7 +24,7 @@ const plugin = {
   keyId: "e2e-key",
   trusted: false,
   apiSupported: true,
-  hostApi: "v1.2",
+  hostApi: "v1.3",
   extensions: ["demo"],
   syntax: {
     completionTrigger: "@",
@@ -51,7 +51,7 @@ const plugin = {
     lineComment: "%",
   },
   capabilities: ["language"],
-  hooks: { build: true, format: false, symbol: false, insert: true },
+  hooks: { build: true, format: false, symbols: true, insert: true },
   outline: [{ pattern: "^=+\\s+(.+)$", level: 0, title_group: 1 }],
   related: [{ pattern: "^@include\\s+(\\S+)", target_group: 1, extension: "demo" }],
   settings: [
@@ -335,6 +335,19 @@ export async function invoke(cmd: string, args?: InvokeArgs): Promise<unknown> {
       }
       return { ok: true };
     }
+    case "plugin_symbols":
+      return {
+        groups: [
+          {
+            id: "greek",
+            label: "Greek Letters",
+            items: [
+              { id: "greek.alpha", label: "\u03b1", insert: "@alpha ", hint: "@alpha", template: false },
+              { id: "greek.section", label: "H", insert: "@section{}", hint: "@section", template: true },
+            ],
+          },
+        ],
+      };
     case "plugin_insert_menu":
       return {
         groups: [
@@ -430,11 +443,11 @@ export async function invoke(cmd: string, args?: InvokeArgs): Promise<unknown> {
         keyId: entry.keyId,
         trusted: Boolean(args?.trust),
         apiSupported: true,
-        hostApi: "v1.2",
+        hostApi: "v1.3",
         extensions: entry.extensions,
         syntax: null,
         capabilities: ["language"],
-        hooks: { build: false, format: false, symbol: false, insert: false },
+        hooks: { build: false, format: false, symbols: false, insert: false },
         outline: [],
         related: [],
         settings: [],

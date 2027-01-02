@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::Path;
 
-pub const HOST_API: &str = "v1.2";
+pub const HOST_API: &str = "v1.3";
 pub const MANIFEST_FILE: &str = "plugin.toml";
 pub const SIGNATURE_FILE: &str = "koine-signature.toml";
 pub const PACKAGE_EXT: &str = "knx";

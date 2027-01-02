@@ -9,7 +9,6 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { PdfViewer, type PdfState } from "../pdf";
 import { Presenter } from "../present";
 import { editorThemeExtensions } from "../editor-themes";
-import { SYMBOL_CATEGORIES, findSymbol, type SymbolItem } from "../symbols";
 import { enhanceSelects, refreshSelects, resetSelect } from "../selects";
 import { applyTranslations, resolveLocale, setLocale, t, type LocaleSetting } from "../i18n";
 import { ABOUT_LICENSE, CREDIT_GROUPS } from "../about";

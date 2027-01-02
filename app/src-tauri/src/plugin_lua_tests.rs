@@ -496,19 +496,26 @@ koine.language.define({
     );
     assert_eq!(
         runtime
-            .call_insert_action("section", &serde_json::Value::Null)
+            .call_insert_action(&ctx, "section", &serde_json::Value::Null)
             .unwrap(),
         "\\section{Title${1}}"
     );
     assert_eq!(
         runtime
-            .call_insert_action("grid", &serde_json::json!({"rows": 2, "cols": 3}))
+            .call_insert_action(&ctx, "grid", &serde_json::json!({"rows": 2, "cols": 3}))
             .unwrap(),
         "G2x3${1}"
     );
     assert!(runtime
-        .call_insert_action("missing", &serde_json::Value::Null)
+        .call_insert_action(&ctx, "missing", &serde_json::Value::Null)
         .is_err());
+    let fresh = PluginRuntime::load(&manifest, &root, Default::default()).unwrap();
+    assert_eq!(
+        fresh
+            .call_insert_action(&ctx, "section", &serde_json::Value::Null)
+            .unwrap(),
+        "\\section{Title${1}}"
+    );
     let _ = fs::remove_dir_all(&root);
 }
 

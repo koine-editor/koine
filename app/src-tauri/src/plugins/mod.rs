@@ -25,7 +25,7 @@ const IMPORT_FILE_LIMIT: u64 = 48 * 1024 * 1024;
 pub struct PluginHooks {
     pub build: bool,
     pub format: bool,
-    pub symbol: bool,
+    pub symbols: bool,
     pub insert: bool,
 }
 
@@ -130,7 +130,7 @@ struct PluginEntry {
     panels: Vec<PanelDescriptor>,
     has_build: bool,
     has_format: bool,
-    has_symbol: bool,
+    has_symbols: bool,
     has_insert: bool,
     settings: BTreeMap<String, SettingValue>,
     completions: Vec<CompletionItem>,
@@ -294,7 +294,7 @@ fn placeholder_entry(dir: &Path, source: &'static str, error: String) -> PluginE
         panels: Vec::new(),
         has_build: false,
         has_format: false,
-        has_symbol: false,
+        has_symbols: false,
         has_insert: false,
         settings: BTreeMap::new(),
         completions: Vec::new(),
@@ -386,7 +386,7 @@ fn load_entry(
         panels: Vec::new(),
         has_build: false,
         has_format: false,
-        has_symbol: false,
+        has_symbols: false,
         has_insert: false,
         settings,
         completions,
@@ -399,7 +399,7 @@ fn load_entry(
             Ok(runtime) => {
                 entry.has_build = runtime.has_build();
                 entry.has_format = runtime.has_format();
-                entry.has_symbol = runtime.has_symbol();
+                entry.has_symbols = runtime.has_symbols();
                 entry.has_insert = runtime.has_insert();
                 entry.panels = runtime.panels();
                 entry.runtime = Some(Arc::new(Mutex::new(runtime)));
@@ -519,7 +519,7 @@ fn info_from_entry(entry: &PluginEntry) -> PluginInfo {
         hooks: PluginHooks {
             build: entry.has_build,
             format: entry.has_format,
-            symbol: entry.has_symbol,
+            symbols: entry.has_symbols,
             insert: entry.has_insert,
         },
         outline: entry.manifest.outline.clone(),

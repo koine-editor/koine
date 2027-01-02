@@ -9,12 +9,10 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { PdfViewer, type PdfState } from "../pdf";
 import { Presenter } from "../present";
 import { editorThemeExtensions } from "../editor-themes";
-import { SYMBOL_CATEGORIES, findSymbol, type SymbolItem } from "../symbols";
 import { enhanceSelects, refreshSelects, resetSelect } from "../selects";
 import {
   computeStats,
   extensionOf,
-  parseLog,
   parseOutline,
   type OutlineRule,
   type LogEntry,
@@ -109,10 +107,7 @@ export async function build() {
       setPreviews(res.previews ?? [], true);
       return;
     }
-    const entries =
-      res.diagnostics && res.diagnostics.length > 0
-        ? res.diagnostics
-        : parseLog(res.log);
+    const entries = res.diagnostics ?? [];
     renderLog(entries, res.log);
     const seconds = ((performance.now() - startedAt) / 1000).toFixed(2);
     const errorCount = entries.filter((entry) => severityKind(entry) === "error").length;

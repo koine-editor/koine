@@ -45,11 +45,11 @@ fn official_plugins_declare_and_resolve_insert_menus() {
                 let result = if let Some(picker) = &item.picker {
                     assert_eq!(picker.kind, "grid");
                     runtime
-                        .call_insert_action(&item.id, &serde_json::json!({"rows": 2, "cols": 3}))
+                        .call_insert_action(&ctx, &item.id, &serde_json::json!({"rows": 2, "cols": 3}))
                         .unwrap()
                 } else {
                     runtime
-                        .call_insert_action(&item.id, &serde_json::Value::Null)
+                        .call_insert_action(&ctx, &item.id, &serde_json::Value::Null)
                         .unwrap()
                 };
                 assert!(
@@ -67,7 +67,7 @@ fn official_plugins_declare_and_resolve_insert_menus() {
         assert!(total >= 2, "{id} should declare multiple insert items");
         if id == "tex" {
             let table = runtime
-                .call_insert_action("table", &serde_json::json!({"rows": 2, "cols": 3}))
+                .call_insert_action(&ctx, "table", &serde_json::json!({"rows": 2, "cols": 3}))
                 .unwrap();
             assert!(table.contains("\\begin{tabular}{lll}"), "{table}");
             assert!(table.contains("&  &  \\\\"), "{table}");

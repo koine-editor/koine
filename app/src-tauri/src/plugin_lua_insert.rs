@@ -365,11 +365,7 @@ fn parse_render_template(value: Value, item_id: &str) -> Result<String, String> 
 }
 
 impl PluginRuntime {
-    pub fn has_insert(&self) -> bool {
-        self.insert_fn.is_some()
-    }
-
-    pub fn call_insert_menu(&self, ctx: &InsertCtx) -> Result<Option<InsertMenu>, String> {
+    fn invoke_insert(&self, ctx: &InsertCtx) -> Result<Option<ParsedInsertMenu>, String> {
         let Some(func) = &self.insert_fn else {
             return Ok(None);
         };
@@ -393,28 +389,27 @@ impl PluginRuntime {
         let value: Value = func
             .call(ctx_table)
             .map_err(|e| format!("insert hook failed: {e}"))?;
-        let parsed = parse_insert_menu(value)?;
-        let mut actions = self
-            .insert_actions
-            .lock()
-            .map_err(|_| "insert action lock poisoned".to_string())?;
-        *actions = parsed.actions;
-        Ok(Some(parsed.menu))
+        parse_insert_menu(value).map(Some)
+    }
+
+    pub fn has_insert(&self) -> bool {
+        self.insert_fn.is_some()
+    }
+
+    pub fn call_insert_menu(&self, ctx: &InsertCtx) -> Result<Option<InsertMenu>, String> {
+        Ok(self.invoke_insert(ctx)?.map(|parsed| parsed.menu))
     }
 
     pub fn call_insert_action(
         &self,
+        ctx: &InsertCtx,
         item_id: &str,
         params: &serde_json::Value,
     ) -> Result<String, String> {
-        let action = {
-            let actions = self
-                .insert_actions
-                .lock()
-                .map_err(|_| "insert action lock poisoned".to_string())?;
-            actions.get(item_id).cloned()
+        let Some(parsed) = self.invoke_insert(ctx)? else {
+            return Err("plugin did not register an insert hook".into());
         };
-        let Some(action) = action else {
+        let Some(action) = parsed.actions.get(item_id).cloned() else {
             return Err(format!(
                 "insert item '{item_id}' is not available in the current menu"
             ));

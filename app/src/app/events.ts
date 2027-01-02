@@ -9,7 +9,6 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { PdfViewer, type PdfState } from "../pdf";
 import { Presenter } from "../present";
 import { editorThemeExtensions } from "../editor-themes";
-import { SYMBOL_CATEGORIES, findSymbol, type SymbolItem } from "../symbols";
 import { enhanceSelects, refreshSelects, resetSelect } from "../selects";
 import { applyTranslations, setLocale, t, type Locale } from "../i18n";
 import { ABOUT_LICENSE, CREDIT_GROUPS } from "../about";
@@ -32,7 +31,7 @@ import { cancelAppUpdate, checkAppUpdate, installAppUpdate, openAboutLink, rende
 import { applyLocale, closeSettings, openSettings, setSettingsPage, syncSettingsControls, updateSettingsFromControls, updateSettingsPageView } from "./settings-ui";
 import { closeDocTabPopup, closeOpenPopup, newFile, openDocTabPopup, openFile, openPath, renderDocTabList, renderRecentMenu, renderRootChoices, save, switchDoc, updateTitle } from "./docs";
 import { chooseProfile, closeProfileMenu, openProfileMenu, profileOptions, updateProfileChip } from "./profile";
-import { hideBuildPanel, setDocumentOpen, setViewMode, showBuildPanel, switchTab, toggleRawOutput, toggleSidebar, toggleSymbols, updateCursorPos } from "./sidebar";
+import { hideBuildPanel, refreshSymbols, setDocumentOpen, setViewMode, showBuildPanel, switchTab, toggleRawOutput, toggleSidebar, toggleSymbols, updateCursorPos } from "./sidebar";
 import { build, cancelBuild, forwardSync, inverseSync, stopWatch } from "./build";
 import { applyFormat } from "./format";
 import { initPluginInsertMenu } from "./insert-menu";
@@ -344,6 +343,7 @@ export function initApp(): void {
     if (!option) return;
     event.stopPropagation();
     chooseProfile(option.dataset.profile ?? "");
+    refreshSymbols();
   });
   profileMenu.addEventListener("keydown", (event) => {
     const options = profileOptions();

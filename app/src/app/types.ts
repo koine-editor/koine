@@ -79,8 +79,23 @@ export type Tab = "files" | "outline" | "symbols" | "stats";
 export interface PluginHooks {
   build: boolean;
   format: boolean;
-  symbol: boolean;
+  symbols: boolean;
   insert: boolean;
+}
+export interface SymbolItem {
+  id: string;
+  label: string;
+  insert: string;
+  hint: string | null;
+  template: boolean;
+}
+export interface SymbolGroup {
+  id: string;
+  label: string;
+  items: SymbolItem[];
+}
+export interface SymbolMenu {
+  groups: SymbolGroup[];
 }
 export interface InsertPicker {
   kind: string;

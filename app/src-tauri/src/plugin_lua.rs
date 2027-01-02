@@ -1,10 +1,9 @@
 use crate::plugin_lua_ext::{install as install_ext, PanelDef, PanelDescriptor};
-use crate::plugin_lua_insert::InsertAction;
 use crate::plugin_package::{ManifestFile, SettingDecl, SettingValue, HOST_API};
 use crate::plugin_i18n;
 use mlua::{Function, HookTriggers, Lua, LuaOptions, LuaSerdeExt as _, StdLib, Table, Value, VmState};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -46,8 +45,6 @@ pub struct BuildSpec {
     #[serde(default)]
     pub timeout_secs: Option<u64>,
     #[serde(default)]
-    pub log_format: Option<String>,
-    #[serde(default)]
     pub watch: bool,
     #[serde(default)]
     pub watch_rebuild: bool,
@@ -64,7 +61,7 @@ pub struct BuildSpec {
 #[derive(Default)]
 struct HookTable {
     format: Option<Function>,
-    symbol: Option<Function>,
+    symbols: Option<Function>,
     insert: Option<Function>,
 }
 
@@ -74,10 +71,11 @@ pub struct PluginRuntime {
     settings: Arc<Mutex<BTreeMap<String, SettingValue>>>,
     pub(crate) remaining: Arc<AtomicI64>,
     build_fn: Option<Function>,
+    pub(crate) diagnostics_fn: Option<Function>,
+    pub(crate) rerun_fn: Option<Function>,
     format_fn: Option<Function>,
-    symbol_fn: Option<Function>,
+    pub(crate) symbols_fn: Option<Function>,
     pub(crate) insert_fn: Option<Function>,
-    pub(crate) insert_actions: Mutex<HashMap<String, InsertAction>>,
     panels: Vec<PanelDef>,
 }
 
@@ -311,22 +309,11 @@ impl PluginRuntime {
                 .map_err(|e| e.to_string())?;
         }
 
-        let build_holder: Arc<Mutex<Option<Function>>> = Arc::new(Mutex::new(None));
-        if capabilities.iter().any(|c| c == "build") {
-            let build = lua.create_table().map_err(|e| e.to_string())?;
-            let holder = build_holder.clone();
-            let define = lua
-                .create_function(move |_, func: Function| {
-                    *holder
-                        .lock()
-                        .map_err(|_| mlua::Error::RuntimeError("hook lock poisoned".into()))? =
-                        Some(func);
-                    Ok(())
-                })
-                .map_err(|e| e.to_string())?;
-            build.set("define", define).map_err(|e| e.to_string())?;
-            koine.set("build", build).map_err(|e| e.to_string())?;
-        }
+        let build_api = BuildHookApi::install(
+            &lua,
+            &koine,
+            capabilities.iter().any(|c| c == "build"),
+        )?;
 
         let language_holder: Arc<Mutex<HookTable>> = Arc::new(Mutex::new(HookTable::default()));
         if capabilities.iter().any(|c| c == "language") {
@@ -335,13 +322,13 @@ impl PluginRuntime {
             let define = lua
                 .create_function(move |_, spec: Table| {
                     let format: Option<Function> = spec.get("format")?;
-                    let symbol: Option<Function> = spec.get("symbol")?;
+                    let symbols: Option<Function> = spec.get("symbols")?;
                     let insert: Option<Function> = spec.get("insert")?;
                     let mut hooks = holder
                         .lock()
                         .map_err(|_| mlua::Error::RuntimeError("hook lock poisoned".into()))?;
                     hooks.format = format;
-                    hooks.symbol = symbol;
+                    hooks.symbols = symbols;
                     hooks.insert = insert;
                     Ok(())
                 })
@@ -360,6 +347,7 @@ impl PluginRuntime {
             &koine,
             manifest,
             &manifest.plugin.id,
+            plugin_dir,
             panel_holder.clone(),
         )?;
         globals.set("koine", koine).map_err(|e| e.to_string())?;
@@ -381,17 +369,14 @@ impl PluginRuntime {
             .exec()
             .map_err(|e| format!("plugin '{}' failed to load: {e}", manifest.plugin.id))?;
 
-        let build_fn = build_holder
-            .lock()
-            .map_err(|_| "hook lock poisoned".to_string())?
-            .take();
+        let (build_fn, diagnostics_fn, rerun_fn) = build_api.take()?;
         let hooks = {
             let mut hooks = language_holder
                 .lock()
                 .map_err(|_| "hook lock poisoned".to_string())?;
             HookTable {
                 format: hooks.format.take(),
-                symbol: hooks.symbol.take(),
+                symbols: hooks.symbols.take(),
                 insert: hooks.insert.take(),
             }
         };
@@ -407,10 +392,11 @@ impl PluginRuntime {
             settings,
             remaining,
             build_fn,
+            diagnostics_fn,
+            rerun_fn,
             format_fn: hooks.format,
-            symbol_fn: hooks.symbol,
+            symbols_fn: hooks.symbols,
             insert_fn: hooks.insert,
-            insert_actions: Mutex::new(HashMap::new()),
             panels,
         })
     }
@@ -423,14 +409,26 @@ impl PluginRuntime {
         self.format_fn.is_some()
     }
 
-    pub fn has_symbol(&self) -> bool {
-        self.symbol_fn.is_some()
-    }
-
     pub fn set_settings(&self, settings: BTreeMap<String, SettingValue>) {
         if let Ok(mut guard) = self.settings.lock() {
             *guard = settings;
         }
+    }
+
+    pub(crate) fn build_ctx_table(&self, ctx: &BuildCtx) -> Result<Table, String> {
+        let table = self.lua.create_table().map_err(|e| e.to_string())?;
+        for (key, value) in [
+            ("file", &ctx.file),
+            ("name", &ctx.name),
+            ("stem", &ctx.stem),
+            ("dir", &ctx.dir),
+            ("out", &ctx.out),
+        ] {
+            table
+                .set(key, value.as_str())
+                .map_err(|e| e.to_string())?;
+        }
+        Ok(table)
     }
 
     pub fn call_build(&self, ctx: &BuildCtx) -> Result<BuildSpec, String> {
@@ -439,22 +437,7 @@ impl PluginRuntime {
             .as_ref()
             .ok_or_else(|| "plugin did not register a build hook".to_string())?;
         reset_budget(&self.remaining);
-        let table = self.lua.create_table().map_err(|e| e.to_string())?;
-        table
-            .set("file", ctx.file.as_str())
-            .map_err(|e| e.to_string())?;
-        table
-            .set("name", ctx.name.as_str())
-            .map_err(|e| e.to_string())?;
-        table
-            .set("stem", ctx.stem.as_str())
-            .map_err(|e| e.to_string())?;
-        table
-            .set("dir", ctx.dir.as_str())
-            .map_err(|e| e.to_string())?;
-        table
-            .set("out", ctx.out.as_str())
-            .map_err(|e| e.to_string())?;
+        let table = self.build_ctx_table(ctx)?;
         let value: Value = func.call(table).map_err(|e| format!("build hook failed: {e}"))?;
         parse_build_spec(value)
     }
@@ -479,25 +462,6 @@ impl PluginRuntime {
             .from_value(value)
             .map_err(|e| format!("format hook returned an invalid value: {e}"))?;
         Ok(Some(json))
-    }
-
-    pub fn call_symbol(&self, item: serde_json::Value) -> Result<Option<String>, String> {
-        let Some(func) = &self.symbol_fn else {
-            return Ok(None);
-        };
-        reset_budget(&self.remaining);
-        let argument = self
-            .lua
-            .to_value(&item)
-            .map_err(|e| format!("symbol argument error: {e}"))?;
-        let value: Value = func
-            .call(argument)
-            .map_err(|e| format!("symbol hook failed: {e}"))?;
-        match value {
-            Value::Nil => Ok(None),
-            Value::String(s) => Ok(Some(s.to_string_lossy().to_string())),
-            _ => Err("symbol hook must return a string or nil".into()),
-        }
     }
 
     pub fn panels(&self) -> Vec<PanelDescriptor> {
@@ -568,7 +532,7 @@ impl PluginRuntime {
     }
 }
 
-use crate::plugin_lua_build::parse_build_spec;
+use crate::plugin_lua_build::{parse_build_spec, BuildHookApi};
 #[cfg(test)]
 use crate::plugin_lua_build::shell_split;
 

@@ -5,7 +5,8 @@ mod build_preview;
 mod build_run;
 mod dev_bridge;
 mod download_rules;
-mod log_parser;
+mod plugin_lua_diagnostics;
+mod plugin_lua_symbols;
 mod native_dialog;
 mod paths;
 mod plugin_diff;
@@ -270,7 +271,7 @@ fn main() {
             plugins::plugin_catalog_install,
             tools::probe_tools,
             plugins::plugin_format,
-            plugins::plugin_symbol,
+            plugins::plugin_symbols,
             plugins::plugin_insert_menu,
             plugins::plugin_insert_action,
             plugins::plugin_panels_list,
@@ -346,11 +347,11 @@ mod tests {
         };
         let profile = Profile {
             id: "tex".into(),
+            plugin_id: None,
             cmd: vec!["true".into()],
             artifact: Some("{dir}/{stem}.pdf".into()),
             stdout: None,
             log: Some("{dir}/{stem}.log".into()),
-            log_format: Some("latex".into()),
             watch: false,
             watch_rebuild: false,
             timeout_secs: 60,

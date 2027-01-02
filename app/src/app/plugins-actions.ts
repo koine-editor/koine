@@ -9,7 +9,6 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { PdfViewer, type PdfState } from "../pdf";
 import { Presenter } from "../present";
 import { editorThemeExtensions } from "../editor-themes";
-import { SYMBOL_CATEGORIES, findSymbol, type SymbolItem } from "../symbols";
 import { enhanceSelects, refreshSelects, resetSelect } from "../selects";
 import { applyTranslations, getLocale, setLocale, t, type Locale } from "../i18n";
 import { ABOUT_LICENSE, CREDIT_GROUPS } from "../about";
@@ -23,7 +22,7 @@ import { applyEditorLanguage } from "./editor";
 import { refreshTrustedKeys, renderPluginPage, renderPluginUpdates, replacePlugin, showPluginMessage, updatePluginTabState } from "./plugins-render";
 import { save } from "./docs";
 import { renderProfileOptions, updateProfileChip } from "./profile";
-import { renderSymbols } from "./sidebar";
+import { refreshSymbols } from "./sidebar";
 import { refreshPluginPanels } from "./plugin-panel";
 import { pluginApiHint, pluginApiHintFromError, pluginApiHintKey } from "./plugin-api";
 
@@ -60,7 +59,7 @@ export async function refreshPlugins(render = true, panels = true) {
   renderProfileOptions();
   updateProfileChip();
   if (state.currentPath) applyEditorLanguage();
-  renderSymbols();
+  refreshSymbols();
   if (panels) await refreshPluginPanels();
   if (render && !settingsBackdrop.hidden) {
     if (state.settingsPage === "plugins") await refreshTrustedKeys();
