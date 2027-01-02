@@ -26,16 +26,23 @@ pub struct NativeDialogRequest {
 pub async fn dialog_native(request: NativeDialogRequest) -> Result<Option<Vec<String>>, String> {
     #[cfg(target_os = "linux")]
     {
-        // Prefer the separate GTK4 helper; fall back to the XDG desktop portal
-        // when the helper binary is not installed.
-        let payload = serde_json::to_value(&request).map_err(|e| e.to_string())?;
-        match crate::gtk4_dialogs::file_dialog(&payload) {
+        // Use the XDG desktop portal first so each desktop environment shows
+        // its native file dialog (GTK on GNOME, Plasma/KDE on KDE, ...).
+        match portal_dialog(request.clone()).await {
             Ok(paths) => return Ok(paths),
-            Err(error) => {
-                eprintln!("[koine] GTK4 dialog helper unavailable, using portal: {error}");
+            Err(portal_error) => {
+                eprintln!("[koine] file portal unavailable, using GTK4 dialog helper: {portal_error}");
+                let payload = serde_json::to_value(&request).map_err(|e| e.to_string())?;
+                match crate::gtk4_dialogs::file_dialog(&payload) {
+                    Ok(paths) => return Ok(paths),
+                    Err(helper_error) => {
+                        return Err(format!(
+                            "file dialog unavailable: portal: {portal_error}; GTK4 helper: {helper_error}"
+                        ));
+                    }
+                }
             }
         }
-        portal_dialog(request).await
     }
 
     #[cfg(not(target_os = "linux"))]
@@ -160,7 +167,7 @@ async fn portal_dialog(request: NativeDialogRequest) -> Result<Option<Vec<String
         dialog
             .send()
             .await
-            .map_err(|e| format!("GTK4 file portal is unavailable: {e}"))?
+            .map_err(|e| format!("file portal is unavailable: {e}"))?
     } else {
         let mut dialog = SelectedFiles::open_file()
             .title(title)
@@ -175,14 +182,14 @@ async fn portal_dialog(request: NativeDialogRequest) -> Result<Option<Vec<String
         dialog
             .send()
             .await
-            .map_err(|e| format!("GTK4 file portal is unavailable: {e}"))?
+            .map_err(|e| format!("file portal is unavailable: {e}"))?
     };
 
     let selected = match portal.response() {
         Ok(selected) => selected,
         Err(ashpd::Error::Response(ResponseError::Cancelled)) => return Ok(None),
         Err(error) => {
-            return Err(format!("GTK4 file portal returned no result: {error}"));
+            return Err(format!("file portal returned no result: {error}"));
         }
     };
     let paths = selected

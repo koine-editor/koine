@@ -43,8 +43,8 @@ pub(super) fn main() {
 }
 
 fn run() -> Result<(), String> {
-    // Draw the dialog in this process instead of handing it to a portal whose
-    // appearance is controlled by another desktop process.
+    // Fallback path: draw the GTK4 dialog directly instead of delegating to a
+    // portal again; the host already tries the portal before starting this helper.
     std::env::set_var("GTK_USE_PORTAL", "0");
     gtk::init().map_err(|error| format!("GTK4 initialization failed: {error}"))?;
 
