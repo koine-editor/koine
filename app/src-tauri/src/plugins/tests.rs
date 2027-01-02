@@ -16,6 +16,57 @@ mod tests {
     static TEST_ENV_LOCK: Mutex<()> = Mutex::new(());
 
     #[test]
+    fn dev_plugins_override_installed_copies_with_the_same_id() {
+        let _env = TEST_ENV_LOCK.lock().unwrap();
+        let root = std::env::temp_dir().join(format!(
+            "koine-plugin-precedence-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let _ = fs::remove_dir_all(&root);
+        let user_dir = root.join("config/koine/plugins/precedence");
+        let dev_dir = root.join("dev/precedence");
+        for (dir, version, name) in [
+            (&user_dir, "1.0.0", "Installed"),
+            (&dev_dir, "2.0.0", "Checkout"),
+        ] {
+            fs::create_dir_all(dir).unwrap();
+            fs::write(dir.join("main.lua"), "-- test\n").unwrap();
+            fs::write(
+                dir.join("plugin.toml"),
+                format!(
+                    "[plugin]\nid = \"precedence\"\nname = \"{name}\"\nversion = \"{version}\"\napi = \"v1.0\"\nentry = \"main.lua\"\n"
+                ),
+            )
+            .unwrap();
+        }
+        let previous_config = std::env::var_os("XDG_CONFIG_HOME");
+        let previous_plugins = std::env::var_os("KOINE_PLUGINS_DIR");
+        std::env::set_var("XDG_CONFIG_HOME", root.join("config"));
+        std::env::set_var("KOINE_PLUGINS_DIR", root.join("dev"));
+        let entries = load_entries();
+        let entry = entries
+            .iter()
+            .find(|entry| entry.manifest.plugin.id == "precedence")
+            .unwrap();
+        assert_eq!(entry.source, "dev");
+        assert_eq!(entry.manifest.plugin.version, "2.0.0");
+        assert_eq!(entry.manifest.plugin.name, "Checkout");
+        match previous_config {
+            Some(value) => std::env::set_var("XDG_CONFIG_HOME", value),
+            None => std::env::remove_var("XDG_CONFIG_HOME"),
+        }
+        match previous_plugins {
+            Some(value) => std::env::set_var("KOINE_PLUGINS_DIR", value),
+            None => std::env::remove_var("KOINE_PLUGINS_DIR"),
+        }
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn install_trust_export_and_uninstall_signed_package() {
         let _env = TEST_ENV_LOCK.lock().unwrap();
         let root = std::env::temp_dir().join(format!(

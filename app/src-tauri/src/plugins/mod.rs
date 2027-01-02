@@ -398,16 +398,16 @@ fn load_entries() -> Vec<PluginEntry> {
         .unwrap_or_default();
     let mut entries: BTreeMap<String, PluginEntry> = BTreeMap::new();
 
-    for dir in dev_plugin_roots() {
-        let entry = load_entry(&dir, "dev", &records, &trust);
-        entries.insert(entry.manifest.plugin.id.clone(), entry);
-    }
     let user_root = paths::plugins_dir().ok();
     if let Some(root) = user_root {
         for dir in plugin_child_dirs(&root) {
             let entry = load_entry(&dir, "user", &records, &trust);
             entries.insert(entry.manifest.plugin.id.clone(), entry);
         }
+    }
+    for dir in dev_plugin_roots() {
+        let entry = load_entry(&dir, "dev", &records, &trust);
+        entries.insert(entry.manifest.plugin.id.clone(), entry);
     }
     entries.into_values().collect()
 }
