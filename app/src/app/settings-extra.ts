@@ -7,6 +7,7 @@ import { applyUiStyle } from "./ui-theme";
 import { renderBuildOverrides } from "./build-page";
 import { initKeyboardPage, renderShortcutList } from "./keyboard-page";
 import { state } from "./state";
+import { placePopup } from "./popup-menu";
 
 const RESETTABLE = new Set(["general", "appearance", "editor", "preview", "build", "network"]);
 
@@ -90,6 +91,7 @@ function bindManageMenu(buttonId: string, menuId: string, wrapSelector: string) 
     const open = menu.hidden;
     menu.hidden = !open;
     button.setAttribute("aria-expanded", String(open));
+    if (open) placePopup(button, menu);
   });
   menu.querySelectorAll("button").forEach((item) => item.addEventListener("click", close));
   document.addEventListener("pointerdown", (event) => {
@@ -98,6 +100,8 @@ function bindManageMenu(buttonId: string, menuId: string, wrapSelector: string) 
     if (target?.closest(wrapSelector)) return;
     close();
   });
+  window.addEventListener("resize", close);
+  button.closest(".settings-scroll")?.addEventListener("scroll", close, { passive: true });
 }
 
 function bindResetMenu() {

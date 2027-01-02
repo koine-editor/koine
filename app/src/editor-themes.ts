@@ -16,6 +16,9 @@ const baseColorTheme = EditorView.theme({
   ".cm-activeLine": {
     backgroundColor: "var(--doc-editor-active-line, var(--active-line))",
   },
+  "&.cm-editor.has-selection .cm-activeLine": {
+    backgroundColor: "transparent",
+  },
   ".cm-activeLineGutter": {
     backgroundColor: "var(--doc-editor-active-line, var(--active-line))",
     color: "var(--doc-editor-fg, var(--fg))",

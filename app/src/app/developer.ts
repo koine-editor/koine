@@ -2,6 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { t } from "../i18n";
 import { aboutVersion, settingsNav, settingsPages, settingsScroll, settingsBackdrop } from "./dom";
 import { setSettingsPage } from "./settings-ui";
+import { persistSettings, settings } from "./settings";
+import { applyVisualSettings } from "./layout";
 import { setStatus } from "./ui";
 
 interface BridgeStatus {
@@ -106,7 +108,20 @@ function setupPage() {
   const hintWrap = el("span", "dev-bridge-hint");
   hintWrap.append(localized("devBridge.cliHint"), hint);
   hintRow.append(localized("devBridge.status"), hintWrap);
-  card.append(statusRow, controlRow, hintRow);
+  const selectRow = el("label", "setting-row");
+  const selectControl = el("span", "setting-control");
+  const selectToggle = el("input", "switch") as HTMLInputElement;
+  selectToggle.type = "checkbox";
+  selectToggle.id = "dev-selectable-text";
+  selectToggle.checked = settings.selectableUiText;
+  selectToggle.addEventListener("change", () => {
+    settings.selectableUiText = selectToggle.checked;
+    persistSettings();
+    applyVisualSettings();
+  });
+  selectControl.appendChild(selectToggle);
+  selectRow.append(localized("devBridge.selectableText"), selectControl);
+  card.append(statusRow, controlRow, hintRow, selectRow);
   const note = el("p", "dev-bridge-page-note");
   note.dataset.i18n = "devBridge.note";
   note.textContent = t("devBridge.note");

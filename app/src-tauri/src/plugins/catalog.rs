@@ -249,9 +249,13 @@ mod tests {
 
     #[test]
     fn parses_generated_official_catalog() {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../../plugins/latest.json");
-        let text = std::fs::read_to_string(path).expect("official latest.json exists");
+        let repo = std::env::var_os("KOINE_PLUGINS_REPO")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| {
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins")
+            });
+        let path = repo.join("latest.json");
+        let text = std::fs::read_to_string(&path).expect("official latest.json exists");
         let catalog = parse_catalog(&text).expect("official latest.json parses");
         assert_eq!(catalog.len(), 8);
         let tex = catalog.iter().find(|entry| entry.id == "tex").unwrap();

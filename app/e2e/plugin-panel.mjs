@@ -70,11 +70,29 @@ export async function testPluginPanel(client, waitFor) {
     `document.querySelector("#plugin-panel-content .plugin-panel-diff")?.textContent?.includes("old") === true
       && Array.from(document.querySelectorAll(".plugin-panel-button")).some((btn) => btn.textContent === "Apply changes")`,
   );
-  await evaluate(`Array.from(document.querySelectorAll(".plugin-panel-button")).find((btn) => btn.textContent === "Apply changes").click()`);
+  await evaluate(`Array.from(document.querySelectorAll(".plugin-panel-button")).find((btn) => btn.textContent === "Preview in editor").click()`);
+  await waitFor(
+    client,
+    "editor preview overlay",
+    `document.querySelector("#editor-review")?.hidden === false
+      && document.querySelector(".editor-review-title")?.textContent === "Change preview"
+      && document.querySelectorAll(".editor-review-line.add").length === 1
+      && document.querySelectorAll(".editor-review-line.del").length === 1
+      && Boolean(document.querySelector(".editor-review-accept"))
+      && Boolean(document.querySelector(".editor-review-reject"))`,
+  );
+  await evaluate(`Array.from(document.querySelectorAll(".editor-review-mode")).find((btn) => btn.textContent === "Result").click()`);
+  await waitFor(
+    client,
+    "editor preview result view",
+    `document.querySelector(".editor-review-text")?.textContent?.includes("@alpha 42 changed") === true`,
+  );
+  await evaluate(`document.querySelector(".editor-review-accept").click()`);
   await waitFor(
     client,
     "plugin panel change applied",
-    `document.querySelector("#plugin-panel-content")?.textContent?.includes("Applied.") === true
+    `document.querySelector("#editor-review")?.hidden === true
+      && document.querySelector("#plugin-panel-content")?.textContent?.includes("Applied.") === true
       && !document.querySelector("#plugin-panel-content .plugin-panel-diff")`,
   );
   await click("#plugin-panel-close");
@@ -172,7 +190,12 @@ export async function testPluginPanel(client, waitFor) {
     form: getComputedStyle(document.querySelector(".plugin-settings-form")).borderRadius,
     mark: getComputedStyle(document.querySelector(".plugin-mark")).borderRadius,
   }))()`);
-  if (Object.values(radii).some((value) => value !== "2px")) {
+  if (
+    radii.dialog !== "6px" ||
+    radii.tab !== "4px" ||
+    radii.form !== "6px" ||
+    radii.mark !== "2px"
+  ) {
     throw new Error(`settings surfaces do not follow the Koine theme radius: ${JSON.stringify(radii)}`);
   }
   await evaluate(`document.querySelector('#settings-nav button[data-page="preview"]').click()`);
@@ -317,6 +340,27 @@ export async function testPluginPanel(client, waitFor) {
       && document.querySelectorAll("#insert-grid .insert-grid-cell").length === 9
       && document.querySelector("#insert-grid .insert-grid-title")?.textContent === "Demo table"`,
   );
+  const gridHoverPoint = await evaluate(`(() => {
+    const cell = document.querySelector('#insert-grid .insert-grid-cell[data-row="3"][data-col="3"]');
+    const rect = cell.getBoundingClientRect();
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  })()`);
+  await client.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: gridHoverPoint.x, y: gridHoverPoint.y });
+  await waitFor(
+    client,
+    "selected grid cell stays accent on hover",
+    `(() => {
+      const cell = document.querySelector('#insert-grid .insert-grid-cell[data-row="3"][data-col="3"]');
+      if (!cell?.classList.contains("on")) return false;
+      const probe = document.createElement("div");
+      probe.style.backgroundColor = "var(--accent)";
+      document.body.appendChild(probe);
+      const expected = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return getComputedStyle(cell).backgroundColor === expected;
+    })()`,
+  );
+  await client.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 0, y: 0 });
   await click('#insert-grid .insert-grid-cell[data-row="2"][data-col="3"]');
   await waitFor(
     client,

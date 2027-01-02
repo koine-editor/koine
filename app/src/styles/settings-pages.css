@@ -25,10 +25,8 @@
 }
 
 .settings-manage-menu {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
-  z-index: 60;
+  position: fixed;
+  z-index: 150;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -84,7 +82,7 @@
   font-size: 0.9231rem;
   color: var(--fg);
   border: 0;
-  border-radius: 0;
+  border-radius: var(--radius-sm);
 }
 
 .settings-reset-menu button:hover:not(:disabled) {
@@ -120,7 +118,7 @@
   text-align: left;
   border: 0;
   border-top: 1px solid var(--border-light, var(--border));
-  border-radius: 0;
+  border-radius: var(--radius-sm);
 }
 
 .doc-theme-disclosure:hover {
@@ -331,12 +329,12 @@
 [data-ui-style="koine"] .settings-reset-menu {
   background: var(--pane);
   border: 1px solid var(--btn-border);
-  border-radius: 0;
+  border-radius: var(--radius);
   box-shadow: var(--popup-shadow);
 }
 
 [data-ui-style="koine"] .settings-manage-menu .small-btn {
-  border-radius: 0;
+  border-radius: var(--radius-sm);
 }
 
 [data-ui-style="koine"] .settings-manage-menu .small-btn:hover:not(:disabled) {
@@ -345,7 +343,7 @@
 }
 
 [data-ui-style="koine"] .settings-reset-menu button {
-  border-radius: 0;
+  border-radius: var(--radius-sm);
 }
 
 [data-ui-style="koine"] .doc-theme-advanced {
@@ -353,6 +351,6 @@
 }
 
 [data-ui-style="koine"] .shortcut-keys kbd {
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   background: var(--win);
 }

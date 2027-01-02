@@ -5,6 +5,7 @@ mod build_preview;
 mod build_run;
 mod dev_bridge;
 mod download_rules;
+mod file_watch;
 mod plugin_lua_diagnostics;
 mod plugin_lua_symbols;
 mod native_dialog;
@@ -37,12 +38,16 @@ use watch::{active_watch, watch_artifacts};
 
 #[tauri::command]
 fn read_text(path: String) -> Result<String, String> {
-    fs::read_to_string(&path).map_err(|e| format!("{path}: {e}"))
+    let text = fs::read_to_string(&path).map_err(|e| format!("{path}: {e}"))?;
+    file_watch::note_file_read(&path);
+    Ok(text)
 }
 
 #[tauri::command]
 fn write_text(path: String, text: String) -> Result<(), String> {
-    fs::write(&path, text).map_err(|e| format!("{path}: {e}"))
+    fs::write(&path, text).map_err(|e| format!("{path}: {e}"))?;
+    file_watch::note_file_written(&path);
+    Ok(())
 }
 
 #[tauri::command]
@@ -212,6 +217,7 @@ fn main() {
             plugins::watch(app.handle().clone());
             ui_themes::watch(app.handle().clone());
             watch_artifacts(app.handle().clone());
+            file_watch::watch_documents_loop(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -238,6 +244,7 @@ fn main() {
             native_dialog::dialog_native,
             watch::watch_artifact,
             watch::watch_previews,
+            file_watch::watch_documents,
             resolve_previews,
             synctex_forward,
             synctex_inverse,

@@ -454,6 +454,9 @@ pub(crate) fn build_diagnostics(
     let runtime = runtime
         .lock()
         .map_err(|_| "plugin runtime lock poisoned".to_string())?;
+    if !runtime.has_diagnostics() {
+        return Ok(Vec::new());
+    }
     runtime
         .call_diagnostics(log, ctx)
         .map_err(|error| format!("plugin '{plugin_id}': {error}"))
@@ -466,6 +469,9 @@ pub(crate) fn build_rerun(plugin_id: &str, log: &str) -> Result<bool, String> {
     let runtime = runtime
         .lock()
         .map_err(|_| "plugin runtime lock poisoned".to_string())?;
+    if !runtime.has_rerun() {
+        return Ok(false);
+    }
     runtime
         .call_rerun(log)
         .map_err(|error| format!("plugin '{plugin_id}': {error}"))

@@ -391,8 +391,17 @@ fn official_ai_plugin_proposes_and_applies_changes() {
         assert_eq!(sent["ok"], true, "send failed: {sent}");
         let blocks = runtime.render_panel("chat").unwrap();
         assert!(blocks.to_string().contains("diff"));
+        assert!(blocks.to_string().contains("Preview in editor"));
         assert!(blocks.to_string().contains("\"chips\""));
         assert!(blocks.to_string().contains("\"multiline\":true"));
+        assert_eq!(
+            crate::plugin_host::document().unwrap().text,
+            "alpha\nold line\nomega"
+        );
+        let preview = runtime
+            .call_panel_command("chat", "review_patch", &serde_json::json!({}))
+            .unwrap();
+        assert_eq!(preview["ok"], true, "preview failed: {preview}");
         assert_eq!(
             crate::plugin_host::document().unwrap().text,
             "alpha\nold line\nomega"

@@ -21,7 +21,7 @@ import {
 import { applyTranslations, setLocale, t, type Locale } from "../i18n";
 import { ABOUT_LICENSE, CREDIT_GROUPS } from "../about";
 import { completionResult, syntaxExtension, type PluginSyntax } from "../syntax";
-import { buildBtn, buildList, buildRaw, buildSummary } from "./dom";
+import { buildBody, buildBtn, buildList, buildRaw, buildSummary } from "./dom";
 import { settings } from "./settings";
 import { state } from "./state";
 import type { BuildResult, SynctexLocation, SynctexPoint } from "./types";
@@ -89,6 +89,7 @@ export async function build() {
   buildSummary.textContent = t("build.building");
   buildList.replaceChildren();
   buildRaw.textContent = "";
+  buildBody.scrollTop = 0;
   setRawVisible(true);
   if (showLog === "always") showBuildPanel();
   try {
@@ -145,6 +146,7 @@ export async function build() {
     buildSummary.textContent = t(state.buildSummaryState.key, state.buildSummaryState.vars);
     if (showLog === "always" || (showLog === "problems" && hasProblems)) {
       showBuildPanel();
+      if (!buildRaw.hidden) buildBody.scrollTop = buildBody.scrollHeight;
     }
     setPreviews(res.previews ?? [], true);
     const loaded = (res.previews ?? []).length > 0;
@@ -166,7 +168,10 @@ export async function build() {
     renderLog([], raw);
     state.buildSummaryState = null;
     buildSummary.textContent = t("status.buildFailedError", { error: raw });
-    if (showLog !== "never") showBuildPanel();
+    if (showLog !== "never") {
+      showBuildPanel();
+      if (!buildRaw.hidden) buildBody.scrollTop = buildBody.scrollHeight;
+    }
     setBuildState(t("build.failed"));
     setStatus(t("status.buildFailedError", { error: raw }));
   } finally {

@@ -13,7 +13,7 @@ import { enhanceSelects, refreshSelects, resetSelect } from "../selects";
 import { applyTranslations, setLocale, t, type Locale } from "../i18n";
 import { ABOUT_LICENSE, CREDIT_GROUPS } from "../about";
 import { completionResult, syntaxExtension, type PluginSyntax } from "../syntax";
-import { $, aboutVersion, buildBtn, buildCloseBtn, buildPanel, buildRaw, buildResizer, docRootChoices, docRootSet, docRootUnset, docTabButton, docTabNew, docTabPopup, editorPane, fitWidthBtn, menuNew, menuOpen, menuSave, newFileBtn, openBtn, openPopup, openSettingsBtn, pageInput, pageNext, pagePrev, pdfPages, pluginCheckUpdatesBtn, pluginImportBtn, pluginOpenFolderBtn, pluginSettingsBackBtn, pluginTabButtons, pluginUpdateAllBtn, presentBtn, presentation, previewPane, profileChip, profileMenu, reloadPdfBtn, saveBtn, settingCursorWidth, settingFontFamily, settingFontSize, settingHighlightLine, settingLineHeight, settingLineWrap, settingLocale, settingPdfBg, settingPdfZoom, settingTextBg, settingTextZoom, settingHtmlBg, settingHtmlZoom, settingShowLineNumbers, settingStartup, settingTabSize, settingTheme, settingUiFont, settingUiFontSize, settingUiStyle, settingUpdateChannel, settingDownloadRules, settingsBackdrop, settingsCloseBtn, settingsDoneBtn, settingsNav, settingsSearch, sidebar, sidebarResizer, splitResizer, syncForwardBtn, toggleBuildPanelBtn, toggleRawBtn, toggleSidebarBtn, toggleSymbolsBtn, uiStyleFolderBtn, uiStyleImportBtn, uiStyleRemoveBtn, updateCancelBtn, updateCheckBtn, updateCurrent, updateInstallBtn, updateReleaseBtn, welcomeOpenBtn, workspace, zoomInBtn, zoomOutBtn } from "./dom";
+import { $, aboutVersion, buildBody, buildBtn, buildCloseBtn, buildPanel, buildRaw, buildResizer, docRootChoices, docRootSet, docRootUnset, docTabButton, docTabNew, docTabPopup, editorPane, fitWidthBtn, menuNew, menuOpen, menuSave, newFileBtn, openBtn, openPopup, openSettingsBtn, pageInput, pageNext, pagePrev, pdfPages, pluginCheckUpdatesBtn, pluginImportBtn, pluginOpenFolderBtn, pluginSettingsBackBtn, pluginTabButtons, pluginUpdateAllBtn, presentBtn, presentation, previewPane, profileChip, profileMenu, reloadPdfBtn, saveBtn, settingCursorWidth, settingFontFamily, settingFontSize, settingHighlightLine, settingLineHeight, settingLineWrap, settingLocale, settingPdfBg, settingPdfZoom, settingTextBg, settingTextZoom, settingHtmlBg, settingHtmlZoom, settingShowLineNumbers, settingStartup, settingTabSize, settingTheme, settingUiFont, settingUiFontSize, settingUiStyle, settingUpdateChannel, settingDownloadRules, settingsBackdrop, settingsCloseBtn, settingsDoneBtn, settingsNav, settingsSearch, sidebar, sidebarResizer, splitResizer, syncForwardBtn, toggleBuildPanelBtn, toggleRawBtn, toggleSidebarBtn, toggleSymbolsBtn, uiStyleFolderBtn, uiStyleImportBtn, uiStyleRemoveBtn, updateCancelBtn, updateCheckBtn, updateCurrent, updateInstallBtn, updateReleaseBtn, welcomeOpenBtn, workspace, zoomInBtn, zoomOutBtn } from "./dom";
 import { DEFAULT_SETTINGS, persistSettings, settings } from "./settings";
 import { startupFile } from "./storage";
 import { state } from "./state";
@@ -29,7 +29,7 @@ import { refreshTrustedKeys, renderPluginPage } from "./plugins-render";
 import { checkPluginUpdates, importPluginPackage, openPluginFolder, refreshPlugins, updateAllPlugins } from "./plugins-actions";
 import { cancelAppUpdate, checkAppUpdate, installAppUpdate, openAboutLink, renderUpdatePane, showAboutView } from "./about";
 import { applyLocale, closeSettings, openSettings, setSettingsPage, syncSettingsControls, updateSettingsFromControls, updateSettingsPageView } from "./settings-ui";
-import { closeDocTabPopup, closeOpenPopup, newFile, openDocTabPopup, openFile, openPath, renderDocTabList, renderRecentMenu, renderRootChoices, save, switchDoc, updateTitle } from "./docs";
+import { closeDocTabPopup, closeOpenPopup, handleDocumentChanged, initDiskBanner, newFile, openDocTabPopup, openFile, openPath, renderDocTabList, renderRecentMenu, renderRootChoices, save, switchDoc, updateTitle } from "./docs";
 import { chooseProfile, closeProfileMenu, openProfileMenu, profileOptions, updateProfileChip } from "./profile";
 import { hideBuildPanel, refreshSymbols, setDocumentOpen, setViewMode, showBuildPanel, switchTab, toggleRawOutput, toggleSidebar, toggleSymbols, updateCursorPos } from "./sidebar";
 import { build, cancelBuild, forwardSync, inverseSync, stopWatch } from "./build";
@@ -45,6 +45,7 @@ import { initDeveloperSettings } from "./developer";
 import { initPluginPanel, togglePluginPanel } from "./plugin-panel";
 export function initApp(): void {
   applyVisualSettings();
+  initDiskBanner();
   initPluginInsertMenu();
   initWindow();
   document
@@ -251,10 +252,14 @@ export function initApp(): void {
     if (!target?.closest("#doc-tabbar")) closeDocTabPopup();
   });
   $("#insert-link").addEventListener("click", () => applyFormat("link"));
+  void listen<{ path: string }>("document-changed", (event) => {
+    if (event.payload?.path) handleDocumentChanged(event.payload.path);
+  });
   void listen<BuildLineEvent>("build-line", (event) => {
     if (!state.buildRunning && !state.watchRunning) return;
     state.liveLog += `${event.payload.line}\n`;
     buildRaw.textContent = state.liveLog;
+    buildBody.scrollTop = buildBody.scrollHeight;
   });
   void listen<WatchStateEvent>("watch-state", (event) => {
     const payload = event.payload;

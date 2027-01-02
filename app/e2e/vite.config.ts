@@ -15,6 +15,7 @@ export default defineConfig({
     },
   },
   build: {
+    chunkSizeWarningLimit: 1400,
     outDir: resolve(here, "dist"),
     emptyOutDir: true,
   },

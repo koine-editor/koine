@@ -71,7 +71,7 @@
   text-align: left;
   color: var(--fg);
   border: 0;
-  border-radius: 0;
+  border-radius: var(--radius-sm);
 }
 
 .insert-item:hover,
@@ -267,7 +267,7 @@
 [data-ui-style="koine"] .insert-grid-popup {
   background: var(--pane);
   border: 1px solid var(--btn-border);
-  border-radius: 0;
+  border-radius: var(--radius);
   box-shadow: var(--popup-shadow);
 }
 
@@ -284,12 +284,12 @@
 
 [data-ui-style="koine"] .insert-grid-cell {
   border-color: var(--border);
-  border-radius: 0;
+  border-radius: var(--radius-sm);
 }
 
 [data-ui-style="koine"] .insert-grid-input,
 [data-ui-style="koine"] .insert-grid-apply {
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
 }
 
 [data-ui-style="koine"] .insert-grid-cell.on {

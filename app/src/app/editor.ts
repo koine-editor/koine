@@ -225,7 +225,13 @@ export function makeState(doc: string, path: string | null): EditorState {
             if (state.watchRunning) scheduleWatchSave();
           }
         }
-        if (update.selectionSet || update.docChanged) updateCursorPos();
+        if (update.selectionSet || update.docChanged) {
+          updateCursorPos();
+          update.view.dom.classList.toggle(
+            "has-selection",
+            !update.state.selection.main.empty,
+          );
+        }
       }),
     ],
   });
@@ -274,6 +280,10 @@ export function applyEditorExtensions() {
       languageCompartment.reconfigure(languageExtension(state.currentPath)),
     ],
   });
+}
+
+export function syncSelectionHighlight() {
+  view.dom.classList.toggle("has-selection", !view.state.selection.main.empty);
 }
 
 export function applyEditorLanguage() {

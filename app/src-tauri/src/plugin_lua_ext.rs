@@ -227,6 +227,30 @@ fn install_diff(lua: &Lua, koine: &Table) -> Result<(), String> {
     koine.set("diff", diff).map_err(|e| e.to_string())
 }
 
+const MAX_REVIEW_TEXT_BYTES: usize = 16 * 1024 * 1024;
+const MAX_REVIEW_LINES: usize = 20_000;
+
+fn review_action(spec: &Table, key: &str) -> Result<Option<serde_json::Value>, mlua::Error> {
+    let action = match spec.get::<Value>(key)? {
+        Value::Nil => return Ok(None),
+        Value::Table(action) => action,
+        _ => return Err(runtime_error(format!("review_diff field '{key}' must be a table"))),
+    };
+    let label: String = action
+        .get("label")
+        .map_err(|_| runtime_error(format!("review_diff field '{key}.label' is required")))?;
+    let command: String = action
+        .get("command")
+        .map_err(|_| runtime_error(format!("review_diff field '{key}.command' is required")))?;
+    if label.trim().is_empty() || label.len() > 128 {
+        return Err(runtime_error(format!("review_diff field '{key}.label' is invalid")));
+    }
+    if !valid_name(&command) {
+        return Err(runtime_error(format!("review_diff field '{key}.command' is invalid")));
+    }
+    Ok(Some(serde_json::json!({ "label": label, "command": command })))
+}
+
 fn install_ui(
     lua: &Lua,
     koine: &Table,
@@ -320,6 +344,62 @@ fn install_ui(
         })
         .map_err(|e| e.to_string())?;
     ui.set("open_settings", open_settings).map_err(|e| e.to_string())?;
+    let review_id = plugin_id.clone();
+    let review_diff = lua
+        .create_function(move |_, spec: Table| {
+            let title: String = match spec.get::<Value>("title")? {
+                Value::Nil => "Change preview".to_string(),
+                Value::String(value) => value.to_str()?.to_string(),
+                _ => return Err(runtime_error("review_diff field 'title' must be a string")),
+            };
+            if title.len() > 128 {
+                return Err(runtime_error("review_diff field 'title' is too long"));
+            }
+            let text: String = spec
+                .get("text")
+                .map_err(|_| runtime_error("review_diff requires text"))?;
+            if text.len() > MAX_REVIEW_TEXT_BYTES {
+                return Err(runtime_error("review_diff text is too large"));
+            }
+            let mut diff: Vec<serde_json::Value> = Vec::new();
+            match spec.get::<Value>("diff")? {
+                Value::Nil => {}
+                Value::Table(list) => {
+                    for item in list.sequence_values::<Table>() {
+                        let item = item.map_err(runtime_error)?;
+                        if diff.len() >= MAX_REVIEW_LINES {
+                            return Err(runtime_error("review_diff has too many diff lines"));
+                        }
+                        let op = match item.get::<Value>("op")? {
+                            Value::Nil => " ".to_string(),
+                            Value::String(value) => value.to_str()?.to_string(),
+                            _ => return Err(runtime_error("review_diff diff op must be a string")),
+                        };
+                        let line: String = item
+                            .get("text")
+                            .map_err(|_| runtime_error("review_diff diff line requires text"))?;
+                        diff.push(serde_json::json!({ "op": op, "text": line }));
+                    }
+                }
+                _ => return Err(runtime_error("review_diff field 'diff' must be a list")),
+            }
+            let accept = review_action(&spec, "accept")?;
+            let reject = review_action(&spec, "reject")?;
+            plugin_host::emit(
+                "plugin-review-open",
+                serde_json::json!({
+                    "pluginId": review_id,
+                    "title": title,
+                    "text": text,
+                    "diff": diff,
+                    "accept": accept,
+                    "reject": reject,
+                }),
+            );
+            Ok(())
+        })
+        .map_err(|e| e.to_string())?;
+    ui.set("review_diff", review_diff).map_err(|e| e.to_string())?;
     let define = lua
         .create_function(move |_, spec: Table| {
             let id: String = spec.get("id").map_err(|_| runtime_error("panel requires id"))?;

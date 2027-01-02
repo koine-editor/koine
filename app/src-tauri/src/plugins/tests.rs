@@ -102,7 +102,7 @@ mod tests {
         assert_eq!(entry.manifest.plugin.version, "1.0.0");
         let error = entry.load_error.as_deref().unwrap();
         assert!(error.contains("requires API v9.0"));
-        assert!(error.contains("provides v1.3"));
+        assert!(error.contains("provides v1.4"));
         match previous_config {
             Some(value) => std::env::set_var("XDG_CONFIG_HOME", value),
             None => std::env::remove_var("XDG_CONFIG_HOME"),

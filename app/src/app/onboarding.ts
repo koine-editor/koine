@@ -11,9 +11,11 @@ import { applyVisualSettings } from "./layout";
 import { button, buttonWithArrow, el, pluginIcon, selectField } from "./onboarding-dom";
 import {
   guideSteps,
+  loadCachedCatalog,
   localized,
   markOnboardingDone,
   ob,
+  saveCachedCatalog,
   shouldShowOnboarding,
   type ObPlatform,
 } from "./onboarding-state";
@@ -32,10 +34,8 @@ function root(): HTMLElement {
   }
   return onboardingRoot;
 }
-
 export async function maybeStartOnboarding(): Promise<void> {
-  if (!shouldShowOnboarding()) return;
-  await openOnboarding();
+  if (shouldShowOnboarding()) await openOnboarding();
 }
 
 export async function openOnboarding(force = false): Promise<void> {
@@ -43,6 +43,8 @@ export async function openOnboarding(force = false): Promise<void> {
   if (!force && !shouldShowOnboarding()) return;
   ob.open = true;
   ob.step = 1;
+  const cached = loadCachedCatalog();
+  if (cached.length > 0) ob.catalog = cached;
   ob.selected = new Set();
   ob.probes = {};
   ob.loading = false;
@@ -57,16 +59,17 @@ export async function openOnboarding(force = false): Promise<void> {
 }
 
 async function loadCatalog() {
-  ob.loading = true;
   ob.loadError = "";
-  render();
+  if (ob.catalog.length === 0) {
+    ob.loading = true;
+    render();
+  }
   try {
-    ob.catalog = await invoke<CatalogPlugin[]>("plugin_catalog", {
-      rules: settings.downloadRules,
-    });
+    const catalog = await invoke<CatalogPlugin[]>("plugin_catalog", { rules: settings.downloadRules });
+    ob.catalog = catalog;
+    if (catalog.length > 0) saveCachedCatalog(catalog);
   } catch (error) {
-    ob.catalog = [];
-    ob.loadError = String(error);
+    if (ob.catalog.length === 0) ob.loadError = String(error);
   } finally {
     ob.loading = false;
     render();
@@ -89,9 +92,7 @@ function finish() {
   host.replaceChildren();
 }
 
-function skip() {
-  finish();
-}
+function skip() { finish(); }
 
 function stepRow(n: number, labelKey: string, descKey: string): HTMLElement {
   const row = el("div", "ob-step-row");
@@ -591,9 +592,8 @@ function render() {
 export function initOnboarding(): void {
   const host = root();
   host.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && ob.open && ob.step < 4) {
-      event.preventDefault();
-      skip();
-    }
+    if (event.key !== "Escape" || !ob.open || ob.step >= 4) return;
+    event.preventDefault();
+    skip();
   });
 }

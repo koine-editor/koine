@@ -147,7 +147,7 @@
 }
 
 [data-ui-style="carbon"] .sidebar-tabs button {
-  border-radius: 0;
+  border-radius: var(--radius);
 }
 
 [data-ui-style="carbon"] .sidebar-tabs button.active {
@@ -162,13 +162,13 @@
 [data-ui-style="carbon"] .about-credit-list {
   background: var(--pane);
   border-color: var(--border);
-  border-radius: 0;
+  border-radius: var(--radius);
 }
 
 [data-ui-style="carbon"] #settings-dialog {
   background: var(--pane);
   border-color: var(--border);
-  border-radius: 0;
+  border-radius: var(--radius);
   box-shadow: var(--popup-shadow);
 }
 
@@ -179,7 +179,7 @@
   background: var(--shortcuts);
   border: 1px solid transparent;
   border-bottom-color: var(--muted);
-  border-radius: 0;
+  border-radius: var(--radius);
   box-shadow: none;
 }
 
@@ -198,7 +198,7 @@
 [data-ui-style="carbon"] .doc-tab-popup {
   background: var(--carbon-layer);
   border-color: var(--muted);
-  border-radius: 0;
+  border-radius: var(--radius);
   box-shadow: var(--popup-shadow);
 }
 
@@ -207,7 +207,7 @@
   min-height: 32px;
   background: var(--btn-bg);
   border: 1px solid var(--muted);
-  border-radius: 0;
+  border-radius: var(--radius);
   color: var(--fg);
   letter-spacing: 0.16px;
 }
@@ -226,7 +226,7 @@
   min-height: 32px;
   padding: 0 16px;
   border: 1px solid var(--accent);
-  border-radius: 0;
+  border-radius: var(--radius);
   background: var(--accent);
   color: var(--accent-fg);
   letter-spacing: 0.16px;
@@ -245,17 +245,17 @@
 
 [data-ui-style="carbon"] .hb-btn,
 [data-ui-style="carbon"] .text-btn {
-  border-radius: 0;
+  border-radius: var(--radius);
 }
 
 [data-ui-style="carbon"] .segmented {
   border-color: var(--border);
-  border-radius: 0;
+  border-radius: var(--radius);
 }
 
 [data-ui-style="carbon"] .segmented button,
 [data-ui-style="carbon"] .segmented button.active {
-  border-radius: 0;
+  border-radius: var(--radius);
 }
 
 [data-ui-style="carbon"] .segmented button.active {
@@ -271,7 +271,7 @@
 [data-ui-style="carbon"] .doc-tab-row,
 [data-ui-style="carbon"] .doc-tab-button,
 [data-ui-style="carbon"] .doc-tab-close {
-  border-radius: 0;
+  border-radius: var(--radius);
 }
 
 [data-ui-style="carbon"] .settings-nav button.active {

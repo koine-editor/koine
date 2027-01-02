@@ -14,10 +14,11 @@ mod tests {
         assert!(check_api("demo", "v1.1").is_ok());
         assert!(check_api("demo", "v1.2").is_ok());
         assert!(check_api("demo", "v1.3").is_ok());
-        assert!(check_api("demo", "v1.4").is_err());
+        assert!(check_api("demo", "v1.4").is_ok());
+        assert!(check_api("demo", "v1.5").is_err());
         assert!(check_api("demo", "v2.0").is_err());
         assert!(check_api("demo", "1.0").is_err());
-        assert_eq!(ApiVersion::host(), ApiVersion { major: 1, minor: 3 });
+        assert_eq!(ApiVersion::host(), ApiVersion { major: 1, minor: 4 });
     }
 
     #[test]

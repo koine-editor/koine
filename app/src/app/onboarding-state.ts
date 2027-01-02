@@ -4,6 +4,7 @@ import { SETTINGS_KEY } from "./settings";
 import type { CatalogPlugin, CatalogTool, ToolProbe } from "./types";
 
 export const ONBOARDING_KEY = "koine.onboarding";
+export const CATALOG_CACHE_KEY = "koine.pluginCatalog";
 export type ObPlatform = "linux" | "macos" | "windows";
 export type InstallStatus = "pending" | "installing" | "done" | "error";
 
@@ -93,5 +94,34 @@ export function markOnboardingDone() {
     localStorage.setItem(ONBOARDING_KEY, JSON.stringify({ version: 1 }));
   } catch {
     // storage unavailable; the guide may show again next launch
+  }
+}
+
+export function loadCachedCatalog(): CatalogPlugin[] {
+  try {
+    const raw = localStorage.getItem(CATALOG_CACHE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((entry): entry is CatalogPlugin => {
+      if (!entry || typeof entry !== "object") return false;
+      const item = entry as Partial<CatalogPlugin>;
+      return (
+        typeof item.id === "string" &&
+        typeof item.name === "string" &&
+        Array.isArray(item.extensions) &&
+        Array.isArray(item.tools)
+      );
+    });
+  } catch {
+    return [];
+  }
+}
+
+export function saveCachedCatalog(catalog: CatalogPlugin[]) {
+  try {
+    localStorage.setItem(CATALOG_CACHE_KEY, JSON.stringify(catalog));
+  } catch {
+    // storage unavailable; the catalog is still kept in memory
   }
 }

@@ -13,19 +13,20 @@ import { enhanceSelects, refreshSelects, resetSelect } from "../selects";
 import { applyTranslations, setLocale, t, type Locale } from "../i18n";
 import { ABOUT_LICENSE, CREDIT_GROUPS } from "../about";
 import { completionResult, syntaxExtension, type PluginSyntax } from "../syntax";
-import { $, docPath, docRootBadge, docRootChoices, docRootUnset, docTabButton, docTabLabel, docTabList, docTabPopup, docTabbar, docTitle, openBtn, openPopup, recentLabel, recentList, recentSep } from "./dom";
+import { $, diskBanner, diskBannerDetail, diskBannerDiff, diskBannerIgnore, diskBannerOverwrite, diskBannerReload, diskBannerTitle, docPath, docRootBadge, docRootChoices, docRootUnset, docTabButton, docTabLabel, docTabList, docTabPopup, docTabbar, docTitle, openBtn, openPopup, recentLabel, recentList, recentSep } from "./dom";
 import { settings } from "./settings";
 import { state } from "./state";
 import { RECENT_FILES_KEY } from "./storage";
 import type { DocTab, PreviewOutput } from "./types";
 import { setBuildState, setStatus } from "./ui";
-import { makeState, view } from "./editor";
+import { makeState, syncSelectionHighlight, view } from "./editor";
 import { updateSyncButton } from "./viewer";
 import { clearPreviews, setPreviews } from "./previews";
 import { autoPlugin, profileOverride, updateProfileChip } from "./profile";
 import { buildSettingsFor } from "./plugin-build";
 import { clearLog, runAnalysis, setDocumentOpen, updateCursorPos } from "./sidebar";
 import { build, stopWatch } from "./build";
+import { lineDiff, openEditorReview } from "./editor-review";
 
 export function baseName(path: string): string {
   return path.split("/").pop() ?? path;
@@ -68,6 +69,7 @@ export function setDirty(value: boolean) {
   }
   updateTitle();
   renderDocTabList();
+  renderDiskBanner();
 }
 
 export function normalizePath(path: string): string {
@@ -232,9 +234,11 @@ export async function saveTab(path: string): Promise<boolean> {
       text: tab.state.doc.toString(),
     });
     tab.dirty = false;
+    tab.externalChanged = false;
     if (path === state.currentPath) {
       state.dirty = false;
       updateTitle();
+      renderDiskBanner();
     }
     renderDocTabList();
     return true;
@@ -287,6 +291,7 @@ export function activateTab(path: string) {
   state.suppressDirty = true;
   view.setState(tab.state);
   state.suppressDirty = false;
+  syncSelectionHighlight();
   state.dirty = tab.dirty;
   setDocumentOpen(true);
   updateTitle();
@@ -296,6 +301,7 @@ export function activateTab(path: string) {
   setBuildState("");
   runAnalysis();
   updateCursorPos();
+  renderDiskBanner();
 }
 
 export async function switchDoc(path: string) {
@@ -321,6 +327,7 @@ export async function closeDoc(path: string) {
   if (tab.dirty && !(await saveTab(path))) return;
   const index = state.docTabs.findIndex((item) => item.path === path);
   state.docTabs.splice(index, 1);
+  syncWatchedDocuments();
   if (state.rootPath === path) state.rootPath = null;
   if (tab.path !== state.currentPath) {
     renderDocTabList();
@@ -334,6 +341,7 @@ export async function closeDoc(path: string) {
     state.suppressDirty = true;
     view.setState(makeState("", null));
     state.suppressDirty = false;
+    syncSelectionHighlight();
     setDocumentOpen(false);
     updateTitle();
     updateProfileChip();
@@ -359,8 +367,14 @@ export async function openPath(path: string) {
   }
   try {
     const text = await invoke<string>("read_text", { path });
-    const tab: DocTab = { path, state: makeState(text, path), dirty: false };
+    const tab: DocTab = {
+      path,
+      state: makeState(text, path),
+      dirty: false,
+      externalChanged: false,
+    };
     state.docTabs.push(tab);
+    syncWatchedDocuments();
     if (state.watchRunning) await stopWatch();
     persistActiveTab();
     activateTab(path);
@@ -413,6 +427,119 @@ export async function newFile() {
   } catch (e) {
     setStatus(t("status.openFailed", { error: String(e) }));
   }
+}
+
+function syncWatchedDocuments() {
+  void invoke("watch_documents", {
+    paths: state.docTabs.map((tab) => tab.path),
+  }).catch(() => {});
+}
+
+export function renderDiskBanner() {
+  const tab = state.docTabs.find((item) => item.path === state.currentPath);
+  const visible = Boolean(tab?.externalChanged);
+  diskBanner.hidden = !visible;
+  if (!visible) return;
+  const dirty = Boolean(tab?.dirty ?? state.dirty);
+  diskBannerTitle.dataset.i18n = "file.changedOnDisk";
+  diskBannerTitle.textContent = t("file.changedOnDisk");
+  if (dirty) {
+    diskBannerDetail.hidden = false;
+    diskBannerDetail.dataset.i18n = "file.unsavedConflict";
+    diskBannerDetail.textContent = t("file.unsavedConflict");
+  } else {
+    diskBannerDetail.hidden = true;
+    delete diskBannerDetail.dataset.i18n;
+    diskBannerDetail.textContent = "";
+  }
+  const label = (button: HTMLButtonElement, key: string) => {
+    button.dataset.i18n = key;
+    button.textContent = t(key);
+  };
+  label(diskBannerReload, "file.reload");
+  label(diskBannerDiff, "file.viewDifferences");
+  label(diskBannerIgnore, "file.ignore");
+  label(diskBannerOverwrite, "file.overwrite");
+  diskBannerOverwrite.hidden = !dirty;
+}
+
+export function handleDocumentChanged(path: string) {
+  const tab = state.docTabs.find((item) => item.path === path);
+  if (!tab) return;
+  tab.externalChanged = true;
+  renderDiskBanner();
+}
+
+async function reloadTabFromDisk(path: string) {
+  const tab = state.docTabs.find((item) => item.path === path);
+  if (!tab) return;
+  const dirty = tab.path === state.currentPath ? state.dirty : tab.dirty;
+  if (dirty && !window.confirm(t("file.confirmReload"))) return;
+  try {
+    const text = await invoke<string>("read_text", { path });
+    tab.state = makeState(text, path);
+    tab.dirty = false;
+    tab.externalChanged = false;
+    if (tab.path === state.currentPath) {
+      state.suppressDirty = true;
+      view.setState(tab.state);
+      state.suppressDirty = false;
+      state.dirty = false;
+      updateTitle();
+      updateProfileChip();
+      runAnalysis();
+      updateCursorPos();
+      setStatus(t("status.reloadedFromDisk"));
+    }
+    renderDocTabList();
+    renderDiskBanner();
+  } catch (error) {
+    setStatus(t("status.openFailed", { error: String(error) }));
+  }
+}
+
+async function overwriteFromEditor(path: string) {
+  const tab = state.docTabs.find((item) => item.path === path);
+  if (!tab) return;
+  if (tab.path === state.currentPath) tab.state = view.state;
+  await saveTab(path);
+  renderDiskBanner();
+}
+
+async function showDiskDiff(path: string) {
+  const tab = state.docTabs.find((item) => item.path === path);
+  if (!tab) return;
+  let disk: string;
+  try {
+    disk = await invoke<string>("read_text", { path });
+  } catch (error) {
+    setStatus(t("status.openFailed", { error: String(error) }));
+    return;
+  }
+  if (tab.path === state.currentPath) tab.state = view.state;
+  const current = tab.state.doc.toString();
+  openEditorReview({
+    title: t("file.differences"),
+    diffLines: lineDiff(disk, current),
+  });
+}
+
+export function initDiskBanner() {
+  diskBannerReload.addEventListener("click", () => {
+    if (state.currentPath) void reloadTabFromDisk(state.currentPath);
+  });
+  diskBannerDiff.addEventListener("click", () => {
+    if (state.currentPath) void showDiskDiff(state.currentPath);
+  });
+  diskBannerOverwrite.addEventListener("click", () => {
+    if (state.currentPath) void overwriteFromEditor(state.currentPath);
+  });
+  diskBannerIgnore.addEventListener("click", () => {
+    const tab = state.docTabs.find((item) => item.path === state.currentPath);
+    if (!tab) return;
+    tab.externalChanged = false;
+    renderDiskBanner();
+  });
 }
 
 export function closeOpenPopup() {

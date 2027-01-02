@@ -7,6 +7,8 @@ import { testOnboarding } from "./onboarding.mjs";
 import { testDeveloper } from "./developer.mjs";
 import { testPluginPanel } from "./plugin-panel.mjs";
 import { testDocumentTheme } from "./document-theme.mjs";
+import { testThemeRow } from "./theme-menu.mjs";
+import { testDiskBanner } from "./disk-banner.mjs";
 
 async function main() {
   build();
@@ -100,7 +102,7 @@ async function main() {
         radiusVar: getComputedStyle(document.documentElement).getPropertyValue("--radius").trim(),
       };
     })()`);
-    if (radius.uiStyle !== "koine" || radius.radiusVar !== "2px" || radius.corner !== "2px") {
+    if (radius.uiStyle !== "koine" || radius.radiusVar !== "4px" || radius.corner !== "4px") {
       throw new Error(`icon button radius does not follow theme: ${JSON.stringify(radius)}`);
     }
     await client.evaluate(`document.querySelector(".cm-content").focus()`);
@@ -152,6 +154,10 @@ async function main() {
     );
     if (selection.actual !== selection.expected) {
       throw new Error(`selection color does not use document theme: ${JSON.stringify(selection)}`);
+    }
+    const activeLineBg = await client.evaluate(`getComputedStyle(document.querySelector(".cm-activeLine")).backgroundColor`);
+    if (activeLineBg !== "rgba(0, 0, 0, 0)") {
+      throw new Error(`active line highlight covers selection: ${activeLineBg}`);
     }
     await client.send("Input.dispatchKeyEvent", {
       type: "rawKeyDown",
@@ -268,16 +274,7 @@ async function main() {
     if (!proxySetting.pageVisible || proxySetting.stored !== proxySetting.expected) {
       throw new Error(`download proxy setting did not persist: ${JSON.stringify(proxySetting)}`);
     }
-    const styleRow = await client.evaluate(`(() => {
-      document.querySelector("#ui-style-manage")?.click();
-      const heights = ["#setting-ui-style + .custom-select .custom-select-button", "#ui-style-import", "#ui-style-folder"].map((sel) => document.querySelector(sel)?.getBoundingClientRect().height);
-      const control = getComputedStyle(document.documentElement).getPropertyValue("--control-height").trim();
-      document.querySelector("#ui-style-manage")?.click();
-      return { heights, control };
-    })()`);
-    if (styleRow.control !== "28px" || styleRow.heights.some((h) => h !== 28)) {
-      throw new Error(`theme row controls are not equal height: ${JSON.stringify(styleRow)}`);
-    }
+    await testThemeRow(client);
     const typeScale = await client.evaluate(`(() => {
       const before = {
         root: getComputedStyle(document.documentElement).fontSize,
@@ -582,6 +579,7 @@ async function main() {
     );
     await client.evaluate(`document.querySelector('#view-modes button[data-mode="split"]').click()`);
     await waitFor(client, "split mode restored", `document.querySelector("#workspace").dataset.mode === "split"`);
+    await testDiskBanner(client, waitFor);
     if (client.errors.length) throw new Error(`browser errors: ${client.errors.join(" | ")}`);
     console.log("e2e: ok (onboarding, developer bridge, rightmost plugin panel, open document, plugin syntax, completion, settings, custom accent, explicit trust, HTML and terminal previews)");
   } finally {

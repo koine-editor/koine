@@ -217,6 +217,7 @@ export function applyVisualSettings() {
   syncDocumentThemeControls();
   root.dataset.lineNumbers = settings.showLineNumbers ? "on" : "off";
   root.dataset.highlightLine = settings.highlightCurrentLine ? "on" : "off";
+  root.dataset.uiTextSelectable = settings.selectableUiText ? "on" : "off";
   const pdfBg = PDF_BACKGROUNDS[settings.pdfBackground];
   if (pdfBg) root.style.setProperty("--pdf-bg", pdfBg);
   else root.style.removeProperty("--pdf-bg");

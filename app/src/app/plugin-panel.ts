@@ -10,6 +10,7 @@ import { runAnalysis } from "./sidebar";
 import { attachResizer } from "./layout";
 import { setStatus } from "./ui";
 import { renderMarkdown } from "./panel-markdown";
+import { initPluginReview } from "./editor-review";
 
 interface PanelItem {
   label?: string;
@@ -548,6 +549,23 @@ export function initPluginPanel(): void {
     renderDocTabList();
     runAnalysis();
     setStatus(t("pluginPanel.documentUpdated"));
+  });
+  initPluginReview({
+    findPanel: (pluginId, panelId) => {
+      const found = panels.find(
+        (item) => item.pluginId === pluginId && (!panelId || item.panelId === panelId),
+      );
+      return found ? { pluginId: found.pluginId, panelId: found.panelId } : null;
+    },
+    runCommand: (panel, command) =>
+      invoke("plugin_panel_command", {
+        pluginId: panel.pluginId,
+        panelId: panel.panelId,
+        command,
+        args: {},
+        document: documentSnapshot(),
+      }),
+    refreshPanel: renderActivePanel,
   });
   applyPanelWidth();
 }

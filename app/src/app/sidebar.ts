@@ -21,7 +21,7 @@ import {
 import { applyTranslations, getLocale, setLocale, t, type Locale } from "../i18n";
 import { ABOUT_LICENSE, CREDIT_GROUPS } from "../about";
 import { completionResult, syntaxExtension, type PluginSyntax } from "../syntax";
-import { $, buildBtn, buildList, buildPanel, buildRaw, buildResizer, buildSummary, cursorPosEl, editorPane, outlineEmpty, outlineList, saveBtn, sidebar, statChars, statLines, statWords, statsMiniEl, symbolSearchInput, symbolsRoot, toggleRawBtn, toggleSidebarBtn, toggleSymbolsBtn, workspace } from "./dom";
+import { $, buildBody, buildBtn, buildList, buildPanel, buildRaw, buildResizer, buildSummary, cursorPosEl, editorPane, outlineEmpty, outlineList, saveBtn, sidebar, statChars, statLines, statWords, statsMiniEl, symbolSearchInput, symbolsRoot, toggleRawBtn, toggleSidebarBtn, toggleSymbolsBtn, workspace } from "./dom";
 import { state } from "./state";
 import { RECENT_SYMBOLS_KEY } from "./storage";
 import type { SeverityKind, SymbolGroup, SymbolItem, SymbolMenu, Tab } from "./types";
@@ -234,6 +234,7 @@ export function renderLog(entries: LogEntry[], raw: string) {
   }
   buildRaw.textContent = raw;
   setRawVisible(entries.length === 0);
+  if (!buildRaw.hidden) buildBody.scrollTop = buildBody.scrollHeight;
 }
 
 let symbolGroups: SymbolGroup[] = [];

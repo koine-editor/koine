@@ -19,6 +19,7 @@
   padding: 4px 9px 4px 4px;
   background: var(--pane);
   border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
   font-size: 11.5px;
 }
 
@@ -54,6 +55,8 @@
 .ob-os-tabs {
   display: inline-flex;
   border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
   background: var(--pane);
 }
 
@@ -82,6 +85,8 @@
 .ob-dep-list {
   margin-top: 8px;
   border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
   background: var(--pane);
   max-width: 960px;
 }
@@ -139,6 +144,7 @@
   color: var(--muted);
   background: var(--bg);
   border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
   padding: 1px 5px;
 }
 
@@ -150,6 +156,7 @@
   font-family: "Koine IBM Plex Mono", ui-monospace, monospace;
   padding: 2px 6px;
   border: 1px solid transparent;
+  border-radius: var(--radius-sm);
 }
 
 .ob-badge.found {
@@ -264,6 +271,7 @@
   padding: 4px 8px;
   background: var(--pane);
   border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
   font-family: "Koine IBM Plex Mono", ui-monospace, monospace;
   font-size: 11px;
   color: var(--fg);
@@ -281,6 +289,7 @@
   font-family: var(--ui-font);
   font-size: 10.5px;
   border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
   padding: 1px 6px;
   flex: 0 0 auto;
 }
@@ -325,6 +334,7 @@
   flex: 0 0 auto;
   margin-top: 1px;
   border: 1px solid var(--muted);
+  border-radius: var(--radius-sm);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -370,6 +380,7 @@
   margin-top: 24px;
   max-width: 720px;
   border: 1px solid var(--border);
+  border-radius: var(--radius);
   background: var(--pane);
   padding: 18px;
 }

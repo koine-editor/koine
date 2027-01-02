@@ -138,6 +138,7 @@ export const DEFAULT_SETTINGS: Settings = {
   pluginPanelWidth: 320,
   pluginPanelVisible: true,
   pluginPanelActive: "",
+  selectableUiText: false,
 };
 export const SETTINGS_KEY = "koine.settings";
 export function clampNumber(value: unknown, min: number, max: number, fallback: number): number {
@@ -244,6 +245,10 @@ export function loadSettings(): Settings {
           : DEFAULT_SETTINGS.pluginPanelVisible,
       pluginPanelActive:
         typeof parsed.pluginPanelActive === "string" ? parsed.pluginPanelActive : "",
+      selectableUiText:
+        typeof parsed.selectableUiText === "boolean"
+          ? parsed.selectableUiText
+          : DEFAULT_SETTINGS.selectableUiText,
     };
   } catch {
     return { ...DEFAULT_SETTINGS };

@@ -11,7 +11,7 @@ const plugin = {
   id: "demo",
   name: "Demo",
   version: "0.1.0",
-  api: "v1.3",
+  api: "v1.4",
   description: "Browser E2E demo plugin",
   authors: ["Koine"],
   license: "BSD-2-Clause",
@@ -24,7 +24,7 @@ const plugin = {
   keyId: "e2e-key",
   trusted: false,
   apiSupported: true,
-  hostApi: "v1.3",
+  hostApi: "v1.4",
   extensions: ["demo"],
   syntax: {
     completionTrigger: "@",
@@ -235,6 +235,7 @@ function panelBlocks() {
       items: [
         { label: "Apply changes", command: "apply_patch", style: "primary" },
         { label: "Discard changes", command: "discard_patch", style: "danger" },
+        { label: "Preview in editor", command: "review_patch" },
       ],
     });
   }
@@ -332,6 +333,21 @@ export async function invoke(cmd: string, args?: InvokeArgs): Promise<unknown> {
       } else if (command === "discard_patch") {
         panelState.pending = false;
         panelState.messages.push({ from: "ai", text: "Discarded." });
+      } else if (command === "review_patch") {
+        const emit = (
+          window as unknown as { __KOINE_E2E_EMIT__?: (event: string, payload: unknown) => void }
+        ).__KOINE_E2E_EMIT__;
+        emit?.("plugin-review-open", {
+          pluginId: String(args?.pluginId ?? "demo"),
+          title: "Change preview",
+          text: "% e2e comment\n= Demo Heading\n\n@alpha 42 changed\n",
+          diff: [
+            { op: "-", text: "@alpha 42" },
+            { op: "+", text: "@alpha 42 changed" },
+          ],
+          accept: { label: "Apply changes", command: "apply_patch" },
+          reject: { label: "Discard changes", command: "discard_patch" },
+        });
       }
       return { ok: true };
     }
@@ -415,6 +431,9 @@ export async function invoke(cmd: string, args?: InvokeArgs): Promise<unknown> {
     case "document_themes_open_folder":
       return null;
     case "plugin_catalog":
+      if ((window as unknown as { __KOINE_E2E_CATALOG_FAIL__?: boolean }).__KOINE_E2E_CATALOG_FAIL__) {
+        throw new Error("catalog offline");
+      }
       return catalog;
     case "probe_tools": {
       const commands = Array.isArray(args?.commands) ? (args.commands as string[]) : [];
@@ -443,7 +462,7 @@ export async function invoke(cmd: string, args?: InvokeArgs): Promise<unknown> {
         keyId: entry.keyId,
         trusted: Boolean(args?.trust),
         apiSupported: true,
-        hostApi: "v1.3",
+        hostApi: "v1.4",
         extensions: entry.extensions,
         syntax: null,
         capabilities: ["language"],

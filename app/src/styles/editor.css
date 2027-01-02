@@ -297,3 +297,167 @@
   line-height: 16px;
 }
 
+
+/* External file change banner */
+
+.disk-banner {
+  display: flex;
+  align-items: center;
+  gap: 6px 12px;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  background: var(--shortcuts);
+  border-bottom: 1px solid var(--warn);
+  color: var(--fg);
+  font-size: 0.9231rem;
+}
+
+.disk-banner-text {
+  flex: 1;
+  min-width: 180px;
+}
+
+.disk-banner-text strong {
+  font-weight: 600;
+}
+
+.disk-banner-text span {
+  margin-left: 6px;
+  color: var(--warn);
+}
+
+.disk-banner-text span[hidden] {
+  display: none;
+}
+
+.disk-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* In-editor review overlay */
+
+.editor-review {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--doc-editor-bg, var(--editor-bg));
+  color: var(--doc-editor-fg, var(--fg));
+  outline: none;
+}
+
+.editor-review-bar {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 8px;
+  min-height: 36px;
+  padding: 4px 8px 4px 12px;
+  background: var(--shortcuts);
+  border-bottom: 1px solid var(--border);
+  color: var(--fg);
+}
+
+.editor-review-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.9231rem;
+  font-weight: 600;
+}
+
+.editor-review-modes {
+  display: inline-flex;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.editor-review-mode {
+  padding: 2px 8px;
+  font-size: 0.8462rem;
+  color: var(--muted);
+  border-radius: var(--radius-sm);
+}
+
+.editor-review-mode.active {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.editor-review-error {
+  flex: 0 0 auto;
+  padding: 6px 12px;
+  background: var(--shortcuts);
+  border-bottom: 1px solid var(--danger);
+  color: var(--danger);
+  font-size: 0.8846rem;
+}
+
+.editor-review-error[hidden] {
+  display: none;
+}
+
+.editor-review-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  font-family: var(--editor-font);
+  font-size: var(--editor-font-size);
+  line-height: var(--editor-line-height, 1.6);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.editor-review-diff {
+  padding: 6px 0;
+}
+
+.editor-review-line {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 4px;
+  padding: 0 10px 0 4px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.editor-review-op {
+  color: var(--muted);
+  text-align: center;
+  user-select: none;
+}
+
+.editor-review-line.add {
+  background: rgba(66, 190, 101, 0.14);
+  color: var(--fg);
+}
+
+.editor-review-line.add .editor-review-op {
+  color: var(--ok);
+}
+
+.editor-review-line.del {
+  background: rgba(218, 30, 40, 0.11);
+  color: var(--fg);
+}
+
+.editor-review-line.del .editor-review-op {
+  color: var(--danger);
+}
+
+.editor-review-text {
+  margin: 0;
+  padding: 10px 14px;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  white-space: pre-wrap;
+  word-break: break-word;
+}

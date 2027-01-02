@@ -27,7 +27,7 @@ export async function testOnboarding(client, waitFor) {
     initial.langSelected !== "system" ||
     JSON.stringify(initial.themeValues) !== JSON.stringify(["system", "light", "dark"]) ||
     initial.themeSelected !== "system" ||
-    initial.langRadius !== "2px"
+    initial.langRadius !== "4px"
   ) {
     throw new Error(`unexpected onboarding selects: ${JSON.stringify(initial)}`);
   }
@@ -73,6 +73,17 @@ export async function testOnboarding(client, waitFor) {
   }
   await click(".ob-foot .ob-btn-primary");
   await waitFor(client, "onboarding catalog", `document.querySelectorAll(".ob-lang-card").length === 2`);
+  const onboardingRadii = await evaluate(`(() => {
+    const card = document.querySelector(".ob-lang-card");
+    const mark = document.querySelector(".ob-check-mark");
+    return {
+      card: getComputedStyle(card).borderTopLeftRadius,
+      mark: getComputedStyle(mark).borderTopLeftRadius,
+    };
+  })()`);
+  if (onboardingRadii.card !== "4px" || onboardingRadii.mark !== "2px") {
+    throw new Error(`onboarding corners do not follow theme radius: ${JSON.stringify(onboardingRadii)}`);
+  }
   await evaluate(`document.querySelector('.ob-lang-card[data-id="alpha"]').click()`);
   await waitFor(client, "plugin selected", `document.querySelector('.ob-lang-card[data-id="alpha"]')?.classList.contains("selected") === true`);
   await click(".ob-foot .ob-btn-primary");
@@ -135,11 +146,22 @@ export async function testOnboarding(client, waitFor) {
   await waitFor(client, "settings for about", `document.querySelector("#settings-backdrop")?.hidden === false`);
   await evaluate(`document.querySelector('#settings-nav button[data-page="about"]').click()`);
   await waitFor(client, "about page", `document.querySelector('.settings-page[data-page="about"]')?.hidden === false`);
+  const cachedCatalog = await evaluate(`JSON.parse(localStorage.getItem("koine.pluginCatalog") || "[]").length`);
+  if (cachedCatalog !== 2) throw new Error(`plugin catalog was not cached (${cachedCatalog})`);
+  await evaluate(`window.__KOINE_E2E_CATALOG_FAIL__ = true`);
   await click("#about-open-onboarding");
   await waitFor(client, "onboarding reopened", `document.querySelector("#onboarding")?.hidden === false && Boolean(document.querySelector("#ob-language"))`);
   if (await evaluate(`document.querySelector("#settings-backdrop")?.hidden !== true`)) {
     throw new Error("settings stayed open behind onboarding");
   }
+  await click(".ob-foot .ob-btn-primary");
+  await waitFor(
+    client,
+    "onboarding reopened cached catalog",
+    `document.querySelectorAll(".ob-lang-card").length === 2
+      && document.querySelector(".ob-state-error") === null`,
+  );
+  await evaluate(`window.__KOINE_E2E_CATALOG_FAIL__ = false`);
   await click(".ob-foot .ob-btn-ghost");
   await waitFor(client, "onboarding skipped", `document.querySelector("#onboarding")?.hidden === true`);
 

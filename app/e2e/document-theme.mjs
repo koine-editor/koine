@@ -7,6 +7,24 @@ await waitFor(
   `Array.from(document.querySelector("#setting-document-theme")?.options ?? []).some((option) => option.value === "demo-doc") === true
     && document.querySelectorAll("#doc-theme-colors input[data-doc-color]").length === 12`,
 );
+const docMenu = await client.evaluate(`(() => {
+  const button = document.querySelector("#doc-theme-manage");
+  button.click();
+  const menu = document.querySelector("#doc-theme-menu");
+  const buttonRect = button.getBoundingClientRect();
+  const menuRect = menu.getBoundingClientRect();
+  const itemRect = document.querySelector("#doc-theme-folder").getBoundingClientRect();
+  const hit = document.elementFromPoint(itemRect.left + itemRect.width / 2, itemRect.top + itemRect.height / 2);
+  const visible = menu.hidden === false
+    && menuRect.top >= buttonRect.bottom
+    && menuRect.bottom <= window.innerHeight
+    && menu.contains(hit);
+  button.click();
+  return { visible, hidden: menu.hidden };
+})()`);
+if (!docMenu.visible || !docMenu.hidden) {
+  throw new Error(`document theme manage menu is clipped or hidden: ${JSON.stringify(docMenu)}`);
+}
 const docOptions = await client.evaluate(`Array.from(document.querySelector("#setting-document-theme").options).map((option) => option.value)`);
 if (docOptions.join(",") !== ",latex-code,demo-doc") {
   throw new Error(`unexpected document themes: ${JSON.stringify(docOptions)}`);

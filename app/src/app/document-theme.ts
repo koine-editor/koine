@@ -11,6 +11,7 @@ import {
 import { state } from "./state";
 import { setStatus } from "./ui";
 import type { DocThemeColors, UiThemeInfo } from "./types";
+import { placePopup } from "./popup-menu";
 
 const DEFAULT_THEME = "";
 const LATEX_CODE_THEME = "latex-code";
@@ -189,6 +190,7 @@ export function initDocumentThemeSettings() {
     const open = menu.hidden;
     menu.hidden = !open;
     manageBtn.setAttribute("aria-expanded", String(open));
+    if (open) placePopup(manageBtn, menu);
   });
   for (const button of [importBtn, folderBtn, removeBtn]) {
     button.addEventListener("click", closeMenu);
@@ -197,6 +199,8 @@ export function initDocumentThemeSettings() {
     const target = event.target as HTMLElement | null;
     if (!target?.closest(".document-theme-settings .settings-manage-wrap")) closeMenu();
   });
+  window.addEventListener("resize", closeMenu);
+  host.closest(".settings-scroll")?.addEventListener("scroll", closeMenu, { passive: true });
   toggle.addEventListener("click", () => {
     const open = panel.hidden;
     panel.hidden = !open;

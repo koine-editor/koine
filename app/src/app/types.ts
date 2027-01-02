@@ -70,6 +70,7 @@ export interface DocTab {
   path: string;
   state: EditorState;
   dirty: boolean;
+  externalChanged: boolean;
 }
 export interface BuildLineEvent {
   stream: string;
@@ -302,6 +303,7 @@ export interface Settings {
   pluginPanelWidth: number;
   pluginPanelVisible: boolean;
   pluginPanelActive: string;
+  selectableUiText: boolean;
 }
 export interface PluginPanelInfo {
   pluginId: string;

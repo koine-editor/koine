@@ -43,6 +43,37 @@ export async function testDeveloper(client, waitFor) {
     `document.querySelector('.settings-page[data-page="developer"]')?.hidden === false
       && document.querySelector("#dev-bridge-state")?.textContent === "Developer bridge is off"`,
   );
+  const textSelection = await evaluate(`(() => {
+    const toggle = document.querySelector("#dev-selectable-text");
+    const label = document.querySelector('.settings-page[data-page="developer"] .setting-row > span');
+    const read = () => ({
+      dataset: document.documentElement.dataset.uiTextSelectable,
+      body: getComputedStyle(document.body).userSelect,
+      label: getComputedStyle(label).userSelect,
+      stored: JSON.parse(localStorage.getItem("koine.settings") || "{}").selectableUiText,
+    });
+    const before = read();
+    toggle.click();
+    const on = read();
+    toggle.click();
+    const off = read();
+    return { before, on, off };
+  })()`);
+  if (
+    textSelection.before.dataset !== "off" ||
+    textSelection.before.body !== "none" ||
+    textSelection.before.label !== "none" ||
+    textSelection.on.dataset !== "on" ||
+    textSelection.on.body !== "text" ||
+    textSelection.on.label !== "text" ||
+    textSelection.on.stored !== true ||
+    textSelection.off.dataset !== "off" ||
+    textSelection.off.body !== "none" ||
+    textSelection.off.label !== "none" ||
+    textSelection.off.stored !== false
+  ) {
+    throw new Error(`selectable interface text toggle failed: ${JSON.stringify(textSelection)}`);
+  }
   await click("#dev-bridge-enable");
   await waitFor(client, "bridge dialog", `document.querySelector("#dev-bridge-dialog")?.hidden === false`);
   for (let step = 0; step < 5; step += 1) {
