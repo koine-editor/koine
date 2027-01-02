@@ -27,7 +27,7 @@ export async function testOnboarding(client, waitFor) {
     initial.langSelected !== "system" ||
     JSON.stringify(initial.themeValues) !== JSON.stringify(["system", "light", "dark"]) ||
     initial.themeSelected !== "system" ||
-    initial.langRadius !== "0px"
+    initial.langRadius !== "2px"
   ) {
     throw new Error(`unexpected onboarding selects: ${JSON.stringify(initial)}`);
   }

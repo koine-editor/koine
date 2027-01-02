@@ -100,7 +100,7 @@ async function main() {
         radiusVar: getComputedStyle(document.documentElement).getPropertyValue("--radius").trim(),
       };
     })()`);
-    if (radius.uiStyle !== "carbon" || radius.radiusVar !== "0" || radius.corner !== "0px") {
+    if (radius.uiStyle !== "koine" || radius.radiusVar !== "2px" || radius.corner !== "2px") {
       throw new Error(`icon button radius does not follow theme: ${JSON.stringify(radius)}`);
     }
     await client.evaluate(`document.querySelector(".cm-content").focus()`);
@@ -276,7 +276,7 @@ async function main() {
       ].map((sel) => document.querySelector(sel)?.getBoundingClientRect().height);
       return { heights, control: getComputedStyle(document.documentElement).getPropertyValue("--control-height").trim() };
     })()`);
-    if (styleRow.control !== "32px" || styleRow.heights.some((h) => h !== 32)) {
+    if (styleRow.control !== "28px" || styleRow.heights.some((h) => h !== 28)) {
       throw new Error(`theme row controls are not equal height: ${JSON.stringify(styleRow)}`);
     }
     const typeScale = await client.evaluate(`(() => {

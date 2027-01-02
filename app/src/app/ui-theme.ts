@@ -42,7 +42,7 @@ export async function applyUiStyle(force = false) {
     state.appliedUiStyleId = "";
     state.uiStyleLoadToken += 1;
     userUiStyleEl.textContent = "";
-    document.documentElement.dataset.uiStyle = "carbon";
+    document.documentElement.dataset.uiStyle = "koine";
     syncThemeIcons();
     return;
   }
@@ -58,7 +58,7 @@ export async function applyUiStyle(force = false) {
     if (token !== state.uiStyleLoadToken) return;
     state.appliedUiStyleId = null;
     userUiStyleEl.textContent = "";
-    document.documentElement.dataset.uiStyle = "carbon";
+    document.documentElement.dataset.uiStyle = "koine";
     syncThemeIcons();
     if (settings.uiStyle === id) {
       settings.uiStyle = "";

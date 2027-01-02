@@ -172,8 +172,8 @@ export async function testPluginPanel(client, waitFor) {
     form: getComputedStyle(document.querySelector(".plugin-settings-form")).borderRadius,
     mark: getComputedStyle(document.querySelector(".plugin-mark")).borderRadius,
   }))()`);
-  if (Object.values(radii).some((value) => value !== "0px")) {
-    throw new Error(`settings surfaces keep hardcoded rounded corners: ${JSON.stringify(radii)}`);
+  if (Object.values(radii).some((value) => value !== "2px")) {
+    throw new Error(`settings surfaces do not follow the Koine theme radius: ${JSON.stringify(radii)}`);
   }
   await evaluate(`document.querySelector('#settings-nav button[data-page="preview"]').click()`);
   await waitFor(

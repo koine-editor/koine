@@ -94,7 +94,7 @@ of growing special cases in the editor.
   themes style the source editor. Interface themes are imported as `.kns`
   packages in Settings -> Appearance -> Interface style; a package declares its
   kind in `manifest.toml` and is rejected by the wrong import location. The
-  bundled defaults are the Carbon interface theme and the LaTeX Code document
+  bundled defaults are the Koine interface theme and the LaTeX Code document
   theme.
 - **Native platform integration.** Self-drawn frameless window chrome on Linux
   and Windows, native overlay titlebar on macOS, native file dialogs, and
@@ -114,7 +114,7 @@ of growing special cases in the editor.
 **Themes** are `.kns` ZIP packages with a root `manifest.toml` that declares
 exactly one kind: `interface`, `document` or `language`. Interface themes
 replace the application shell; document themes replace the source editor's
-colors, syntax palette, gutter and typography. Official themes include Carbon
+colors, syntax palette, gutter and typography. Official themes include Koine, Carbon
 (default interface), Adwaita, macOS, Windows 11 and LaTeX Code (document). See
 [koine-themes](https://github.com/koine-editor/koine-themes) and the
 [`.kns` package specification](https://github.com/koine-editor/koine-themes/blob/main/docs/theme-package.md).

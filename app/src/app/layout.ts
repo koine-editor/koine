@@ -188,7 +188,7 @@ export function applyVisualSettings() {
   const resolved = resolvedTheme();
   root.dataset.theme = resolved;
   if (!root.dataset.documentStyle) root.dataset.documentStyle = "latex-code";
-  root.dataset.uiStyle = settings.uiStyle || "carbon";
+  root.dataset.uiStyle = settings.uiStyle || "koine";
   syncThemeIcons();
   root.style.setProperty("--sidebar-width", `${settings.sidebarWidth}px`);
   root.style.setProperty("--build-panel-height", `${settings.buildPanelHeight}px`);
