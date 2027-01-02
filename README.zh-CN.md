@@ -142,7 +142,7 @@ tools/openwindow.sh --no-build -- samples/typst/hello.typ
 ```
 
 开发期间，Koine 会从 `KOINE_PLUGINS_DIR`、`plugins/` 或相邻签出的
-`../koine-plugins/plugins` 发现插件。发布版本不附带插件和第三方主题；请在
+`../plugins/plugins` 发现插件。发布版本不附带插件和第三方主题；请在
 设置页面导入主题包或插件包。
 
 构建来自语言插件。文档所在目录或其任意上级目录中的 `koine.toml` 可以覆盖

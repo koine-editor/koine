@@ -158,7 +158,7 @@ tools/openwindow.sh --no-build -- samples/typst/hello.typ
 ```
 
 During development, Koine discovers plugins from `KOINE_PLUGINS_DIR`,
-`plugins/`, or a sibling checkout `../koine-plugins/plugins`. Release builds
+`plugins/`, the workspace sibling `../plugins/plugins`, or a legacy `../koine-plugins/plugins`. Release builds
 ship with no plugins and no third-party themes; import packages from Settings.
 
 Builds come from language plugins. A project-level `koine.toml` in the file's

@@ -147,7 +147,7 @@ mod tests {
 
     #[test]
     fn official_plugins_syntax_files_validate() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../koine-plugins/plugins");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/plugins");
         if !root.is_dir() {
             return;
         }

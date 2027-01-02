@@ -157,6 +157,8 @@ say "Opening Koine window (mode $MODE, headless $HEADLESS, backend $BACKEND, log
 if [ -z "${KOINE_PLUGINS_DIR:-}" ]; then
   if [ -d "$ROOT/plugins" ]; then
     KOINE_PLUGINS_DIR="$ROOT/plugins"
+  elif [ -d "$ROOT/../plugins/plugins" ]; then
+    KOINE_PLUGINS_DIR="$(cd "$ROOT/../plugins" && pwd)/plugins"
   elif [ -d "$ROOT/../koine-plugins/plugins" ]; then
     KOINE_PLUGINS_DIR="$(cd "$ROOT/../koine-plugins" && pwd)/plugins"
   else

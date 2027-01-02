@@ -71,7 +71,7 @@ fn parses_build_preview_specs() {
 
 #[test]
 fn official_tex_build_writes_pdf_beside_source_and_cleans_temp_files() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../koine-plugins/plugins/tex");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/plugins/tex");
     if !root.is_dir() {
         return;
     }
@@ -175,7 +175,7 @@ fn official_tex_build_writes_pdf_beside_source_and_cleans_temp_files() {
 
 #[test]
 fn official_roff_build_uses_macro_folder_and_extra_package() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../koine-plugins/plugins/roff");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/plugins/roff");
     if !root.is_dir() {
         return;
     }
@@ -217,7 +217,7 @@ fn official_roff_build_uses_macro_folder_and_extra_package() {
 
 #[test]
 fn official_typst_and_asciidoc_use_configured_tool_paths() {
-    let plugins = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../koine-plugins/plugins");
+    let plugins = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/plugins");
     if !plugins.is_dir() {
         return;
     }
@@ -271,7 +271,7 @@ fn official_ai_plugin_loads_and_renders_panel() {
     let _locale = crate::plugin_i18n::LOCALE_TEST_LOCK.lock().unwrap();
     crate::plugin_i18n::set_locale(Some("en"));
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../koine-plugins/plugins/ai");
+        .join("../../../plugins/plugins/ai");
     if !root.is_dir() {
         return;
     }
@@ -310,7 +310,7 @@ fn official_ai_plugin_loads_and_renders_panel() {
 
 fn ai_test_runtime(stream: bool, port: u16) -> (PluginRuntime, std::path::PathBuf) {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../koine-plugins/plugins/ai");
+        .join("../../../plugins/plugins/ai");
     let manifest =
         crate::plugin_package::parse_manifest_text(&fs::read_to_string(root.join("plugin.toml")).unwrap()).unwrap();
     let mut settings: std::collections::BTreeMap<String, SettingValue> = manifest
@@ -371,7 +371,7 @@ fn official_ai_plugin_proposes_and_applies_changes() {
     let _locale = crate::plugin_i18n::LOCALE_TEST_LOCK.lock().unwrap();
     crate::plugin_i18n::set_locale(Some("en"));
     if !std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../koine-plugins/plugins/ai")
+        .join("../../../plugins/plugins/ai")
         .is_dir()
     {
         return;

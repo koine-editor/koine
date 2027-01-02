@@ -13,7 +13,7 @@ esac
 
 plugins_repo="${KOINE_PLUGINS_REPO:-}"
 if [ -z "$plugins_repo" ]; then
-  for candidate in ../koine-plugins ../../koine-plugins .deps/koine-plugins ../.deps/koine-plugins; do
+  for candidate in ../../plugins ../plugins ../../koine-plugins .deps/koine-plugins ../.deps/koine-plugins; do
     if [ -f "$candidate/tools/check-plugins.py" ]; then plugins_repo="$candidate"; break; fi
   done
 fi
@@ -23,7 +23,7 @@ if [ -z "$plugins_repo" ] || [ ! -f "$plugins_repo/tools/check-plugins.py" ]; th
 fi
 
 extra_roots=("$plugins_repo")
-for candidate in ../../koine-themes ../../koine-editor.github.io; do
+for candidate in ../../themes ../../website ../../koine-themes ../../koine-editor.github.io; do
   [ -d "$candidate" ] && extra_roots+=("$candidate")
 done
 
