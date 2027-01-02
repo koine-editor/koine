@@ -29,7 +29,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/koine-editor.png" width="960" alt="在 Koine 中编辑 Typst 文档，右侧同时显示实时 PDF 预览">
+  <img src="docs/images/koine-editor.png" width="960" alt="在 Koine 中编辑 Typst 文档，右侧显示实时 PDF 预览，并带有插件插入菜单与构建工具栏">
 </p>
 
 ## 获取 Koine
@@ -55,17 +55,27 @@ CSS 主题包来描述格式与外观，而不是在编辑器里不断增加特�
 ## 界面
 
 <p align="center">
-  <img src="docs/images/koine-settings.png" width="900" alt="外观设置：界面风格选择器、.kns 主题包导入按钮和打开主题文件夹按钮">
+  <img src="docs/images/koine-settings.png" width="900" alt="外观设置：界面主题与风格、强调色和界面字体">
 </p>
 
 <p align="center">
-  <sub>外观设置：切换界面风格、导入 <code>.kns</code> 主题包，或打开主题文件夹。</sub>
+  <sub>外观设置：界面主题与风格、强调色、字体排版与主题包管理。</sub>
 </p>
 
-| 界面主题 | 语言插件 |
+| 插件声明的插入菜单 | 表格网格选择器 |
 |:---:|:---:|
-| <img src="docs/images/koine-adwaita.png" width="460" alt="应用 Adwaita 界面主题的 Koine"> | <img src="docs/images/koine-plugins.png" width="460" alt="插件管理器中的 Typst、TeX、Roff、BibTeX 与 AsciiDoc 插件"> |
-| Adwaita 界面主题 | 插件管理器 |
+| <img src="docs/images/koine-insert-menu.png" width="460" alt="由当前语言插件提供的插入菜单"> | <img src="docs/images/koine-insert-grid.png" width="460" alt="带行列输入框的表格网格选择器"> |
+| 插入菜单由当前语言插件声明 | 支持手动输入行列数的表格选择器 |
+
+| 构建设置 | 快捷键参考 |
+|:---:|:---:|
+| <img src="docs/images/koine-settings-build.png" width="460" alt="包含全局默认值与逐插件覆盖的构建设置"> | <img src="docs/images/koine-settings-keyboard.png" width="460" alt="可搜索的快捷键参考表"> |
+| 构建默认值与逐插件覆盖 | 可搜索的快捷键参考 |
+
+| 编辑器设置 | 语言插件 |
+|:---:|:---:|
+| <img src="docs/images/koine-settings-editor.png" width="460" alt="编辑器代码字体、显示选项与文档主题设置"> | <img src="docs/images/koine-plugins.png" width="460" alt="显示已安装语言插件与能力标签的插件管理器"> |
+| 编辑器字体、显示选项与文档主题 | 插件管理器 |
 
 ## 独特能力
 

@@ -29,7 +29,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/koine-editor.png" width="960" alt="Koine editing a Typst document with the live PDF preview beside it">
+  <img src="docs/images/koine-editor.png" width="960" alt="Koine editing a Typst document with the live PDF preview, plugin Insert menu and Build toolbar">
 </p>
 
 ## Get Koine
@@ -59,17 +59,27 @@ of growing special cases in the editor.
 ## Interface
 
 <p align="center">
-  <img src="docs/images/koine-settings.png" width="900" alt="Appearance settings with the interface style selector, .kns theme package import and the open theme folder button">
+  <img src="docs/images/koine-settings.png" width="900" alt="Appearance settings with interface theme, style, accent color and typography">
 </p>
 
 <p align="center">
-  <sub>Appearance settings: switch interface styles, import a <code>.kns</code> theme package, or open the theme folder.</sub>
+  <sub>Appearance settings: interface theme and style, accent color, typography and theme package management.</sub>
 </p>
 
-| Interface themes | Language plugins |
+| Plugin-defined Insert menu | Table grid picker |
 |:---:|:---:|
-| <img src="docs/images/koine-adwaita.png" width="460" alt="Koine with the Adwaita interface theme"> | <img src="docs/images/koine-plugins.png" width="460" alt="Plugin manager showing Typst, TeX, Roff, BibTeX and AsciiDoc plugins"> |
-| Adwaita interface theme | Plugin manager |
+| <img src="docs/images/koine-insert-menu.png" width="460" alt="Insert menu populated by the active language plugin"> | <img src="docs/images/koine-insert-grid.png" width="460" alt="Table grid picker with rows and columns controls"> |
+| The active language plugin declares the Insert menu | Table picker with manual rows and columns |
+
+| Build settings | Keyboard shortcuts |
+|:---:|:---:|
+| <img src="docs/images/koine-settings-build.png" width="460" alt="Build settings with global defaults and per-plugin overrides"> | <img src="docs/images/koine-settings-keyboard.png" width="460" alt="Searchable keyboard shortcut reference"> |
+| Build defaults and per-plugin overrides | Searchable keyboard shortcut reference |
+
+| Editor settings | Language plugins |
+|:---:|:---:|
+| <img src="docs/images/koine-settings-editor.png" width="460" alt="Editor settings for code font, display options and document themes"> | <img src="docs/images/koine-plugins.png" width="460" alt="Plugin manager with installed language plugins and capabilities"> |
+| Editor typography, display options and document themes | Plugin manager |
 
 ## Distinctive capabilities
 
