@@ -44,6 +44,8 @@ struct RawManifest {
     #[serde(default)]
     schema: u32,
     #[serde(default)]
+    host_api: Option<String>,
+    #[serde(default)]
     plugins: Vec<RawEntry>,
 }
 
@@ -97,6 +99,9 @@ pub(super) fn parse_catalog(text: &str) -> Result<Vec<CatalogPlugin>, String> {
             "unsupported plugin catalog schema {}",
             manifest.schema
         ));
+    }
+    if let Some(api) = &manifest.host_api {
+        check_api("catalog", api)?;
     }
     if manifest.plugins.len() > 64 {
         return Err("plugin catalog has too many entries".into());
@@ -237,6 +242,8 @@ mod tests {
         assert_eq!(catalog[0].tools[0].commands, vec!["demo"]);
         let bad = parse_catalog(r#"{"schema": 2, "plugins": []}"#);
         assert!(bad.is_err());
+        assert!(parse_catalog(r#"{"schema": 1, "host_api": "v1.1", "plugins": []}"#).is_ok());
+        assert!(parse_catalog(r#"{"schema": 1, "host_api": "v1.9", "plugins": []}"#).is_err());
     }
 
     #[test]

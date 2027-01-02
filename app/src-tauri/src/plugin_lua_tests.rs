@@ -134,19 +134,15 @@ fn official_tex_build_writes_pdf_beside_source_and_cleans_temp_files() {
     assert_eq!(spec.cmd.last().map(String::as_str), Some("{name}"));
     assert!(spec.rerun);
 
-    let mut xelatex_path = defaults.clone();
-    xelatex_path.insert("renderer".into(), SettingValue::Str("xelatex".into()));
-    xelatex_path.insert(
-        "xelatex_path".into(),
+    let mut backend = defaults.clone();
+    backend.insert("renderer".into(), SettingValue::Str("xelatex".into()));
+    backend.insert(
+        "backend_path".into(),
         SettingValue::Str("/opt/tex/bin/xelatex".into()),
     );
-    xelatex_path.insert(
-        "latexmk_path".into(),
-        SettingValue::Str("/opt/tex/bin/latexmk".into()),
-    );
-    let runtime = PluginRuntime::load(&manifest, &root, xelatex_path).unwrap();
+    let runtime = PluginRuntime::load(&manifest, &root, backend).unwrap();
     let spec = runtime.call_build(&ctx).unwrap();
-    assert_eq!(spec.cmd[0], "/opt/tex/bin/xelatex");
+    assert_eq!(spec.cmd[0], "xelatex");
     assert_eq!(
         spec.env_prepend.get("PATH").map(String::as_str),
         Some("/opt/tex/bin:")
@@ -206,7 +202,7 @@ fn official_roff_build_uses_macro_folder_and_extra_package() {
     let mut custom = defaults;
     custom.insert("extra_macro".into(), SettingValue::Str("demo".into()));
     custom.insert(
-        "groff_path".into(),
+        "backend_path".into(),
         SettingValue::Str("/opt/groff/bin/groff".into()),
     );
     let runtime = PluginRuntime::load(&manifest, &root, custom).unwrap();
@@ -239,7 +235,7 @@ fn official_typst_and_asciidoc_use_configured_tool_paths() {
         .iter()
         .map(|decl| (decl.key.clone(), decl.default_value()))
         .collect();
-    settings.insert("typst_path".into(), SettingValue::Str("/opt/typst/bin/typst".into()));
+    settings.insert("backend_path".into(), SettingValue::Str("/opt/typst/bin/typst".into()));
     let runtime = PluginRuntime::load(&manifest, &typst_root, settings).unwrap();
     let spec = runtime.call_build(&ctx).unwrap();
     assert_eq!(spec.cmd[0], "/opt/typst/bin/typst");
@@ -257,7 +253,7 @@ fn official_typst_and_asciidoc_use_configured_tool_paths() {
         .map(|decl| (decl.key.clone(), decl.default_value()))
         .collect();
     settings.insert(
-        "asciidoctor_path".into(),
+        "backend_path".into(),
         SettingValue::Str("/opt/ruby/bin/asciidoctor-pdf".into()),
     );
     let runtime = PluginRuntime::load(&manifest, &asciidoc_root, settings).unwrap();
@@ -425,7 +421,7 @@ fn plugin_lua_translates_with_declared_language_pack() {
     let _ = fs::remove_dir_all(&root);
     fs::create_dir_all(root.join("lang")).unwrap();
     let manifest = crate::plugin_package::parse_manifest_text(
-        "plugin = { id = \"i18n-demo\", name = \"I18n Demo\", api = \"v1.0\", langs = [\"en\", \"zh-CN\"] }\n",
+        "plugin = { id = \"i18n-demo\", name = \"I18n Demo\", api = \"v1.1\", langs = [\"en\", \"zh-CN\"] }\n",
     )
     .unwrap();
     fs::write(root.join("main.lua"), "-- i18n demo\n").unwrap();
