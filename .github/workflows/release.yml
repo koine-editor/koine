@@ -1,19 +1,88 @@
 name: Release
 
+# One-stop release workflow.
+# Preferred flow: bump the source version, add release-notes/v<version>.md,
+# then push to main (or push a v* tag). The workflow verifies the version and
+# note, builds all platforms, creates the tag/release and uploads every asset.
+# Manual runs: Actions -> Release -> Run workflow (tag defaults to v<version>).
 on:
   push:
     tags: ["v*"]
+    branches: ["main"]
+    paths:
+      - "release-notes/v*.md"
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (defaults to v<version in app/package.json>)"
+        required: false
+        type: string
+      force:
+        description: "Rebuild and replace an existing release"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release
   cancel-in-progress: false
 
 jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      should_build: ${{ steps.resolve.outputs.should_build }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve tag and release notes
+        id: resolve
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          INPUT_FORCE: ${{ github.event.inputs.force }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [[ "$REF_TYPE" == "tag" ]]; then
+            tag="$REF_NAME"
+          elif [[ -n "${INPUT_TAG:-}" ]]; then
+            tag="$INPUT_TAG"
+          else
+            tag="v$(python3 -c 'import json; print(json.load(open("app/package.json"))["version"])')"
+          fi
+          [[ "$tag" == v* ]] || tag="v$tag"
+          bash app/tools/check-version.sh "$tag"
+          note="release-notes/${tag}.md"
+          test -s "$note"
+          exists=false
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            exists=true
+          fi
+          should_build=true
+          if [[ "$exists" == "true" && ( "$EVENT_NAME" != "workflow_dispatch" || "${INPUT_FORCE:-}" != "true" ) ]]; then
+            should_build=false
+          fi
+          {
+            echo "tag=$tag"
+            echo "should_build=$should_build"
+          } >> "$GITHUB_OUTPUT"
+          if [[ "$should_build" == "false" ]]; then
+            echo "Release $tag already exists; skipping. Use workflow_dispatch with force=true to rebuild it."
+          else
+            echo "Will verify, build and publish $tag from $GITHUB_SHA"
+          fi
+
   verify:
+    needs: prepare
+    if: needs.prepare.result == 'success' && needs.prepare.outputs.should_build == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -33,19 +102,15 @@ jobs:
         run: cd app && npm ci --no-audit --no-fund
       - name: Check source version
         shell: bash
-        run: |
-          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
-            bash app/tools/check-version.sh "$GITHUB_REF_NAME"
-          else
-            bash app/tools/check-version.sh
-          fi
+        run: bash app/tools/check-version.sh "${{ needs.prepare.outputs.tag }}"
       - name: Run light verification
         env:
           KOINE_PLUGINS_REPO: ${{ github.workspace }}/.deps/koine-plugins
         run: cd app && npm run verify:light
 
   build:
-    needs: verify
+    needs: [prepare, verify]
+    if: needs.prepare.result == 'success' && needs.verify.result == 'success' && needs.prepare.outputs.should_build == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -168,8 +233,8 @@ jobs:
           path: dist/*
 
   publish:
-    if: startsWith(github.ref, 'refs/tags/')
-    needs: build
+    needs: [prepare, build]
+    if: needs.prepare.result == 'success' && needs.build.result == 'success' && needs.prepare.outputs.should_build == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -180,16 +245,18 @@ jobs:
           merge-multiple: true
       - name: Generate update manifest and checksums
         shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
         run: |
           set -euo pipefail
-          tag="$GITHUB_REF_NAME"
+          tag="$RELEASE_TAG"
           version="${tag#v}"
           case "$version" in
             *-*) channel=unstable ;;
             *) channel=stable ;;
           esac
           notes="release-notes/${tag}.md"
-          test -f "$notes"
+          test -s "$notes"
           python3 tools/make-update-manifest.py \
             --version "$version" --channel "$channel" --tag "$tag" \
             --notes-file "$notes" --output dist/latest.json \
@@ -214,7 +281,7 @@ jobs:
           import json, os, sys
           commit = sys.argv[1]
           run_url = sys.argv[2]
-          tag = os.environ["GITHUB_REF_NAME"]
+          tag = os.environ["RELEASE_TAG"]
           info = {
               "product": "Koine",
               "version": tag.removeprefix("v"),
@@ -230,16 +297,17 @@ jobs:
       - name: Publish release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
         shell: bash
         run: |
           set -euo pipefail
-          tag="$GITHUB_REF_NAME"
+          tag="$RELEASE_TAG"
           notes="release-notes/${tag}.md"
           prerelease=()
           if [[ "$tag" == *-* ]]; then prerelease=(--prerelease); fi
           if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "$tag" \
-              --repo "$GITHUB_REPOSITORY" \
+              --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
               --draft --title "Koine $tag" --notes-file "$notes" \
               "${prerelease[@]}"
           fi
