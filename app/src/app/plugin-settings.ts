@@ -6,7 +6,7 @@ import { state } from "./state";
 import type { PluginInfo } from "./types";
 import { renderPluginPage, replacePlugin, setPluginMark, showPluginMessage } from "./plugins-render";
 import { setStatus } from "./ui";
-import { buildSettingsFor, updatePluginBuildSetting } from "./plugin-build";
+import { buildSettingsFor, pluginBuildOverridden, resetPluginBuildSettings, updatePluginBuildSetting } from "./plugin-build";
 
 export function bindDebouncedText(
   input: HTMLInputElement | HTMLTextAreaElement,
@@ -185,9 +185,15 @@ function appendPluginBuildRows(pluginId: string) {
   autoInput.type = "checkbox";
   autoInput.className = "switch";
   autoInput.checked = prefs.autoBuildOnSave;
-  autoInput.addEventListener("change", () =>
-    updatePluginBuildSetting(pluginId, "autoBuildOnSave", autoInput.checked),
-  );
+  const refreshBuildStatus = () => {
+    const overridden = pluginBuildOverridden(pluginId);
+    statusText.textContent = t(overridden ? "settings.pluginBuildOverridden" : "settings.pluginBuildUsingDefaults");
+    resetBuildBtn.hidden = !overridden;
+  };
+  autoInput.addEventListener("change", () => {
+    updatePluginBuildSetting(pluginId, "autoBuildOnSave", autoInput.checked);
+    refreshBuildStatus();
+  });
   autoRow.appendChild(autoInput);
   pluginSettingsForm.appendChild(autoRow);
 
@@ -201,9 +207,10 @@ function appendPluginBuildRows(pluginId: string) {
   timeoutInput.max = "3600";
   timeoutInput.step = "10";
   timeoutInput.value = String(prefs.buildTimeout);
-  timeoutInput.addEventListener("change", () =>
-    updatePluginBuildSetting(pluginId, "buildTimeout", Number(timeoutInput.value)),
-  );
+  timeoutInput.addEventListener("change", () => {
+    updatePluginBuildSetting(pluginId, "buildTimeout", Number(timeoutInput.value));
+    refreshBuildStatus();
+  });
   timeoutRow.appendChild(timeoutInput);
   pluginSettingsForm.appendChild(timeoutRow);
 
@@ -223,11 +230,30 @@ function appendPluginBuildRows(pluginId: string) {
     logSelect.appendChild(option);
   }
   logSelect.value = prefs.autoShowLog;
-  logSelect.addEventListener("change", () =>
-    updatePluginBuildSetting(pluginId, "autoShowLog", logSelect.value as "always" | "problems" | "never"),
-  );
+  logSelect.addEventListener("change", () => {
+    updatePluginBuildSetting(pluginId, "autoShowLog", logSelect.value as "always" | "problems" | "never");
+    refreshBuildStatus();
+  });
   logRow.appendChild(logSelect);
   pluginSettingsForm.appendChild(logRow);
+
+  const statusWrap = document.createElement("div");
+  statusWrap.className = "plugin-build-status";
+  const statusText = document.createElement("span");
+  statusText.className = "plugin-build-status-text";
+  const resetBuildBtn = document.createElement("button");
+  resetBuildBtn.type = "button";
+  resetBuildBtn.className = "small-btn plugin-build-reset";
+  resetBuildBtn.textContent = t("settings.pluginBuildReset");
+  resetBuildBtn.addEventListener("click", () => {
+    resetPluginBuildSettings(pluginId);
+    refreshBuildStatus();
+    setStatus(t("settings.pluginBuildResetDone"));
+    renderPluginSettingsView();
+  });
+  statusWrap.append(statusText, resetBuildBtn);
+  pluginSettingsForm.appendChild(statusWrap);
+  refreshBuildStatus();
 }
 
 export function renderPluginSettingsView() {

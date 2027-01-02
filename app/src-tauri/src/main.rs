@@ -14,6 +14,7 @@ mod plugin_i18n;
 mod plugin_lua;
 mod plugin_lua_build;
 mod plugin_lua_ext;
+mod plugin_lua_insert;
 mod plugin_lua_net;
 mod plugin_package;
 mod plugins;
@@ -270,6 +271,8 @@ fn main() {
             tools::probe_tools,
             plugins::plugin_format,
             plugins::plugin_symbol,
+            plugins::plugin_insert_menu,
+            plugins::plugin_insert_action,
             plugins::plugin_panels_list,
             plugins::plugin_panel_render,
             plugins::plugin_panel_command

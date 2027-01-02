@@ -243,6 +243,7 @@ mod tests {
         let bad = parse_catalog(r#"{"schema": 2, "plugins": []}"#);
         assert!(bad.is_err());
         assert!(parse_catalog(r#"{"schema": 1, "host_api": "v1.1", "plugins": []}"#).is_ok());
+        assert!(parse_catalog(r#"{"schema": 1, "host_api": "v1.2", "plugins": []}"#).is_ok());
         assert!(parse_catalog(r#"{"schema": 1, "host_api": "v1.9", "plugins": []}"#).is_err());
     }
 

@@ -269,12 +269,11 @@ async function main() {
       throw new Error(`download proxy setting did not persist: ${JSON.stringify(proxySetting)}`);
     }
     const styleRow = await client.evaluate(`(() => {
-      const heights = [
-        "#setting-ui-style + .custom-select .custom-select-button",
-        "#ui-style-import",
-        "#ui-style-folder",
-      ].map((sel) => document.querySelector(sel)?.getBoundingClientRect().height);
-      return { heights, control: getComputedStyle(document.documentElement).getPropertyValue("--control-height").trim() };
+      document.querySelector("#ui-style-manage")?.click();
+      const heights = ["#setting-ui-style + .custom-select .custom-select-button", "#ui-style-import", "#ui-style-folder"].map((sel) => document.querySelector(sel)?.getBoundingClientRect().height);
+      const control = getComputedStyle(document.documentElement).getPropertyValue("--control-height").trim();
+      document.querySelector("#ui-style-manage")?.click();
+      return { heights, control };
     })()`);
     if (styleRow.control !== "28px" || styleRow.heights.some((h) => h !== 28)) {
       throw new Error(`theme row controls are not equal height: ${JSON.stringify(styleRow)}`);

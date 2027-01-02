@@ -80,6 +80,28 @@ export interface PluginHooks {
   build: boolean;
   format: boolean;
   symbol: boolean;
+  insert: boolean;
+}
+export interface InsertPicker {
+  kind: string;
+  minRows: number;
+  maxRows: number;
+  minCols: number;
+  maxCols: number;
+}
+export interface InsertItem {
+  id: string;
+  label: string;
+  hint: string | null;
+  glyph: string | null;
+  picker: InsertPicker | null;
+}
+export interface InsertGroup {
+  label: string;
+  items: InsertItem[];
+}
+export interface InsertMenu {
+  groups: InsertGroup[];
 }
 export interface PluginSettingCondition {
   key: string;

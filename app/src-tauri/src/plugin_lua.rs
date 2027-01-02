@@ -1,9 +1,10 @@
 use crate::plugin_lua_ext::{install as install_ext, PanelDef, PanelDescriptor};
+use crate::plugin_lua_insert::InsertAction;
 use crate::plugin_package::{ManifestFile, SettingDecl, SettingValue, HOST_API};
 use crate::plugin_i18n;
 use mlua::{Function, HookTriggers, Lua, LuaOptions, LuaSerdeExt as _, StdLib, Table, Value, VmState};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::Path;
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -64,16 +65,19 @@ pub struct BuildSpec {
 struct HookTable {
     format: Option<Function>,
     symbol: Option<Function>,
+    insert: Option<Function>,
 }
 
 pub struct PluginRuntime {
-    lua: Lua,
+    pub(crate) lua: Lua,
     plugin_id: String,
     settings: Arc<Mutex<BTreeMap<String, SettingValue>>>,
-    remaining: Arc<AtomicI64>,
+    pub(crate) remaining: Arc<AtomicI64>,
     build_fn: Option<Function>,
     format_fn: Option<Function>,
     symbol_fn: Option<Function>,
+    pub(crate) insert_fn: Option<Function>,
+    pub(crate) insert_actions: Mutex<HashMap<String, InsertAction>>,
     panels: Vec<PanelDef>,
 }
 
@@ -86,7 +90,7 @@ fn setting_to_lua(lua: &Lua, value: &SettingValue) -> mlua::Result<Value> {
     }
 }
 
-fn reset_budget(remaining: &AtomicI64) {
+pub(crate) fn reset_budget(remaining: &AtomicI64) {
     remaining.store(INSTRUCTION_BUDGET, Ordering::SeqCst);
 }
 
@@ -332,11 +336,13 @@ impl PluginRuntime {
                 .create_function(move |_, spec: Table| {
                     let format: Option<Function> = spec.get("format")?;
                     let symbol: Option<Function> = spec.get("symbol")?;
+                    let insert: Option<Function> = spec.get("insert")?;
                     let mut hooks = holder
                         .lock()
                         .map_err(|_| mlua::Error::RuntimeError("hook lock poisoned".into()))?;
                     hooks.format = format;
                     hooks.symbol = symbol;
+                    hooks.insert = insert;
                     Ok(())
                 })
                 .map_err(|e| e.to_string())?;
@@ -386,6 +392,7 @@ impl PluginRuntime {
             HookTable {
                 format: hooks.format.take(),
                 symbol: hooks.symbol.take(),
+                insert: hooks.insert.take(),
             }
         };
 
@@ -402,6 +409,8 @@ impl PluginRuntime {
             build_fn,
             format_fn: hooks.format,
             symbol_fn: hooks.symbol,
+            insert_fn: hooks.insert,
+            insert_actions: Mutex::new(HashMap::new()),
             panels,
         })
     }

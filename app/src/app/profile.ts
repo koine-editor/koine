@@ -23,7 +23,7 @@ import {
 import { applyTranslations, setLocale, t, type Locale } from "../i18n";
 import { ABOUT_LICENSE, CREDIT_GROUPS } from "../about";
 import { completionResult, syntaxExtension, type PluginSyntax } from "../syntax";
-import { profileChip, profileChipIcon, profileChipLabel, profileMenu } from "./dom";
+import { insertWrap, profileChip, profileChipIcon, profileChipLabel, profileMenu } from "./dom";
 import { state } from "./state";
 import { PROFILE_OVERRIDES_KEY } from "./storage";
 import type { PluginInfo } from "./types";
@@ -150,6 +150,8 @@ export function chooseProfile(value: string) {
 export function updateProfileChip() {
   closeProfileMenu();
   if (profileOptions().length === 0) renderProfileOptions();
+  const active = state.currentPath ? activePlugin(state.currentPath) : null;
+  insertWrap.hidden = !active?.hooks.insert;
   if (!state.currentPath) {
     profileChipLabel.textContent = t("chip.noFile");
     profileChipIcon.hidden = true;
@@ -159,7 +161,6 @@ export function updateProfileChip() {
     return;
   }
   profileChip.disabled = languagePlugins().length === 0;
-  const active = activePlugin(state.currentPath);
   profileChipLabel.textContent = active ? active.name : t("chip.noPlugin");
   if (active?.icon) {
     profileChipIcon.src = active.icon;

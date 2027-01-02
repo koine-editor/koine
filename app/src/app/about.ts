@@ -14,7 +14,7 @@ import { enhanceSelects, refreshSelects, resetSelect } from "../selects";
 import { applyTranslations, setLocale, t, type Locale } from "../i18n";
 import { ABOUT_LICENSE, CREDIT_GROUPS } from "../about";
 import { completionResult, syntaxExtension, type PluginSyntax } from "../syntax";
-import { $, aboutCredits, aboutCreditsList, aboutError, aboutHome, aboutLicense, aboutLicenseText, aboutUpdate, aboutVersion, settingsScroll, updateAvailable, updateAvailableTitle, updateBlocker, updateCancelBtn, updateCheckBtn, updateCurrent, updateDevCommand, updateError, updateInstallBtn, updateKind, updateLatest, updateMessage, updateMethod, updateNotes, updateProgress, updateProgressBar, updateProgressLabel, updateProgressSize, updateProgressTrack, updateReleaseBtn } from "./dom";
+import { $, aboutCredits, aboutCreditsList, aboutError, aboutHome, aboutLicense, aboutLicenseText, aboutVersion, settingsScroll, updateAvailable, updateAvailableTitle, updateBlocker, updateCancelBtn, updateCheckBtn, updateCurrent, updateDevCommand, updateError, updateInstallBtn, updateKind, updateLatest, updateMessage, updateMethod, updateNotes, updateProgress, updateProgressBar, updateProgressLabel, updateProgressSize, updateProgressTrack, updateReleaseBtn } from "./dom";
 import { settings } from "./settings";
 import { state } from "./state";
 import type { AppUpdateInstallResult, AppUpdateStatus } from "./types";
@@ -73,18 +73,13 @@ export async function openAboutLink(url: string) {
   }
 }
 
-export function showAboutView(view: "home" | "update" | "credits" | "license") {
+export function showAboutView(view: "home" | "credits" | "license") {
   aboutHome.hidden = view !== "home";
-  aboutUpdate.hidden = view !== "update";
   aboutCredits.hidden = view !== "credits";
   aboutLicense.hidden = view !== "license";
   if (view === "home") {
     aboutError.hidden = true;
     aboutError.textContent = "";
-  }
-  if (view === "update") {
-    renderUpdatePane();
-    if (!state.appUpdateInstalling) void checkAppUpdate();
   }
   settingsScroll.scrollTop = 0;
 }

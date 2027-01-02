@@ -11,7 +11,7 @@ const plugin = {
   id: "demo",
   name: "Demo",
   version: "0.1.0",
-  api: "v1.0",
+  api: "v1.2",
   description: "Browser E2E demo plugin",
   authors: ["Koine"],
   license: "BSD-2-Clause",
@@ -24,7 +24,7 @@ const plugin = {
   keyId: "e2e-key",
   trusted: false,
   apiSupported: true,
-  hostApi: "v1.1",
+  hostApi: "v1.2",
   extensions: ["demo"],
   syntax: {
     completionTrigger: "@",
@@ -51,7 +51,7 @@ const plugin = {
     lineComment: "%",
   },
   capabilities: ["language"],
-  hooks: { build: true, format: false, symbol: false },
+  hooks: { build: true, format: false, symbol: false, insert: true },
   outline: [{ pattern: "^=+\\s+(.+)$", level: 0, title_group: 1 }],
   related: [{ pattern: "^@include\\s+(\\S+)", target_group: 1, extension: "demo" }],
   settings: [
@@ -335,6 +335,32 @@ export async function invoke(cmd: string, args?: InvokeArgs): Promise<unknown> {
       }
       return { ok: true };
     }
+    case "plugin_insert_menu":
+      return {
+        groups: [
+          {
+            label: "Demo insert",
+            items: [
+              { id: "alpha", label: "Alpha block", hint: "@alpha", glyph: "A", picker: null },
+              {
+                id: "grid",
+                label: "Demo table",
+                hint: "table",
+                glyph: "T",
+                picker: { kind: "grid", minRows: 1, maxRows: 3, minCols: 1, maxCols: 3 },
+              },
+            ],
+          },
+        ],
+      };
+    case "plugin_insert_action": {
+      const params = (args?.params && typeof args.params === "object" ? args.params : {}) as Record<string, unknown>;
+      if (args?.itemId === "alpha") return "@alpha{{selection}${1}}";
+      if (args?.itemId === "grid") {
+        return "@table:" + String(params.cols ?? 1) + "x" + String(params.rows ?? 1) + "(${1})";
+      }
+      return null;
+    }
     case "dev_bridge_status":
       return { ...devBridgeStatus };
     case "dev_bridge_set_developer_mode": {
@@ -404,11 +430,11 @@ export async function invoke(cmd: string, args?: InvokeArgs): Promise<unknown> {
         keyId: entry.keyId,
         trusted: Boolean(args?.trust),
         apiSupported: true,
-        hostApi: "v1.1",
+        hostApi: "v1.2",
         extensions: entry.extensions,
         syntax: null,
         capabilities: ["language"],
-        hooks: { build: false, format: false, symbol: false },
+        hooks: { build: false, format: false, symbol: false, insert: false },
         outline: [],
         related: [],
         settings: [],

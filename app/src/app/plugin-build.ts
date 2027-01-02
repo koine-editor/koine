@@ -27,3 +27,16 @@ export function updatePluginBuildSetting<K extends keyof PluginBuildSettings>(
   settings.pluginBuild = { ...settings.pluginBuild, [pluginId]: next };
   persistSettings();
 }
+
+export function pluginBuildOverridden(pluginId: string): boolean {
+  const override = settings.pluginBuild[pluginId];
+  return !!override && Object.keys(override).length > 0;
+}
+
+export function resetPluginBuildSettings(pluginId: string) {
+  if (!settings.pluginBuild[pluginId]) return;
+  const next = { ...settings.pluginBuild };
+  delete next[pluginId];
+  settings.pluginBuild = next;
+  persistSettings();
+}

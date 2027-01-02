@@ -12,10 +12,11 @@ mod tests {
     fn checks_api_major_and_minor_compatibility() {
         assert!(check_api("demo", "v1.0").is_ok());
         assert!(check_api("demo", "v1.1").is_ok());
-        assert!(check_api("demo", "v1.2").is_err());
+        assert!(check_api("demo", "v1.2").is_ok());
+        assert!(check_api("demo", "v1.3").is_err());
         assert!(check_api("demo", "v2.0").is_err());
         assert!(check_api("demo", "1.0").is_err());
-        assert_eq!(ApiVersion::host(), ApiVersion { major: 1, minor: 1 });
+        assert_eq!(ApiVersion::host(), ApiVersion { major: 1, minor: 2 });
     }
 
     #[test]
@@ -27,6 +28,7 @@ mod tests {
             Some(SettingValue::Str("a".into()))
         );
         assert!(parse_manifest_text(&sample_manifest("v1.1")).is_ok());
+        assert!(parse_manifest_text(&sample_manifest("v1.2")).is_ok());
         assert!(parse_manifest_text(&sample_manifest("v1.5")).is_err());
         assert!(parse_manifest_text(&sample_manifest("v1.0").replace("build", "bogus")).is_err());
         assert!(parse_manifest_text(&sample_manifest("v1.0").replace("select", "slider")).is_err());

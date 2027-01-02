@@ -1,6 +1,7 @@
 use std::sync::{Arc, Mutex};
 use std::thread;
 use super::*;
+use crate::plugin_lua_insert::{InsertCtx, InsertPicker};
 use crate::plugin_package::{parse_manifest_text, SettingValue};
 use std::collections::BTreeMap;
 use std::fs;
@@ -435,5 +436,131 @@ fn plugin_lua_translates_with_declared_language_pack() {
     let value: String = runtime.lua.load("return T('Hello')").eval().unwrap();
     assert_eq!(value, "\u{4f60}\u{597d}");
     crate::plugin_i18n::set_locale(Some("en"));
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn insert_hook_declares_menu_and_resolves_templates() {
+    let root = std::env::temp_dir().join(format!("koine-insert-lua-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(&root).unwrap();
+    fs::write(
+        root.join("main.lua"),
+        r#"
+koine.language.define({
+  insert = function(ctx)
+    return {
+      groups = {
+        {
+          label = "Demo",
+          items = {
+            { id = "section", label = "Section", hint = "\\section", glyph = "S",
+              template = "\\section{" .. (ctx.selection or "") .. "${1}}" },
+            { id = "grid", label = "Grid", picker = "grid",
+              rows = { 1, 3 }, cols = { 1, 4 },
+              render = function(p)
+                return { text = "G" .. tostring(p.rows) .. "x" .. tostring(p.cols) .. "${1}" }
+              end },
+          },
+        },
+        { label = "Empty", items = {} },
+      },
+    }
+  end,
+})
+"#,
+    )
+    .unwrap();
+    let manifest = parse_manifest_text(
+        "plugin = { id = \"insert-demo\", name = \"Insert Demo\", api = \"v1.2\", capabilities = [\"language\"] }\n",
+    )
+    .unwrap();
+    let runtime = PluginRuntime::load(&manifest, &root, Default::default()).unwrap();
+    assert!(runtime.has_insert());
+    let ctx = InsertCtx::new(Some("/tmp/doc.tex"), Some("Title"));
+    let menu = runtime.call_insert_menu(&ctx).unwrap().unwrap();
+    assert_eq!(menu.groups.len(), 1);
+    assert_eq!(menu.groups[0].label, "Demo");
+    assert_eq!(menu.groups[0].items.len(), 2);
+    assert_eq!(menu.groups[0].items[0].id, "section");
+    assert_eq!(menu.groups[0].items[0].hint.as_deref(), Some("\\section"));
+    assert_eq!(
+        menu.groups[0].items[1].picker,
+        Some(InsertPicker {
+            kind: "grid".into(),
+            min_rows: 1,
+            max_rows: 3,
+            min_cols: 1,
+            max_cols: 4,
+        })
+    );
+    assert_eq!(
+        runtime
+            .call_insert_action("section", &serde_json::Value::Null)
+            .unwrap(),
+        "\\section{Title${1}}"
+    );
+    assert_eq!(
+        runtime
+            .call_insert_action("grid", &serde_json::json!({"rows": 2, "cols": 3}))
+            .unwrap(),
+        "G2x3${1}"
+    );
+    assert!(runtime
+        .call_insert_action("missing", &serde_json::Value::Null)
+        .is_err());
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn insert_hook_rejects_invalid_declarations() {
+    let root = std::env::temp_dir().join(format!("koine-insert-bad-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(&root).unwrap();
+    let manifest = parse_manifest_text(
+        "plugin = { id = \"insert-bad\", name = \"Insert Bad\", api = \"v1.2\", capabilities = [\"language\"] }\n",
+    )
+    .unwrap();
+    let cases = [
+        (
+            r#"groups = { { label = "G", items = {
+                { id = "a", label = "A", template = "x" },
+                { id = "a", label = "B", template = "y" } } } }"#,
+            "duplicate item id",
+        ),
+        (
+            r#"groups = { { label = "G", items = {
+                { id = "cell", label = "Cell", picker = "grid", template = "x" } } } }"#,
+            "must declare 'render'",
+        ),
+        (
+            r#"groups = { { label = "G", items = {
+                { id = "pick", label = "Pick", picker = "list", render = function() return "x" end } } } }"#,
+            "unknown picker",
+        ),
+        (
+            r#"groups = { { label = "G", items = {
+                { id = "empty", label = "Empty" } } } }"#,
+            "must declare 'template' or 'render'",
+        ),
+        (
+            r#"groups = { { label = "G", items = {
+                { id = "big", label = "Big", picker = "grid", rows = { 1, 9 },
+                  render = function() return "x" end } } } }"#,
+            "between 1 and 6",
+        ),
+    ];
+    for (fields, expected) in cases {
+        fs::write(
+            root.join("main.lua"),
+            format!("koine.language.define({{ insert = function() return {{ {fields} }} end }})\n"),
+        )
+        .unwrap();
+        let runtime = PluginRuntime::load(&manifest, &root, Default::default()).unwrap();
+        let error = runtime
+            .call_insert_menu(&InsertCtx::default())
+            .expect_err("invalid menu should be rejected");
+        assert!(error.contains(expected), "{error}");
+    }
     let _ = fs::remove_dir_all(&root);
 }

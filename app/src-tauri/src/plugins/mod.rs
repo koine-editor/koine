@@ -26,6 +26,7 @@ pub struct PluginHooks {
     pub build: bool,
     pub format: bool,
     pub symbol: bool,
+    pub insert: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -130,6 +131,7 @@ struct PluginEntry {
     has_build: bool,
     has_format: bool,
     has_symbol: bool,
+    has_insert: bool,
     settings: BTreeMap<String, SettingValue>,
     completions: Vec<CompletionItem>,
     syntax: SyntaxInfo,
@@ -293,6 +295,7 @@ fn placeholder_entry(dir: &Path, source: &'static str, error: String) -> PluginE
         has_build: false,
         has_format: false,
         has_symbol: false,
+        has_insert: false,
         settings: BTreeMap::new(),
         completions: Vec::new(),
         syntax: SyntaxInfo::default(),
@@ -384,6 +387,7 @@ fn load_entry(
         has_build: false,
         has_format: false,
         has_symbol: false,
+        has_insert: false,
         settings,
         completions,
         syntax,
@@ -396,6 +400,7 @@ fn load_entry(
                 entry.has_build = runtime.has_build();
                 entry.has_format = runtime.has_format();
                 entry.has_symbol = runtime.has_symbol();
+                entry.has_insert = runtime.has_insert();
                 entry.panels = runtime.panels();
                 entry.runtime = Some(Arc::new(Mutex::new(runtime)));
                 entry.loaded = true;
@@ -515,6 +520,7 @@ fn info_from_entry(entry: &PluginEntry) -> PluginInfo {
             build: entry.has_build,
             format: entry.has_format,
             symbol: entry.has_symbol,
+            insert: entry.has_insert,
         },
         outline: entry.manifest.outline.clone(),
         related: entry.manifest.related.clone(),
@@ -575,6 +581,7 @@ fn save_trust(store: &TrustStore) -> Result<(), String> {
 
 mod catalog;
 mod commands;
+mod insert;
 pub mod macros;
 mod panel;
 mod updates;
@@ -584,6 +591,7 @@ mod tests;
 
 pub use catalog::*;
 pub use commands::*;
+pub use insert::*;
 pub use panel::*;
 pub use updates::*;
 pub use watch::watch;

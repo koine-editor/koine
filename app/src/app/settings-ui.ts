@@ -14,7 +14,7 @@ import { enhanceSelects, refreshSelects, resetSelect } from "../selects";
 import { applyTranslations, resolveLocale, setLocale, t, type LocaleSetting } from "../i18n";
 import { ABOUT_LICENSE, CREDIT_GROUPS } from "../about";
 import { completionResult, syntaxExtension, type PluginSyntax } from "../syntax";
-import { $, aboutUpdate, buildSummary, settingCursorWidth, settingFontFamily, settingFontSize, settingHighlightLine, settingLineHeight, settingLineWrap, settingLocale, settingPdfBg, settingPdfZoom, settingShowLineNumbers, settingStartup, settingTabSize, settingTheme, settingUiFont, settingUiFontSize, settingUiStyle, settingUpdateChannel, settingDownloadRules, settingTextZoom, settingTextBg, settingHtmlZoom, settingHtmlBg, settingsBackdrop, settingsCloseBtn, settingsEmpty, settingsNav, settingsPageTitle, settingsPages, settingsSearch, uiStyleRemoveBtn } from "./dom";
+import { $, buildSummary, settingAutoBuild, settingAutoShowLog, settingBuildTimeout, settingCursorWidth, settingFontFamily, settingFontSize, settingHighlightLine, settingLineHeight, settingLineWrap, settingLocale, settingPdfBg, settingPdfZoom, settingShowLineNumbers, settingStartup, settingTabSize, settingTheme, settingUiFont, settingUiFontSize, settingUiStyle, settingUpdateChannel, settingDownloadRules, settingTextZoom, settingTextBg, settingHtmlZoom, settingHtmlBg, settingsBackdrop, settingsCloseBtn, settingsEmpty, settingsNav, settingsPageTitle, settingsPages, settingsSearch, uiStyleRemoveBtn } from "./dom";
 import { DEFAULT_SETTINGS, clampFloat, clampNumber, persistSettings, previewBg, settings } from "./settings";
 import { state } from "./state";
 import type { AutoShowLog, PdfBg } from "./types";
@@ -28,12 +28,18 @@ import { renderDocTabList, renderRecentMenu, updateTitle } from "./docs";
 import { renderProfileOptions, updateProfileChip } from "./profile";
 import { clearLog, renderLog, renderSymbols, runAnalysis, updateCursorPos } from "./sidebar";
 import { build } from "./build";
+import { renderBuildOverrides } from "./build-page";
+import { renderShortcutList } from "./keyboard-page";
 
 export const SETTINGS_PAGE_TITLES: Record<string, string> = {
+  general: "settings.general",
   appearance: "settings.appearance",
   editor: "settings.groupEditor",
   preview: "settings.preview",
+  build: "settings.buildPage",
+  keyboard: "settings.keyboard",
   network: "settings.network",
+  updates: "settings.updates",
   plugins: "settings.plugins",
   developer: "settings.developer",
   about: "settings.about",
@@ -67,10 +73,11 @@ export function updateSettingsPageView() {
   }
   let any = false;
   settingsPages.forEach((page) => {
-    if (page.dataset.page === "about") {
+    if (page.dataset.page === "about" || page.dataset.page === "updates") {
+      const titleKey = page.dataset.page === "updates" ? "settings.updates" : "settings.about";
       const matched =
         (page.textContent ?? "").toLowerCase().includes(query) ||
-        t("settings.about").toLowerCase().includes(query);
+        t(titleKey).toLowerCase().includes(query);
       page.hidden = !matched;
       if (matched) any = true;
       return;
@@ -128,6 +135,11 @@ export function setSettingsPage(page: string) {
     renderPluginPage();
     void refreshTrustedKeys();
   }
+  if (page === "build") renderBuildOverrides();
+  if (page === "updates") {
+    renderUpdatePane();
+    if (!state.appUpdateInstalling) void checkAppUpdate();
+  }
 }
 
 export function syncSettingsControls() {
@@ -153,6 +165,9 @@ export function syncSettingsControls() {
   settingHtmlBg.value = settings.htmlBackground;
   settingUpdateChannel.value = settings.updateChannel;
   settingDownloadRules.value = settings.downloadRules;
+  settingAutoBuild.checked = settings.autoBuildOnSave;
+  settingBuildTimeout.value = String(settings.buildTimeout);
+  settingAutoShowLog.value = settings.autoShowLog;
   uiStyleRemoveBtn.hidden =
     !settings.uiStyle || !state.uiThemes.some((theme) => theme.id === settings.uiStyle);
   updateAccentSelection();
@@ -215,6 +230,17 @@ export function updateSettingsFromControls() {
     settingUpdateChannel.value === "unstable" ? "unstable" : "stable";
   const updateChannelChanged = nextUpdateChannel !== settings.updateChannel;
   settings.updateChannel = nextUpdateChannel;
+  settings.autoBuildOnSave = settingAutoBuild.checked;
+  settings.buildTimeout = clampNumber(
+    settingBuildTimeout.value,
+    10,
+    3600,
+    DEFAULT_SETTINGS.buildTimeout,
+  );
+  settings.autoShowLog =
+    settingAutoShowLog.value === "problems" || settingAutoShowLog.value === "never"
+      ? settingAutoShowLog.value
+      : "always";
   settings.downloadRules = settingDownloadRules.value.slice(0, 16000);
   persistSettings();
   applyVisualSettings();
@@ -223,7 +249,7 @@ export function updateSettingsFromControls() {
   if (updateChannelChanged) {
     state.appUpdateStatus = null;
     state.appUpdateError = "";
-    if (!aboutUpdate.hidden) void checkAppUpdate();
+    if (state.settingsPage === "updates") void checkAppUpdate();
   }
 }
 
@@ -240,6 +266,8 @@ export function applyLocale() {
   renderUiThemeOptions();
   renderDocumentThemeOptions();
   syncDocumentThemeControls();
+  renderShortcutList();
+  renderBuildOverrides();
   renderSymbols();
   renderDocTabList();
   renderRecentMenu();

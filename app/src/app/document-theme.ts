@@ -87,11 +87,18 @@ export function initDocumentThemeSettings() {
 
   const themeCard = makeElement("div", "settings-card");
   const themeRow = makeElement("div", "setting-row static");
-  const themeLabel = makeElement("span", "", "Editor theme");
+  const themeLabel = makeElement("span", "", "Document theme");
   themeLabel.dataset.i18n = "settings.documentTheme";
-  const themeControl = makeElement("span", "setting-control");
+  const themeControl = makeElement("span", "setting-control settings-manage-wrap");
   const select = makeElement("select");
   select.id = "setting-document-theme";
+  const manageBtn = makeElement("button", "small-btn", "Manage themes...");
+  manageBtn.type = "button";
+  manageBtn.id = "doc-theme-manage";
+  manageBtn.dataset.i18n = "settings.manageThemes";
+  const menu = makeElement("div", "settings-manage-menu");
+  menu.id = "doc-theme-menu";
+  menu.hidden = true;
   const importBtn = makeElement("button", "small-btn", "Import theme...");
   importBtn.type = "button";
   importBtn.id = "doc-theme-import";
@@ -105,13 +112,14 @@ export function initDocumentThemeSettings() {
   removeBtn.id = "doc-theme-remove";
   removeBtn.hidden = true;
   removeBtn.dataset.i18n = "settings.docThemeRemove";
-  themeControl.append(select, importBtn, folderBtn, removeBtn);
+  menu.append(importBtn, folderBtn, removeBtn);
+  themeControl.append(select, manageBtn, menu);
   themeRow.append(themeLabel, themeControl);
   themeCard.appendChild(themeRow);
 
   const customCard = makeElement("div", "settings-card");
   const fontRow = makeElement("label", "setting-row");
-  const fontLabel = makeElement("span", "", "Theme font family");
+  const fontLabel = makeElement("span", "", "Document theme font");
   fontLabel.dataset.i18n = "settings.docThemeFont";
   const fontInput = makeElement("input", "text-input");
   fontInput.id = "setting-doc-theme-font";
@@ -119,12 +127,25 @@ export function initDocumentThemeSettings() {
   fontInput.placeholder = "ui-monospace, Menlo, monospace";
   fontRow.append(fontLabel, fontInput);
 
-  const colorsRow = makeElement("div", "setting-row stacked");
-  const colorsLabel = makeElement("span", "", "Custom colors");
-  colorsLabel.dataset.i18n = "settings.docThemeColors";
-  const help = makeElement("span", "settings-note", "");
-  help.dataset.i18n = "settings.docThemeColorsHelp";
-  const modeNote = makeElement("span", "settings-note");
+  const toggle = makeElement("button", "doc-theme-disclosure");
+  toggle.type = "button";
+  toggle.id = "doc-theme-toggle";
+  toggle.setAttribute("aria-expanded", "false");
+  const toggleTitle = makeElement("span", "doc-theme-disclosure-title");
+  const caret = makeElement("span", "doc-theme-disclosure-caret");
+  caret.setAttribute("aria-hidden", "true");
+  caret.textContent = "\u25b8";
+  const toggleLabel = makeElement("span", "", "Custom colors (advanced)");
+  toggleLabel.dataset.i18n = "settings.docThemeColors";
+  toggleTitle.append(caret, toggleLabel);
+  const summary = makeElement("span", "doc-theme-disclosure-summary", "Light / Dark");
+  summary.dataset.i18n = "settings.docThemeAdvancedSummary";
+  toggle.append(toggleTitle, summary);
+
+  const panel = makeElement("div", "doc-theme-advanced");
+  panel.id = "doc-theme-colors-panel";
+  panel.hidden = true;
+  const modeNote = makeElement("div", "settings-note");
   modeNote.id = "doc-theme-mode-note";
   const grid = makeElement("div", "doc-theme-color-grid");
   grid.id = "doc-theme-colors";
@@ -150,13 +171,38 @@ export function initDocumentThemeSettings() {
   resetBtn.type = "button";
   resetBtn.id = "doc-theme-overrides-reset";
   resetBtn.dataset.i18n = "settings.docThemeResetCustom";
-  colorsRow.append(colorsLabel, help, modeNote, grid, resetBtn);
-  customCard.append(fontRow, colorsRow);
+  const foot = makeElement("div", "doc-theme-advanced-foot");
+  foot.appendChild(resetBtn);
+  panel.append(modeNote, grid, foot);
+  customCard.append(fontRow, toggle, panel);
   host.append(themeCard, customCard);
 
   renderDocumentThemeOptions();
   enhanceSelects(host);
 
+  const closeMenu = () => {
+    menu.hidden = true;
+    manageBtn.setAttribute("aria-expanded", "false");
+  };
+  manageBtn.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const open = menu.hidden;
+    menu.hidden = !open;
+    manageBtn.setAttribute("aria-expanded", String(open));
+  });
+  for (const button of [importBtn, folderBtn, removeBtn]) {
+    button.addEventListener("click", closeMenu);
+  }
+  document.addEventListener("pointerdown", (event) => {
+    const target = event.target as HTMLElement | null;
+    if (!target?.closest(".document-theme-settings .settings-manage-wrap")) closeMenu();
+  });
+  toggle.addEventListener("click", () => {
+    const open = panel.hidden;
+    panel.hidden = !open;
+    toggle.setAttribute("aria-expanded", String(open));
+    caret.textContent = open ? "\u25be" : "\u25b8";
+  });
   select.addEventListener("change", () => {
     settings.documentTheme = select.value;
     persistSettings();

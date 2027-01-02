@@ -206,7 +206,172 @@ export async function testPluginPanel(client, waitFor) {
         && root.getPropertyValue("--text-preview-bg").trim() === "#1f1f1d";
     })()`,
   );
+  await evaluate(`document.querySelector('#settings-nav button[data-page="general"]').click()`);
+  await waitFor(
+    client,
+    "general page language and update channel",
+    `document.querySelector('.settings-page[data-page="general"]')?.hidden === false
+      && Boolean(document.querySelector('#setting-locale') && document.querySelector('#setting-update-channel'))`,
+  );
+  await evaluate(`document.querySelector('#settings-nav button[data-page="build"]').click()`);
+  await waitFor(
+    client,
+    "build page global defaults and plugin overrides",
+    `document.querySelector('#setting-auto-build')?.checked === false
+      && document.querySelector('#setting-build-timeout')?.value === "180"
+      && document.querySelector('#setting-auto-show-log')?.value === "always"
+      && document.querySelector("#build-plugin-overrides")?.textContent?.includes("Demo")
+      && document.querySelector("#build-plugin-overrides .build-override-status")?.classList.contains("custom") === true
+      && Array.from(document.querySelectorAll("#build-plugin-overrides button")).some((btn) => btn.textContent === "Reset to default")`,
+  );
+  await evaluate(`Array.from(document.querySelectorAll("#build-plugin-overrides button")).find((btn) => btn.textContent === "Reset to default").click()`);
+  await waitFor(
+    client,
+    "build plugin override reset",
+    `JSON.parse(localStorage.getItem("koine.settings") || "{}").pluginBuild?.demo === undefined
+      && document.querySelector("#build-plugin-overrides .build-override-status")?.classList.contains("custom") === false`,
+  );
+  await evaluate(`document.querySelector('#settings-nav button[data-page="keyboard"]').click()`);
+  await waitFor(
+    client,
+    "keyboard shortcut page",
+    `document.querySelector('.settings-page[data-page="keyboard"]')?.hidden === false
+      && document.querySelectorAll("#shortcut-list .shortcut-row").length >= 8
+      && document.querySelector("#shortcut-list .shortcut-keys kbd") !== null`,
+  );
+  await evaluate(`(() => {
+    const input = document.querySelector("#shortcut-search");
+    input.value = "F2";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  })()`);
+  await waitFor(
+    client,
+    "keyboard shortcut search filters",
+    `Array.from(document.querySelectorAll("#shortcut-list .shortcut-row")).filter((row) => !row.hidden).length === 1`,
+  );
+  await evaluate(`(() => {
+    const input = document.querySelector("#shortcut-search");
+    input.value = "";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    document.querySelector('#settings-nav button[data-page="appearance"]').click();
+    document.querySelector("#settings-reset").click();
+  })()`);
+  await waitFor(
+    client,
+    "reset menu opens with page reset enabled",
+    `document.querySelector("#settings-reset-menu")?.hidden === false
+      && document.querySelector("#settings-reset-page")?.disabled === false`,
+  );
   await evaluate(`document.querySelector('#settings-nav button[data-page="appearance"]').click()`);
   await click("#settings-done");
   await waitFor(client, "settings closed after plugin settings", `document.querySelector("#settings-backdrop")?.hidden === true`);
+
+  const originalText = await evaluate(`document.querySelector(".cm-content")?.textContent || ""`);
+  await evaluate(`document.querySelector(".cm-content").focus()`);
+  await waitFor(
+    client,
+    "insert menu button visible for plugin hook",
+    `document.querySelector("#insert-wrap")?.hidden === false
+      && document.querySelector("#insert-menu-btn")?.textContent?.includes("Insert") === true`,
+  );
+  await click("#insert-menu-btn");
+  await waitFor(
+    client,
+    "plugin insert menu open",
+    `document.querySelector("#insert-popup")?.hidden === false
+      && document.querySelectorAll("#insert-popup .insert-item").length === 2
+      && document.querySelector("#insert-popup .insert-group-label")?.textContent === "Demo insert"
+      && document.querySelector('#insert-popup .insert-item[data-item-id="alpha"] .insert-hint')?.textContent === "@alpha"
+      && document.querySelector('#insert-popup .insert-item[data-item-id="grid"] .insert-arrow') !== null`,
+  );
+  const menuArgs = await evaluate(`(() => {
+    const call = (window.__KOINE_E2E_CALLS__ || []).filter(([cmd]) => cmd === "plugin_insert_menu").pop();
+    return call ? call[1] : null;
+  })()`);
+  if (!menuArgs || menuArgs.file !== "/e2e/demo.demo" || !menuArgs.locale) {
+    throw new Error(`plugin insert menu context missing: ${JSON.stringify(menuArgs)}`);
+  }
+  await click('#insert-popup .insert-item[data-item-id="alpha"]');
+  await waitFor(
+    client,
+    "plugin insert template applied with cursor placeholder",
+    `document.querySelector(".cm-content")?.textContent?.startsWith("@alpha{}") === true
+      && document.querySelector("#insert-popup")?.hidden === true`,
+  );
+  await evaluate(`document.querySelector(".cm-content").focus()`);
+  await client.send("Input.dispatchKeyEvent", {
+    type: "rawKeyDown", key: "z", code: "KeyZ", windowsVirtualKeyCode: 90, nativeVirtualKeyCode: 90, modifiers: 2,
+  });
+  await client.send("Input.dispatchKeyEvent", {
+    type: "keyUp", key: "z", code: "KeyZ", windowsVirtualKeyCode: 90, nativeVirtualKeyCode: 90, modifiers: 2,
+  });
+  await waitFor(client, "insert template undo", `document.querySelector(".cm-content")?.textContent === ${JSON.stringify(originalText)}`);
+
+  await click("#insert-menu-btn");
+  await waitFor(client, "insert menu reopened for grid", `document.querySelector("#insert-popup")?.hidden === false`);
+  await click('#insert-popup .insert-item[data-item-id="grid"]');
+  await waitFor(
+    client,
+    "insert grid picker",
+    `document.querySelector("#insert-grid")?.hidden === false
+      && document.querySelectorAll("#insert-grid .insert-grid-cell").length === 9
+      && document.querySelector("#insert-grid .insert-grid-title")?.textContent === "Demo table"`,
+  );
+  await click('#insert-grid .insert-grid-cell[data-row="2"][data-col="3"]');
+  await waitFor(
+    client,
+    "plugin insert grid render applied",
+    `document.querySelector(".cm-content")?.textContent?.startsWith("@table:3x2(") === true
+      && document.querySelector("#insert-grid")?.hidden === true
+      && document.querySelector("#insert-popup")?.hidden === true`,
+  );
+  await evaluate(`document.querySelector(".cm-content").focus()`);
+  await client.send("Input.dispatchKeyEvent", {
+    type: "rawKeyDown", key: "z", code: "KeyZ", windowsVirtualKeyCode: 90, nativeVirtualKeyCode: 90, modifiers: 2,
+  });
+  await client.send("Input.dispatchKeyEvent", {
+    type: "keyUp", key: "z", code: "KeyZ", windowsVirtualKeyCode: 90, nativeVirtualKeyCode: 90, modifiers: 2,
+  });
+  await waitFor(client, "insert grid undo", `document.querySelector(".cm-content")?.textContent === ${JSON.stringify(originalText)}`);
+
+  await click("#insert-menu-btn");
+  await waitFor(client, "insert menu reopened for manual grid", `document.querySelector("#insert-popup")?.hidden === false`);
+  await click('#insert-popup .insert-item[data-item-id="grid"]');
+  await waitFor(
+    client,
+    "insert grid manual inputs",
+    `document.querySelector("#insert-grid")?.hidden === false
+      && document.querySelector('#insert-grid .insert-grid-input[data-field="rows"]')?.value === "3"
+      && document.querySelector('#insert-grid .insert-grid-input[data-field="cols"]')?.value === "3"
+      && document.querySelector("#insert-grid .insert-grid-apply") !== null`,
+  );
+  await evaluate(`(() => {
+    const setValue = (field, value) => {
+      const input = document.querySelector('#insert-grid .insert-grid-input[data-field="' + field + '"]');
+      input.value = value;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    setValue("rows", "1");
+    setValue("cols", "2");
+  })()`);
+  await waitFor(
+    client,
+    "manual grid inputs highlight cells",
+    `document.querySelectorAll("#insert-grid .insert-grid-cell.on").length === 2`,
+  );
+  await click("#insert-grid .insert-grid-apply");
+  await waitFor(
+    client,
+    "plugin insert manual grid applied",
+    `document.querySelector(".cm-content")?.textContent?.startsWith("@table:2x1(") === true
+      && document.querySelector("#insert-grid")?.hidden === true`,
+  );
+  await evaluate(`document.querySelector(".cm-content").focus()`);
+  await client.send("Input.dispatchKeyEvent", {
+    type: "rawKeyDown", key: "z", code: "KeyZ", windowsVirtualKeyCode: 90, nativeVirtualKeyCode: 90, modifiers: 2,
+  });
+  await client.send("Input.dispatchKeyEvent", {
+    type: "keyUp", key: "z", code: "KeyZ", windowsVirtualKeyCode: 90, nativeVirtualKeyCode: 90, modifiers: 2,
+  });
+  await waitFor(client, "insert manual grid undo", `document.querySelector(".cm-content")?.textContent === ${JSON.stringify(originalText)}`);
 }
