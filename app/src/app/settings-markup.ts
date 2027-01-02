@@ -350,7 +350,7 @@ const PAGE_HTML = `
 <div class="settings-page" data-page="updates" hidden>
   <div class="settings-section-title" data-i18n="settings.updates">Updates</div>
   <div class="settings-card about-update-table">
-    <div class="update-row"><span data-i18n="update.currentVersion">Current version</span><span id="update-current">0.2.0-unstable</span></div>
+    <div class="update-row"><span data-i18n="update.currentVersion">Current version</span><span id="update-current">0.3.0-unstable</span></div>
     <div class="update-row"><span data-i18n="update.latestVersion">Latest version</span><span id="update-latest">&mdash;</span></div>
     <div class="update-row"><span data-i18n="update.installType">Installation type</span><span id="update-kind">&mdash;</span></div>
     <div class="update-row"><span data-i18n="update.method">Update method</span><span id="update-method" class="update-method">&mdash;</span></div>
@@ -437,7 +437,7 @@ const PAGE_HTML = `
     <div class="about-hero">
       <img class="about-logo" src="/koine-icon.svg" alt="" draggable="false" />
       <div class="about-name">Koine</div>
-      <div class="about-version"><span id="about-version">0.2.0-unstable</span> &middot; BSD-2-Clause</div>
+      <div class="about-version"><span id="about-version">0.3.0-unstable</span> &middot; BSD-2-Clause</div>
       <p class="about-tagline" data-i18n="about.tagline">A UNIX-philosophy modular editor for TeX, Typst, Roff and other document formats.</p>
     </div>
     <div class="settings-card about-links">

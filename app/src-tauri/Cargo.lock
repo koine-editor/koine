@@ -2010,7 +2010,7 @@ dependencies = [
 
 [[package]]
 name = "koine"
-version = "0.2.0-unstable"
+version = "0.3.0-unstable"
 dependencies = [
  "argon2",
  "ashpd",

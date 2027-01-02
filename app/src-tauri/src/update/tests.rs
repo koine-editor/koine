@@ -153,8 +153,8 @@ mod tests {
             "schema": 2,
             "channels": {
                 "stable": {
-                    "version": "0.2.0",
-                    "release_url": format!("{RELEASES_PAGE}/tag/v0.2.0"),
+                    "version": "99.0.0",
+                    "release_url": format!("{RELEASES_PAGE}/tag/v99.0.0"),
                     "notes": "Test notes",
                     "packages": {
                         format!("appimage-{}", std::env::consts::ARCH): {
@@ -168,7 +168,7 @@ mod tests {
             }
         });
         let index = serde_json::json!([{
-            "tag_name": "v0.2.0",
+            "tag_name": "v99.0.0",
             "prerelease": false,
             "draft": false,
             "assets": [{ "name": "latest.json", "browser_download_url": format!("{base}/latest.json") }]
@@ -216,7 +216,7 @@ mod tests {
         stop.store(true, Ordering::SeqCst);
         server.join().unwrap();
         let status = result.unwrap();
-        assert_eq!(status.latest_version, "0.2.0");
+        assert_eq!(status.latest_version, "99.0.0");
         assert!(status.available);
         assert!(status.can_install);
         assert_eq!(status.package_kind, InstallKind::AppImage);
