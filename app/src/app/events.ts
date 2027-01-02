@@ -42,10 +42,8 @@ import { setFilesOpenHandler } from "./files-panel";
 import { initDevBridge } from "./dev-bridge";
 import { initDeveloperSettings } from "./developer";
 import { initPluginPanel, togglePluginPanel } from "./plugin-panel";
-import { syncToolPaths } from "./tool-paths";
 export function initApp(): void {
   applyVisualSettings();
-  void syncToolPaths();
   initWindow();
   document
     .querySelectorAll<HTMLButtonElement>("#view-modes button")
@@ -314,7 +312,7 @@ export function initApp(): void {
   pluginTabButtons.forEach((btn) => {
     btn.addEventListener("click", () => {
       const next = btn.dataset.pluginTab;
-      state.pluginTab = next === "updates" || next === "trust" || next === "tools" ? next : "installed";
+      state.pluginTab = next === "updates" || next === "trust" ? next : "installed";
       state.pluginSettingsId = null;
       state.trustRenameKeyId = null;
       renderPluginPage();
@@ -455,7 +453,6 @@ export function initApp(): void {
     applyVisualSettings();
     applyLocale();
     syncSettingsControls();
-    void syncToolPaths();
     void applyUiStyle();
     void applyDocumentStyle(true);
     applyDocumentOverrides();

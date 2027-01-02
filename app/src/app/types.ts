@@ -87,7 +87,7 @@ export interface PluginSettingCondition {
 }
 export interface PluginSetting {
   key: string;
-  kind: "text" | "number" | "range" | "toggle" | "select" | "directory";
+  kind: "text" | "number" | "range" | "toggle" | "select" | "directory" | "file";
   group: string;
   disabledWhen: PluginSettingCondition[];
   accept: string[];
@@ -255,7 +255,6 @@ export interface Settings {
   autoBuildOnSave: boolean;
   buildTimeout: number;
   pluginBuild: Record<string, PluginBuildOverrides>;
-  toolPaths: Record<string, string>;
   updateChannel: "stable" | "unstable";
   downloadRules: string;
   sidebarWidth: number;

@@ -113,6 +113,26 @@ const plugin = {
       default: "",
       value: "/tmp/koine/macros/demo",
     },
+    {
+      key: "executable",
+      kind: "file",
+      label: "Executable",
+      help: "Path to the tool binary",
+      placeholder: "/path/to/demo",
+      group: "Options",
+      disabledWhen: [],
+      accept: [],
+      optionLabels: [],
+      secret: false,
+      multiline: false,
+      options: [],
+      min: null,
+      max: null,
+      step: null,
+      unit: "",
+      default: "",
+      value: "/opt/demo",
+    },
   ],
   completion: [
     { label: "alpha", insert: "@alpha{}", detail: "Alpha command" },
@@ -186,8 +206,6 @@ const catalog = [
     },
   ]),
 ];
-
-let toolPaths: Record<string, string> = {};
 
 let devBridgeStatus = {
   running: false,
@@ -357,22 +375,13 @@ export async function invoke(cmd: string, args?: InvokeArgs): Promise<unknown> {
       return null;
     case "plugin_catalog":
       return catalog;
-    case "set_tool_paths": {
-      const paths = (args?.paths && typeof args.paths === "object" ? args.paths : {}) as Record<string, unknown>;
-      toolPaths = {};
-      for (const [key, value] of Object.entries(paths)) {
-        if (typeof value === "string" && value.trim()) toolPaths[key] = value.trim();
-      }
-      return { ...toolPaths };
-    }
     case "probe_tools": {
       const commands = Array.isArray(args?.commands) ? (args.commands as string[]) : [];
-      return commands.map((command) => {
-        if (toolPaths[command]) return { command, found: true, version: "custom 1.0" };
-        return command === "koine-present-tool"
+      return commands.map((command) =>
+        command === "koine-present-tool"
           ? { command, found: true, version: "1.2.3" }
-          : { command, found: false, version: "" };
-      });
+          : { command, found: false, version: "" },
+      );
     }
     case "plugin_catalog_install": {
       const entry = catalog.find((plugin) => plugin.id === args?.id) ?? catalog[0];

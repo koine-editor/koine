@@ -151,7 +151,7 @@ fn default_for_decl(decl: &SettingDecl) -> SettingValue {
 
 fn type_matches(kind: &str, value: &SettingValue) -> bool {
     match kind {
-        "text" | "select" => matches!(value, SettingValue::Str(_)),
+        "text" | "select" | "file" => matches!(value, SettingValue::Str(_)),
         "number" | "range" => matches!(value, SettingValue::Int(_) | SettingValue::Float(_)),
         "toggle" => matches!(value, SettingValue::Bool(_)),
         _ => false,

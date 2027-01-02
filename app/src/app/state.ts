@@ -48,7 +48,7 @@ export const state = {
   documentThemes: [] as { id: string; name: string }[],
   appliedDocumentThemeId: null as string | null,
   documentThemeLoadToken: 0,
-  pluginTab: "installed" as "installed" | "updates" | "trust" | "tools",
+  pluginTab: "installed" as "installed" | "updates" | "trust",
   pluginSettingsId: null as string | null,
   pluginBusyId: null as string | null,
   pluginImporting: false,

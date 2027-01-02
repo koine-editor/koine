@@ -430,9 +430,15 @@
   cursor: default;
 }
 
-.plugin-dir-control {
+.plugin-dir-control,
+.plugin-file-control {
   flex-wrap: wrap;
   justify-content: flex-end;
+}
+
+.plugin-file-control input {
+  flex: 1 1 220px;
+  min-width: 0;
 }
 
 .plugin-dir-path {
@@ -443,79 +449,4 @@
   font-family: "Koine IBM Plex Mono", ui-monospace, monospace;
   font-size: 0.8462rem;
   color: var(--muted);
-}
-
-.tool-path-note {
-  margin: 0 0 8px;
-}
-
-.tool-path-head {
-  display: flex;
-  justify-content: flex-end;
-  margin-bottom: 6px;
-}
-
-.tool-path-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.tool-path-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
-  padding: 10px 12px;
-  background: var(--editor-bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-}
-
-.tool-path-info {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 160px;
-}
-
-.tool-path-command {
-  font-family: var(--editor-font);
-  font-size: 0.9231rem;
-}
-
-.tool-path-meta {
-  font-size: 0.8462rem;
-  color: var(--muted);
-}
-
-.tool-path-status {
-  font-size: 0.8462rem;
-  overflow-wrap: anywhere;
-}
-
-.tool-path-status.found {
-  color: #2f9e44;
-}
-
-.tool-path-status.missing {
-  color: var(--warn);
-}
-
-.tool-path-status.neutral {
-  color: var(--muted);
-}
-
-.tool-path-control {
-  display: flex;
-  flex: 1 1 300px;
-  justify-content: flex-end;
-  gap: 6px;
-  min-width: 0;
-}
-
-.tool-path-input {
-  flex: 1 1 180px;
-  min-width: 0;
 }

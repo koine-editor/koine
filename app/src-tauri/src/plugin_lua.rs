@@ -237,7 +237,7 @@ impl PluginRuntime {
                         }
                     };
                     let type_ok = match decl.kind.as_str() {
-                        "text" | "select" => matches!(parsed, SettingValue::Str(_)),
+                        "text" | "select" | "file" => matches!(parsed, SettingValue::Str(_)),
                         "number" | "range" => {
                             matches!(parsed, SettingValue::Int(_) | SettingValue::Float(_))
                         }

@@ -83,7 +83,6 @@
   "plugins.settings": "插件设置",
   "plugins.tabInstalled": "已安装",
   "plugins.tabTrust": "信任",
-  "plugins.tabTools": "工具",
   "plugins.tabUpdates": "更新",
   "plugins.trust": "信任签名者",
   "plugins.trustNote": "Koine 不内置受信任签名者；你信任的密钥只保存在当前用户配置中。",
@@ -504,17 +503,6 @@
   "plugins.importFiles": "导入 {extensions}...",
   "plugins.importedFiles": "已导入 {count} 个文件",
   "plugins.buildGroup": "构建行为",
-  "tools.note": "外部工具默认从 PATH 查找。留空则使用 PATH，也可以选择可执行文件或它所在的目录。",
-  "tools.pathPlaceholder": "{command} 的路径（或所在目录）",
-  "tools.browse": "浏览…",
-  "tools.browseTitle": "选择 {command} 可执行文件",
-  "tools.clear": "清除",
-  "tools.found": "已找到",
-  "tools.missing": "未找到",
-  "tools.customTool": "自定义",
-  "tools.loading": "正在加载工具…",
-  "tools.loadFailed": "无法加载工具列表：{error}",
-  "tools.empty": "没有声明外部工具。",
-  "tools.retry": "重试",
-  "tools.onboardingHint": "不在 PATH 中？可以指定可执行文件路径："
+  "plugins.browse": "浏览…",
+  "plugins.browseFile": "为 {label} 选择文件"
 }

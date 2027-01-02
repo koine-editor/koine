@@ -8,8 +8,6 @@ import { refreshPlugins } from "./plugins-actions";
 import { applyLocale } from "./settings-ui";
 import { enhanceSelects } from "../selects";
 import { applyVisualSettings } from "./layout";
-import { probeToolCommands } from "./tool-paths";
-import { toolPathEditor } from "./onboarding-tools";
 import { button, buttonWithArrow, el, pluginIcon, selectField } from "./onboarding-dom";
 import {
   guideSteps,
@@ -312,7 +310,10 @@ async function probeSelected() {
     return;
   }
   try {
-    ob.probes = await probeToolCommands(Array.from(commands));
+    const list = await invoke<ToolProbe[]>("probe_tools", { commands: Array.from(commands) });
+    const next: Record<string, ToolProbe> = {};
+    for (const probe of list) next[probe.command] = probe;
+    ob.probes = next;
   } catch (error) {
     ob.probes = {};
     ob.loadError = String(error);
@@ -449,7 +450,6 @@ function renderStep3() {
     if (!ob.probing && !found.length) {
       const guide = guideElement(plugin, tool, getLocale());
       if (guide) list.appendChild(guide);
-      list.appendChild(toolPathEditor(tool, () => void probeSelected()));
     }
   }
   main.appendChild(list);

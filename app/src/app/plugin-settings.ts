@@ -81,6 +81,46 @@ function isSettingDisabled(plugin: PluginInfo, key: string): boolean {
   });
 }
 
+function renderFileSetting(plugin: PluginInfo, setting: PluginInfo["settings"][number]): HTMLElement {
+  const control = document.createElement("span");
+  control.className = "setting-control plugin-file-control";
+  const input = document.createElement("input");
+  input.type = "text";
+  input.className = "text-input";
+  input.spellcheck = false;
+  input.value = String(setting.value ?? "");
+  if (setting.placeholder) input.placeholder = setting.placeholder;
+  input.setAttribute("aria-label", setting.label);
+  bindDebouncedText(input, (value) => {
+    void updatePluginSetting(plugin.id, setting.key, value.trim());
+  });
+  const browse = document.createElement("button");
+  browse.type = "button";
+  browse.className = "small-btn";
+  browse.textContent = t("plugins.browse");
+  browse.addEventListener("click", () => {
+    void (async () => {
+      try {
+        const picked = await invoke<string[] | null>("dialog_native", {
+          request: {
+            mode: "open",
+            title: t("plugins.browseFile", { label: setting.label }),
+            multiple: false,
+          },
+        });
+        const path = picked?.[0];
+        if (!path) return;
+        input.value = path;
+        await updatePluginSetting(plugin.id, setting.key, path);
+      } catch (error) {
+        showPluginMessage(t("plugins.settingFailed", { error: String(error) }), true);
+      }
+    })();
+  });
+  control.append(input, browse);
+  return control;
+}
+
 function renderDirectorySetting(plugin: PluginInfo, key: string, accept: string[]): HTMLElement {
   const control = document.createElement("span");
   control.className = "setting-control plugin-dir-control";
@@ -218,9 +258,10 @@ export function renderPluginSettingsView() {
       lastGroup = setting.group;
     }
     const disabled = isSettingDisabled(plugin, setting.key);
-    const row = document.createElement(setting.kind === "directory" ? "div" : "label");
+    const staticRow = setting.kind === "directory" || setting.kind === "file";
+    const row = document.createElement(staticRow ? "div" : "label");
     row.className = `setting-row${disabled ? " disabled" : ""}`;
-    if (setting.kind === "directory") row.classList.add("static");
+    if (staticRow) row.classList.add("static");
     row.dataset.search = `${plugin.id} ${plugin.name} ${setting.key} ${setting.label}`;
     const label = document.createElement("span");
     label.className = "plugin-setting-label";
@@ -234,6 +275,8 @@ export function renderPluginSettingsView() {
     row.appendChild(label);
     if (setting.kind === "directory") {
       row.appendChild(renderDirectorySetting(plugin, setting.key, setting.accept ?? []));
+    } else if (setting.kind === "file") {
+      row.appendChild(renderFileSetting(plugin, setting));
     } else if (setting.kind === "select") {
       const select = document.createElement("select");
       const labels = setting.optionLabels ?? [];

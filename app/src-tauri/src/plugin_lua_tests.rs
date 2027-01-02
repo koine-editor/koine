@@ -134,6 +134,24 @@ fn official_tex_build_writes_pdf_beside_source_and_cleans_temp_files() {
     assert_eq!(spec.cmd.last().map(String::as_str), Some("{name}"));
     assert!(spec.rerun);
 
+    let mut xelatex_path = defaults.clone();
+    xelatex_path.insert("renderer".into(), SettingValue::Str("xelatex".into()));
+    xelatex_path.insert(
+        "xelatex_path".into(),
+        SettingValue::Str("/opt/tex/bin/xelatex".into()),
+    );
+    xelatex_path.insert(
+        "latexmk_path".into(),
+        SettingValue::Str("/opt/tex/bin/latexmk".into()),
+    );
+    let runtime = PluginRuntime::load(&manifest, &root, xelatex_path).unwrap();
+    let spec = runtime.call_build(&ctx).unwrap();
+    assert_eq!(spec.cmd[0], "/opt/tex/bin/xelatex");
+    assert_eq!(
+        spec.env_prepend.get("PATH").map(String::as_str),
+        Some("/opt/tex/bin:")
+    );
+
     let mut lualatex = defaults.clone();
     lualatex.insert("renderer".into(), SettingValue::Str("lualatex".into()));
     let runtime = PluginRuntime::load(&manifest, &root, lualatex).unwrap();
@@ -187,9 +205,68 @@ fn official_roff_build_uses_macro_folder_and_extra_package() {
     assert!(spec.cmd.contains(&"-ms".to_string()));
     let mut custom = defaults;
     custom.insert("extra_macro".into(), SettingValue::Str("demo".into()));
+    custom.insert(
+        "groff_path".into(),
+        SettingValue::Str("/opt/groff/bin/groff".into()),
+    );
     let runtime = PluginRuntime::load(&manifest, &root, custom).unwrap();
     let spec = runtime.call_build(&ctx).unwrap();
+    assert_eq!(spec.cmd[0], "/opt/groff/bin/groff");
     assert!(spec.cmd.contains(&"-mdemo".to_string()));
+    assert_eq!(
+        spec.env_prepend.get("PATH").map(String::as_str),
+        Some("/opt/groff/bin:")
+    );
+}
+
+#[test]
+fn official_typst_and_asciidoc_use_configured_tool_paths() {
+    let plugins = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../koine-plugins/plugins");
+    if !plugins.is_dir() {
+        return;
+    }
+    let ctx = BuildCtx {
+        file: "/tmp/doc.typ".into(),
+        name: "doc.typ".into(),
+        stem: "doc".into(),
+        dir: "/tmp".into(),
+        out: "/tmp/.koine".into(),
+    };
+    let typst_root = plugins.join("typst");
+    let manifest = parse_manifest_text(&fs::read_to_string(typst_root.join("plugin.toml")).unwrap()).unwrap();
+    let mut settings: BTreeMap<String, SettingValue> = manifest
+        .settings
+        .iter()
+        .map(|decl| (decl.key.clone(), decl.default_value()))
+        .collect();
+    settings.insert("typst_path".into(), SettingValue::Str("/opt/typst/bin/typst".into()));
+    let runtime = PluginRuntime::load(&manifest, &typst_root, settings).unwrap();
+    let spec = runtime.call_build(&ctx).unwrap();
+    assert_eq!(spec.cmd[0], "/opt/typst/bin/typst");
+    assert_eq!(spec.cmd[1], "watch");
+    assert_eq!(
+        spec.env_prepend.get("PATH").map(String::as_str),
+        Some("/opt/typst/bin:")
+    );
+
+    let asciidoc_root = plugins.join("asciidoc");
+    let manifest = parse_manifest_text(&fs::read_to_string(asciidoc_root.join("plugin.toml")).unwrap()).unwrap();
+    let mut settings: BTreeMap<String, SettingValue> = manifest
+        .settings
+        .iter()
+        .map(|decl| (decl.key.clone(), decl.default_value()))
+        .collect();
+    settings.insert(
+        "asciidoctor_path".into(),
+        SettingValue::Str("/opt/ruby/bin/asciidoctor-pdf".into()),
+    );
+    let runtime = PluginRuntime::load(&manifest, &asciidoc_root, settings).unwrap();
+    let spec = runtime.call_build(&ctx).unwrap();
+    assert_eq!(spec.cmd[0], "/opt/ruby/bin/asciidoctor-pdf");
+    assert_eq!(
+        spec.env_prepend.get("PATH").map(String::as_str),
+        Some("/opt/ruby/bin:")
+    );
 }
 
 #[test]

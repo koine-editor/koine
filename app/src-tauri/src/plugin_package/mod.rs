@@ -239,7 +239,7 @@ pub struct SettingDecl {
 impl SettingDecl {
     pub fn default_value(&self) -> SettingValue {
         match self.kind.as_str() {
-            "text" | "directory" => SettingValue::Str(
+            "text" | "directory" | "file" => SettingValue::Str(
                 self.default_text
                     .clone()
                     .or_else(|| match &self.default {

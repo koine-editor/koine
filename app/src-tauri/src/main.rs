@@ -18,7 +18,6 @@ mod plugin_lua_net;
 mod plugin_package;
 mod plugins;
 mod synctex;
-mod tool_paths;
 mod tools;
 mod ui_themes;
 mod update;
@@ -269,7 +268,6 @@ fn main() {
             plugins::plugin_catalog,
             plugins::plugin_catalog_install,
             tools::probe_tools,
-            tool_paths::set_tool_paths,
             plugins::plugin_format,
             plugins::plugin_symbol,
             plugins::plugin_panels_list,

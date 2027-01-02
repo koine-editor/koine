@@ -167,10 +167,34 @@ pub(crate) fn attach_plugin_dirs(ctx: &mut Ctx, plugin_id: &str) {
     }
 }
 
+fn prepend_path(prefix: &str, base: std::ffi::OsString) -> String {
+    let sep = if cfg!(windows) { ";" } else { ":" };
+    let base = base.to_string_lossy();
+    if base.is_empty() {
+        prefix.to_string()
+    } else if prefix.ends_with(sep) {
+        format!("{prefix}{base}")
+    } else {
+        format!("{prefix}{sep}{base}")
+    }
+}
+
+pub(crate) fn profile_path_env(profile: &Profile, ctx: &Ctx) -> std::ffi::OsString {
+    let base = child_path();
+    match profile.env_prepend.get("PATH") {
+        Some(prefix) => prepend_path(&expand(prefix, ctx), base).into(),
+        None => base,
+    }
+}
+
 pub(crate) fn apply_env_prepend(command: &mut std::process::Command, profile: &Profile, ctx: &Ctx) {
     let sep = if cfg!(windows) { ";" } else { ":" };
     for (key, prefix) in &profile.env_prepend {
         let expanded = expand(prefix, ctx);
+        if key == "PATH" {
+            command.env("PATH", prepend_path(&expanded, child_path()));
+            continue;
+        }
         let existing = std::env::var(key).unwrap_or_default();
         let value = if existing.is_empty() {
             expanded
@@ -348,6 +372,7 @@ pub(crate) fn build_sync(
     if !profile.id.is_empty() {
         attach_plugin_dirs(&mut ctx, &profile.id);
     }
+    crate::synctex::remember_path_env(profile_path_env(&profile, &ctx));
     if profile.cmd.is_empty() {
         return Err(format!("build profile '{}' has an empty cmd", profile.id));
     }

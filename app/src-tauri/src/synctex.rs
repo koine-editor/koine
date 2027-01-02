@@ -1,8 +1,27 @@
 use serde::Serialize;
+use std::ffi::OsString;
 use std::fs;
 use std::path::Path;
 use std::process::Command;
+use std::sync::{Mutex, OnceLock};
 
+use crate::build::child_path;
+
+static BUILD_PATH_ENV: OnceLock<Mutex<Option<OsString>>> = OnceLock::new();
+
+pub(crate) fn remember_path_env(value: OsString) {
+    let store = BUILD_PATH_ENV.get_or_init(|| Mutex::new(None));
+    if let Ok(mut guard) = store.lock() {
+        *guard = Some(value);
+    }
+}
+
+fn path_env() -> OsString {
+    BUILD_PATH_ENV
+        .get()
+        .and_then(|store| store.lock().ok().and_then(|guard| guard.clone()))
+        .unwrap_or_else(child_path)
+}
 
 #[derive(Debug, Serialize)]
 pub struct SynctexPoint {
@@ -49,9 +68,9 @@ pub(crate) fn synctex_forward(
     pdf: String,
 ) -> Result<Option<SynctexPoint>, String> {
     let input = format!("{}:{}:{}", line.max(1), column.unwrap_or(1).max(1), file);
-    let output = Command::new(crate::tool_paths::program("synctex"))
+    let output = Command::new("synctex")
         .args(["view", "-i", &input, "-o", &pdf])
-        .env("PATH", crate::tool_paths::path_env_current())
+        .env("PATH", path_env())
         .output()
         .map_err(|e| format!("failed to run synctex: {e}"))?;
     let text = String::from_utf8_lossy(&output.stdout);
@@ -85,9 +104,9 @@ pub(crate) fn synctex_forward(
 
 pub(crate) fn synctex_inverse(pdf: String, page: u32, x: f64, y: f64) -> Result<Option<SynctexLocation>, String> {
     let spec = format!("{page}:{x:.3}:{y:.3}:{pdf}");
-    let output = Command::new(crate::tool_paths::program("synctex"))
+    let output = Command::new("synctex")
         .args(["edit", "-o", &spec])
-        .env("PATH", crate::tool_paths::path_env_current())
+        .env("PATH", path_env())
         .output()
         .map_err(|e| format!("failed to run synctex: {e}"))?;
     let text = String::from_utf8_lossy(&output.stdout);

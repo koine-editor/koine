@@ -68,18 +68,6 @@ export function emptyDocThemeColors(): DocThemeColors {
 export function emptyDocumentThemeCustom(): DocumentThemeCustom {
   return { fontFamily: "", light: emptyDocThemeColors(), dark: emptyDocThemeColors() };
 }
-export const TOOL_COMMAND_RE = /^[A-Za-z0-9_.+-]{1,64}$/;
-export function normalizeToolPaths(value: unknown): Record<string, string> {
-  const out: Record<string, string> = {};
-  if (!value || typeof value !== "object") return out;
-  for (const [rawKey, rawValue] of Object.entries(value as Record<string, unknown>)) {
-    const key = rawKey.trim();
-    const path = typeof rawValue === "string" ? rawValue.trim() : "";
-    if (!TOOL_COMMAND_RE.test(key) || !path || path.length > 4096 || path.includes("\0")) continue;
-    out[key] = path;
-  }
-  return out;
-}
 export function normalizePluginBuild(value: unknown): Record<string, PluginBuildOverrides> {
   const out: Record<string, PluginBuildOverrides> = {};
   if (!value || typeof value !== "object") return out;
@@ -142,7 +130,6 @@ export const DEFAULT_SETTINGS: Settings = {
   autoBuildOnSave: false,
   buildTimeout: 180,
   pluginBuild: {},
-  toolPaths: {},
   updateChannel: "unstable",
   downloadRules: "",
   sidebarWidth: 248,
@@ -232,7 +219,6 @@ export function loadSettings(): Settings {
           : DEFAULT_SETTINGS.autoBuildOnSave,
       buildTimeout: clampNumber(parsed.buildTimeout, 10, 3600, DEFAULT_SETTINGS.buildTimeout),
       pluginBuild: normalizePluginBuild(parsed.pluginBuild),
-      toolPaths: normalizeToolPaths(parsed.toolPaths),
       updateChannel: parsed.updateChannel === "stable" ? "stable" : "unstable",
       downloadRules:
         typeof parsed.downloadRules === "string"

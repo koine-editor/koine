@@ -14,14 +14,13 @@ import { enhanceSelects, refreshSelects, resetSelect } from "../selects";
 import { applyTranslations, setLocale, t, type Locale } from "../i18n";
 import { ABOUT_LICENSE, CREDIT_GROUPS } from "../about";
 import { completionResult, syntaxExtension, type PluginSyntax } from "../syntax";
-import { $, pluginImportBtn, pluginList, pluginMessage, pluginSettingsForm, pluginSettingsMark, pluginSettingsName, pluginSettingsVersion, pluginSettingsView, pluginTabButtons, pluginTabInstalled, pluginTabTools, pluginTabTrust, pluginTabUpdates, pluginUpdateAllBtn, pluginUpdateCount, pluginUpdateList, trustedKeysEl } from "./dom";
+import { $, pluginImportBtn, pluginList, pluginMessage, pluginSettingsForm, pluginSettingsMark, pluginSettingsName, pluginSettingsVersion, pluginSettingsView, pluginTabButtons, pluginTabInstalled, pluginTabTrust, pluginTabUpdates, pluginUpdateAllBtn, pluginUpdateCount, pluginUpdateList, trustedKeysEl } from "./dom";
 import { settings } from "./settings";
 import { state } from "./state";
 import type { PluginInfo, TrustedKeyInfo } from "./types";
 import { applyPluginUpdate, exportPluginPackage, forgetTrustedKey, refreshPlugins, saveTrustRename, trustPlugin, uninstallPlugin } from "./plugins-actions";
 import { save } from "./docs";
 import { renderPluginSettingsView } from "./plugin-settings";
-import { renderPluginTools } from "./plugin-tools";
 
 export function showPluginMessage(text: string, error = false) {
   pluginMessage.textContent = text;
@@ -408,7 +407,6 @@ export function renderPluginPage() {
   pluginTabInstalled.hidden = inSettings || state.pluginTab !== "installed";
   pluginTabUpdates.hidden = inSettings || state.pluginTab !== "updates";
   pluginTabTrust.hidden = inSettings || state.pluginTab !== "trust";
-  pluginTabTools.hidden = inSettings || state.pluginTab !== "tools";
   pluginSettingsView.hidden = !inSettings;
   if (inSettings) {
     renderPluginSettingsView();
@@ -416,7 +414,6 @@ export function renderPluginPage() {
   }
   if (state.pluginTab === "installed") renderPluginInstalled();
   else if (state.pluginTab === "updates") renderPluginUpdates();
-  else if (state.pluginTab === "tools") renderPluginTools();
   else renderPluginTrust();
 }
 

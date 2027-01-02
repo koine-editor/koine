@@ -85,7 +85,7 @@ pub fn validate_manifest(manifest: &ManifestFile) -> Result<(), String> {
             return Err(format!("plugin '{id}': setting '{key}' needs a label"));
         }
         match setting.kind.as_str() {
-            "text" => {
+            "text" | "file" => {
                 if let Some(default) = &setting.default {
                     if !matches!(default, SettingValue::Str(_)) {
                         return Err(format!(
@@ -164,7 +164,7 @@ pub fn validate_manifest(manifest: &ManifestFile) -> Result<(), String> {
             }
             other => {
                 return Err(format!(
-                    "plugin '{id}': setting '{key}' has unknown kind '{other}' (text, number, range, toggle, select, directory)"
+                    "plugin '{id}': setting '{key}' has unknown kind '{other}' (text, number, range, toggle, select, directory, file)"
                 ));
             }
         }

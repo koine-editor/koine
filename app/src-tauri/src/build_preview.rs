@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use tauri::Emitter;
 
 use crate::build::{
-    ensure_out_for_argv, expand, kill_group, load_profile, source_ctx, spawn_reader,
+    child_path, ensure_out_for_argv, expand, kill_group, load_profile, source_ctx, spawn_reader,
     terminate_group, BuildEvent, Ctx, PreviewOutput, Profile, apply_env_prepend};
 use crate::plugin_lua::PreviewSpec;
 
@@ -76,13 +76,10 @@ pub(crate) fn run_preview_extra(
     if argv.is_empty() || argv[0].trim().is_empty() {
         return Err("empty preview command".into());
     }
-    let mut command = Command::new(crate::tool_paths::program(&argv[0]));
-    command.args(&argv[1..]).current_dir(&ctx.dir);
+    let mut command = Command::new(&argv[0]);
+    command.args(&argv[1..]).current_dir(&ctx.dir).env("PATH", child_path());
     apply_env_prepend(&mut command, profile, ctx);
-    command
-        .env("PATH", crate::tool_paths::path_env_current())
-        .stdin(Stdio::null())
-        .stderr(Stdio::piped());
+    command.stdin(Stdio::null()).stderr(Stdio::piped());
     if let Some(stdout_tmpl) = &preview.stdout {
         let stdout_path = PathBuf::from(expand(stdout_tmpl, ctx));
         if let Some(parent) = stdout_path.parent() {

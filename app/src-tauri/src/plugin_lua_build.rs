@@ -118,7 +118,7 @@ fn parse_env_prepend(value: Value) -> Result<std::collections::BTreeMap<String, 
                 {
                     return Err(format!("invalid env_prepend variable name '{key}'"));
                 }
-                if matches!(key.as_str(), "PATH" | "HOME" | "USERPROFILE" | "SYSTEMROOT" | "WINDIR") {
+                if matches!(key.as_str(), "HOME" | "USERPROFILE" | "SYSTEMROOT" | "WINDIR") {
                     return Err(format!("env_prepend cannot change {key}"));
                 }
                 if value.len() > 4096 {

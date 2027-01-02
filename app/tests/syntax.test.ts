@@ -10,7 +10,7 @@ import {
   openEnvironments,
   syntaxExtension,
 } from "../src/syntax";
-import { accentForeground, clampFloat, clampNumber, isHexAccent, normalizeAccent, normalizePluginBuild, normalizeToolPaths, previewBg, settings } from "../src/app/settings";
+import { accentForeground, clampFloat, clampNumber, isHexAccent, normalizeAccent, normalizePluginBuild, previewBg, settings } from "../src/app/settings";
 import { buildSettingsFor } from "../src/app/plugin-build";
 import { startupFile } from "../src/app/storage";
 import { shouldCollapseResize } from "../src/app/resize";
@@ -139,8 +139,6 @@ assert.equal(previewBg("bogus"), "theme");
 assert.equal(settings.documentThemeCustom.light.keyword, "");
 assert.equal(settings.documentThemeCustom.fontFamily, "");
 assert.deepEqual(settings.pluginBuild, {});
-assert.deepEqual(settings.toolPaths, {});
-assert.deepEqual(normalizeToolPaths({ latexmk: " /opt/tex/latexmk ", "bad name": "/x", empty: " ", ok: "C:\\tools\\typst.exe" }), { latexmk: "/opt/tex/latexmk", ok: "C:\\tools\\typst.exe" });
 assert.deepEqual(normalizePluginBuild({ demo: { buildTimeout: 999, autoShowLog: "problems", autoBuildOnSave: true }, "../bad": { buildTimeout: 10 } }), { demo: { autoBuildOnSave: true, autoShowLog: "problems", buildTimeout: 999 } });
 assert.equal(buildSettingsFor("demo").buildTimeout, 180);
 settings.pluginBuild = { demo: { buildTimeout: 300, autoShowLog: "never" } };

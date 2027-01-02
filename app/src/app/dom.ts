@@ -177,7 +177,6 @@ export const pluginTabButtons = Array.from(
 export const pluginTabInstalled = $<HTMLDivElement>("#plugin-tab-installed");
 export const pluginTabUpdates = $<HTMLDivElement>("#plugin-tab-updates");
 export const pluginTabTrust = $<HTMLDivElement>("#plugin-tab-trust");
-export const pluginTabTools = $<HTMLDivElement>("#plugin-tab-tools");
 export const pluginSettingsView = $<HTMLElement>("#plugin-settings-view");
 export const pluginSettingsBackBtn = $<HTMLButtonElement>("#plugin-settings-back");
 export const pluginSettingsMark = $<HTMLSpanElement>("#plugin-settings-mark");
